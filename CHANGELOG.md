@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- Assembly: a touch between a planar and a cylindrical face (a seat on round tubes,
+  NX 2512) or a touch with `alignment="same"` is no longer rolled back. NX reads a
+  co-aligned touch as align, and the read-back refused it as the wrong type.
+
 ## 1.0.3 (2026-11-23)
 
 **Fixed**
