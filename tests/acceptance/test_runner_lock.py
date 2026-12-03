@@ -169,14 +169,18 @@ async def test_calls_of_one_owner_are_one_caller(setup):
 def test_the_heartbeat_keeps_the_lock_fresh_and_notices_a_takeover(tmp_path):
     lock = runner.DevLock(tmp_path, "tester", wait=0, beat=0.02, echo=None)
     with lock:
-        data = json.loads(lock.path.read_text())
-        data["refreshed_at"] = 0
-        lock.path.write_text(json.dumps(data))
+        locks = lock.module  # scripts/dev_lock.py: write as another process would, under
+        # its guard, so the heartbeat's read-modify-write never overwrites the change
+        with locks.guard(lock.path):
+            data = json.loads(lock.path.read_text())
+            data["refreshed_at"] = 0
+            locks.write(lock.path, data)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and lock_state(tmp_path)["refreshed_at"] == 0:
             time.sleep(0.02)
         assert time.time() - lock_state(tmp_path)["refreshed_at"] < 5
-        lock.path.write_text(json.dumps({"owner": "other", "refreshed_at": time.time()}))
+        with locks.guard(lock.path):
+            locks.write(lock.path, {"owner": "other", "refreshed_at": time.time()})
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and lock.lost is None:
             time.sleep(0.02)
