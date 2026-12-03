@@ -348,6 +348,7 @@ def _patterns_of(tx, component) -> list:
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Pattern component",
     summary=_summary,
     keywords=("component array", "component pattern", "repeat component", "assembly pattern"),

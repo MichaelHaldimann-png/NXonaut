@@ -116,6 +116,7 @@ def _grazing_note(boxes, gap) -> str:
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Combine bodies",
     summary="{operation} {tools} with {target}",
     keywords=("boolean", "unite", "subtract", "intersect", "union", "merge bodies"),
