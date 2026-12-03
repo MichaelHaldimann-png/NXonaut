@@ -340,6 +340,7 @@ def _mirror_features(tx, refs, plane, unite):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Mirror bodies or features",
     summary=_mirror_summary,
     keywords=("mirror", "mirror body", "mirror feature", "reflect", "symmetric copy"),
@@ -900,6 +901,7 @@ BodySeeds = Annotated[
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Pattern features or bodies",
     summary=_pattern_summary,
     keywords=(

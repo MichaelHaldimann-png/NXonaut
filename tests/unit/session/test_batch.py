@@ -159,7 +159,7 @@ def test_refusals_say_what_runs_in_a_batch_and_what_to_do_instead():
     shell = {"tool": "nx_create_shell", "arguments": {"body": "$0.data.sketch"}}
     refused = run(nx, "nx_run_batch", operations=[SKETCH, shell])
     error = refused.error
-    assert "sketches, common features" in error["message"]
+    assert "common features" in error["message"]
     assert "nx_preview_changes" in error["hint"] and "nx_finish_preview" in error["hint"]
     assert "nx_create_sketch_curves" in error["hint"]  # the batchable tools are listed
     batchable = error["details"]["batchable"]

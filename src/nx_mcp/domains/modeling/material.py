@@ -817,6 +817,7 @@ def _library(tx, text, field, targets, bare):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Set material",
     summary=lambda a, say: (
         f"Material {_material_text(a['material'])} on "

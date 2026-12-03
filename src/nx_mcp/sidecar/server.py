@@ -466,7 +466,7 @@ class Surface:
         if spellings:
             notes["did_you_mean"] = spellings  # searched for words no tool matches
         count = len(gateways.query_words(query))
-        if count > MAX_QUERY_WORDS or (partial and count > 2 and TASK_JOINS.search(query)):
+        if count > MAX_QUERY_WORDS or (count > 2 and TASK_JOINS.search(query)):
             notes["hint"] = (
                 "One task per query: for several tasks pass queries, e.g. "
                 "['revolve profile', 'pattern circular', 'unite bodies']"

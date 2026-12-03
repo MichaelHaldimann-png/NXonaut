@@ -10,8 +10,9 @@ tests and CI; items marked *live* still need a run on real NX.
   `NX_MCP_AUTOSAVE` minutes (default 2, `0` or `off`: never), so a dropped connection or
   a crashed NX loses at most the last minutes. Parts the engineer made or only allowed on
   the panel are never saved automatically. Undo goes back to the last autosave. *live*
-- `nx_run_batch` also runs extrude, revolve, hole, blend and chamfer: a sketch and its
-  features are one call instead of several. *live* (not yet run in a batch on real NX)
+- `nx_run_batch` also runs extrude, revolve, hole, blend, chamfer, tube, sweep, pattern,
+  mirror, boolean, spline, datums, materials, component patterns and assembly constraints:
+  a sketch and its features, or all constraints of an assembly, are one call. *live* (not yet run in a batch on real NX)
 - Design rule topic `workflow`: how to work in few calls, recipes for shafts, plates,
   brackets, assemblies and frame-and-wheel products (real key dimensions, bent tubes,
   detailed wheels, colours), a fast mode (purchased parts as STEP, built in parallel outside

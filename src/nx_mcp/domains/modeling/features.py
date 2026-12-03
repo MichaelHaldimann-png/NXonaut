@@ -674,6 +674,7 @@ CORNER_SWEEP_HINT = (
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Sweep section along guide",
     summary="Sweep {section} along {guide}",
     keywords=("sweep", "swept", "sweep along guide", "pipe path", "variational sweep"),
