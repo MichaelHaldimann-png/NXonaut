@@ -13,7 +13,8 @@ tests and CI; items marked *live* still need a run on real NX.
 - `nx_run_batch` also runs extrude, revolve, hole, blend and chamfer: a sketch and its
   features are one call instead of several. *live* (not yet run in a batch on real NX)
 - Design rule topic `workflow`: how to work in few calls, recipes for shafts, plates,
-  brackets and assemblies, and one final check before a part counts as done.
+  brackets, assemblies and frame-and-wheel products (real key dimensions, bent tubes,
+  detailed wheels, colours), and one final check before a part counts as done.
 - `nx_find_tools` takes `schemas` (1-3): the top hits' schemas come in the same answer,
   one call less per new tool.
 
