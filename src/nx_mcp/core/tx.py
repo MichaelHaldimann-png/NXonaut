@@ -495,6 +495,7 @@ class Tx:
         self.record = record
         self.parent = parent
         self.mode = mode  # None, "batch" or "preview" for children
+        self.intent: str | None = None  # the call's intent (kernel), top-level calls
         # The argument names the caller sent (before defaults), for ``tx.given``.
         self._given = frozenset(arguments) if isinstance(arguments, dict) else frozenset()
         self.started = time.monotonic()
