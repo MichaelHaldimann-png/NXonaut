@@ -1169,7 +1169,7 @@ Move a drawing view, change its scale or its display style (line fonts by name).
 
 **Export drawing** · effect `file` · NX 2406: tested; 19 checks in `acceptance/drawing/out_of_date_views.json`
 
-Export drawing sheets of the work part to a new PDF or CGM file (all or the given sheets) or a DXF/DWG file (one sheet). format follows the path's extension. Unsaved changes are included; the part is not saved. Out-of-date views are updated first (updated_views); other views are exported as they are.
+Export drawing sheets of the work part to a new PDF or CGM file (all or the given sheets) or a DXF/DWG file (one sheet). format follows the path's extension. Unsaved changes are included; the part is not saved. Out-of-date views are updated first (updated_views); other views are exported as they are. DXF/DWG: NX clears its undo marks.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3677,9 +3677,9 @@ Create one sheet-metal feature. Parameters per operation: nx_get_tool_schemas("n
 
 | Variant | Fields |
 | --- | --- |
-| `tab` | section, thickness?, body?, reverse? |
+| `tab` | section, thickness?, body?, reverse?, material_direction? |
 | `flange` | edges, length, angle?, radius?, neutral_factor? |
-| `contour_flange` | section, length, thickness?, radius?, neutral_factor?, reverse? |
+| `contour_flange` | section, length, thickness?, radius?, neutral_factor?, reverse?, material_direction? |
 | `bend` | section, face, angle, radius?, neutral_factor?, reverse? |
 | `jog` | section, face, height, angle?, radius?, reverse? |
 | `hem` | edges, length, style?, radius?, neutral_factor? |
@@ -3693,7 +3693,7 @@ Create one sheet-metal feature. Parameters per operation: nx_get_tool_schemas("n
 | `resize_neutral_factor` | faces, neutral_factor |
 | `unbend` | faces, face |
 | `rebend` | faces, face |
-| `flat_pattern` | face, edge |
+| `flat_pattern` | face?, edge?, body? |
 | `lofted_flange` | section, end_section, thickness?, radius?, neutral_factor?, reverse? |
 | `advanced_flange` | edges, length, angle?, radius?, neutral_factor? |
 | `variational_flange` | edges, length, angle?, radius?, neutral_factor? |
@@ -3729,7 +3729,7 @@ Write a sheet-metal body's bend list to an Excel-friendly .csv file. Lines: the 
 
 **Export flat pattern** · effect `file` · NX 2406: tested; 14 checks in `acceptance/sheet_metal/inch.json`
 
-Export a Flat Pattern feature to a DXF or Trumpf GEO file (overwrite replaces one). Returns checksum, entity counts and developed extents [dx, dy] in file axes; GEO adds area and thickness.
+Export a Flat Pattern feature to a DXF or Trumpf GEO file (overwrite replaces one). Returns checksum, entity counts and developed extents [dx, dy] in file axes; GEO adds area and thickness. NX's export clears its undo marks: earlier calls cannot be undone.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

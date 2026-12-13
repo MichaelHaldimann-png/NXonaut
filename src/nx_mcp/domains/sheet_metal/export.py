@@ -102,6 +102,12 @@ def flat_pattern_feature(tx, ref, field="/flat_pattern"):
     return feature
 
 
+UNDO_CLEARED = (
+    "NX's export cleared its undo marks: the calls before it cannot be undone (export after "
+    "the modelling, or keep a snapshot)"
+)
+
+
 def _valid_dxf(data: bytes) -> bool:
     head = data[:64].lstrip(b" \r\n\t")
     return any(head.startswith(h.lstrip(b" \r\n")) for h in DXF_HEADERS)
@@ -136,7 +142,7 @@ def nx_export_flat_pattern(
 ) -> ExportData:
     """Export a Flat Pattern feature to a DXF or Trumpf GEO file (overwrite replaces one).
     Returns checksum, entity counts and developed extents [dx, dy] in file axes; GEO adds
-    area and thickness."""
+    area and thickness. NX's export clears its undo marks: earlier calls cannot be undone."""
     if format is None:
         format = "geo" if str(path).lower().endswith(".geo") else "dxf"  # noqa: A001
     if not str(path).lower().endswith("." + format):
@@ -185,6 +191,7 @@ def nx_export_flat_pattern(
              details={"entities": facts["entities"]})  # fmt: skip
     published = tx.files.publish()[0]
     meta = files.metadata(published, tx.workspace.root)
+    tx.warn("NX_NOTE", UNDO_CLEARED)
     return {
         "path": meta["path"],
         "format": format,
