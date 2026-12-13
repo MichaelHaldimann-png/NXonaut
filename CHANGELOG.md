@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.5 (2026-12-13)
+
+**Changed**
+- Auto mode answers harmless NX dialogs with OK by itself instead of waiting for the
+  engineer: NX's update event list ("Ereignisliste aktualisieren", for example when an
+  opened part's inter-part expressions point to a part NX cannot find) whatever else it
+  offers (OK only accepts the listed events; Delete and Suppress are never pressed), and
+  any message box an agent step opened whose only button is OK. The result names each
+  answered dialog (`NX_DIALOG_ANSWERED`) and the panel history logs it. Dialogs with a
+  real choice, dialogs NXonaut knows (update errors, licence alerts) and everything in
+  Ask me first still wait for the engineer.
+- The NX panel no longer shows an "untested NX build" badge; it only says so when the
+  agent may only read.
+
 ## 1.0.3 (2026-11-23)
 
 **Fixed**

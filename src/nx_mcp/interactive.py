@@ -1491,10 +1491,11 @@ class InteractiveHost:
             build = getattr(getattr(self, "services", None), "build", None)
             if build is None or evidence.known_build(evidence.build_key(build)):
                 return None  # no NX services yet, or a tested build
-            shown = evidence.build_label(build)
             if read_only_reason():
+                shown = evidence.build_label(build)
                 return f"⚠  {shown} is not yet tested with NX MCP: the agent may only read"
-            return f"⚠  {shown} is not yet tested with NX MCP: agent steps run unverified"
+            # Agent steps run as usual: no badge (the engineer asked for none, 2026-12-13).
+            return None
         except Exception:
             return None
 
@@ -1513,8 +1514,6 @@ class InteractiveHost:
             title = f"{product} — {label} · agent waiting for you"
         else:
             title = f"{product} — {label}"
-        if self.untested_line():
-            title += " · untested NX build"
         # Only Ask me first holds calls for an answer: Auto never shows a card.
         card = "ask" if self.waiting_count and not self.requested_mode else None
         return self.panel_text(), title, self.requested_mode or self.mode, card
@@ -1832,7 +1831,7 @@ class InteractiveHost:
                 self.last_error = "UI status publication failed: " + str(exc)
             watch = self._watch_dialogs(refuse=not _read_only(method))
             result = dispatch.execute(self.services, method, params)
-            self._report_dialogs(result, watch.stop())
+            self._report_dialogs(result, watch.stop(), answered=watch.closed)
             watch = None
             self.completed += 1
             part = self.session.Parts.Display
@@ -1861,7 +1860,7 @@ class InteractiveHost:
             self.last_error = str(problem)
             error = problem
             if watch is not None:
-                self._report_dialogs(None, watch.stop(), error=problem)
+                self._report_dialogs(None, watch.stop(), error=problem, answered=watch.closed)
             if problem is raised:
                 raise
             raise problem from raised
@@ -1921,7 +1920,10 @@ class InteractiveHost:
             return dialogs.scan(host_disabled=disabled)
 
         open_now = scan()
-        info = [d for d in open_now if dialogs.closable(d)]
+        # Auto mode answers harmless NX dialogs with OK (``dialogs.closable``); in Ask me
+        # first every dialog waits for the engineer.
+        auto = self.mode == "auto"
+        info = [d for d in open_now if dialogs.closable(d)] if auto else []
         if info and refuse and len(info) == len(open_now):
             for dialog in info:  # pure information: OK, then the agent retries
                 with contextlib.suppress(Exception):
@@ -1930,7 +1932,7 @@ class InteractiveHost:
             raise NXError(
                 "NX_MODAL_DIALOG_OPEN",
                 dialogs.message(open_now, still_open=True),
-                hint="NX MCP closed this NX information dialog with OK: retry",
+                hint="NX MCP answered this harmless NX dialog with OK (Auto mode): retry",
                 details={"mutation_outcome": "not_started",
                          "dialogs": [d.row() for d in open_now]},
             )  # fmt: skip
@@ -1951,14 +1953,14 @@ class InteractiveHost:
             on_gone=self._dialog_gone,
             on_stuck=self._dialog_stuck,
             on_closed=self._dialog_closed,
-            closer=dialogs.press_ok,
+            closer=dialogs.press_ok if auto else None,
             scanner=scan,
         ).start()
 
     def _dialog_closed(self, dialog):
-        """An NX information dialog NX MCP closed with OK (``dialogs.closable``): logged."""
+        """A harmless NX dialog NX MCP answered with OK (``dialogs.closable``): logged."""
         try:
-            self.activity.dialog_closed(dialog.title)
+            self.activity.dialog_closed(dialog.title, dialog.text)
         except Exception as exc:
             self.last_error = "Activity history: " + str(exc)
 
@@ -2110,11 +2112,23 @@ class InteractiveHost:
         except Exception as exc:
             self.last_error = "Cannot answer the blocked call: " + str(exc)
 
-    def _report_dialogs(self, result, seen, error=None):
-        """Name the dialogs a call opened in its result (or error); never clicks them."""
+    def _report_dialogs(self, result, seen, error=None, answered=()):
+        """Name the dialogs a call opened in its result (or error): ``answered`` the ones
+        NX MCP answered with OK (warning ``NX_DIALOG_ANSWERED``), ``seen`` the rest."""
+        from nx_mcp.host import dialogs
+
+        if answered:
+            text = dialogs.answered_message(list(answered))
+            warning = {"code": "NX_DIALOG_ANSWERED", "message": text}
+            if isinstance(result, dict):
+                result.setdefault("warnings", []).append(warning if "ok" in result else text)
+            details = getattr(error, "details", None)
+            if isinstance(details, dict):
+                envelope = details.get("envelope")
+                if isinstance(envelope, dict):
+                    envelope.setdefault("warnings", []).append(warning)
         if not seen:
             return
-        from nx_mcp.host import dialogs
 
         disabled = (self.main_hwnd,) if getattr(self, "window_disabled", False) else ()
         still = {d.hwnd for d in dialogs.scan(host_disabled=disabled)}
