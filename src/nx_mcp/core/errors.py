@@ -1,4 +1,4 @@
-"""Error taxonomy (tool-surface.md 1.8): 22 categories, 73 codes, ``native()``.
+"""Error taxonomy (tool-surface.md 1.8): 23 categories, 76 codes, ``native()``.
 
 Handlers raise only through :func:`fail` or :func:`native`. The kernel turns any
 :class:`NXError` into ``{category, code, message, hint, field, retry, nx_code,
@@ -140,6 +140,7 @@ CATEGORIES: dict[str, tuple[str, tuple[str, ...], str]] = {
             "NX_VERSION_UNSUPPORTED",
             "NX_VIEWPORT_UNAVAILABLE",
             "NX_CATALOG_UNAVAILABLE",
+            "NX_SCRIPTS_DISABLED",  # the engineer turned nx_run_journal off
         ),
         "Tell the engineer which license or build is missing; use an alternative",
     ),
@@ -170,6 +171,13 @@ CATEGORIES: dict[str, tuple[str, tuple[str, ...], str]] = {
         "ask_engineer",
         ("NX_ROLLBACK_FAILED", "NX_RESTORE_FAILED"),
         "The model may be partly changed: stop mutating, capture a view, tell the engineer",
+    ),
+    "script": (
+        # nx_run_journal: the agent's own NX Open script raised, or the script guard refused
+        # a step (a process, the network, a file outside the workspace); rolled back.
+        "after_fix",
+        ("NX_SCRIPT_FAILED", "NX_SCRIPT_BLOCKED"),
+        "The script was rolled back; fix it from the traceback in details and run it again",
     ),
     "nx_error": (
         "ask_engineer",
