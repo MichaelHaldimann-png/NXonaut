@@ -2544,14 +2544,14 @@ class InteractiveHost:
 
         Refused without a work part unless ``allow_no_part`` (:func:`check_dev_python`).
         ``timeout``: seconds of run time (default ``bridge.DEV_PYTHON_TIMEOUT``, 0: none)
-        after which Python code in the snippet is stopped (``host/watchdog.py``) and the
+        after which Python code in the snippet is stopped (``kit/watchdog.py``) and the
         call fails NX_CANCELLED, rolled back; one blocking NX call is never interrupted.
         """
         import contextlib
         import io
 
         from nx_mcp.bridge import dev_python_seconds
-        from nx_mcp.host import watchdog
+        from nx_mcp.kit import watchdog
 
         params = {"timeout": timeout, "allow_no_part": allow_no_part}
         check_dev_python(self.session, params)  # also when called without execute()

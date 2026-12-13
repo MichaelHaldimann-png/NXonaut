@@ -7,7 +7,7 @@ results, errors, profiles) of the catalogue-based re-architecture. Names and
 arguments change freely: no aliases, no backwards compatibility.
 
 **Summary.** The catalogue has **269 catalogue tools** in 12 domains (3.13), reached in the
-agent profile through 4 gateway tools (2.1). Errors use 22 categories and 72 codes (1.8).
+agent profile through 4 gateway tools (2.1). Errors use 23 categories and 76 codes (1.8).
 Code layout and the kernel are specified in [architecture.md](architecture.md). The
 recommended agent profile costs about 4K tokens (measured: architecture.md 6).
 
