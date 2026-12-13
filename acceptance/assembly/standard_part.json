@@ -1,0 +1,15 @@
+{
+ "covers": {
+  "nx_get_standard_part": []
+ },
+ "part": null,
+ "fixture": null,
+ "steps": [
+  {"call": "nx_get_standard_part", "args": {"standard": "ISO 4762", "size": "M8", "length": 30},
+   "intent": "Acceptance: ISO 4762 sizes and the matching holes come from the sidecar",
+   "expect": {"ok": true, "mutation_outcome": "not_applicable", "data.dimensions.head_diameter": {"close": 13, "tol": 0},
+    "data.holes.clearance": {"close": 9, "tol": 0}}},
+  {"call": "nx_get_standard_part", "args": {"standard": "ISO 4032", "size": "M8", "length": 30},
+   "expect": {"error.code": "NX_INVALID_ARGUMENT", "error.field": "/length"}}
+ ]
+}
