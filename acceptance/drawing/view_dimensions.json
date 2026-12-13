@@ -1,0 +1,25 @@
+{
+ "covers": {
+  "nx_create_view_dimensions": []
+ },
+ "fixture": "fixtures/drawing_block_mm.prt",
+ "part": null,
+ "steps": [
+  {"call": "nx_open_part", "setup": true, "save": "part", "args": {"path": "$fixture"}},
+  {"call": "nx_create_drawing_sheet", "setup": true, "save": "sh",
+   "args": {"name": "SHT1", "size": "a3", "projection": "first_angle"}},
+  {"call": "nx_create_drawing_view", "setup": true, "save": "top",
+   "args": {"type": "base", "sheet": "$sh.data.sheet.id", "orientation": "top", "position": [120, 200]}},
+  {"call": "nx_create_view_dimensions", "args": {"view": "$top.data.view.id", "include": ["holes"]},
+   "intent": "Acceptance: one diameter per hole size",
+   "expect": {"mutation_outcome": "committed", "data.dimensions.0.value": {"close": 16, "tol": 1e-6},
+    "data.dimensions.1.value": {"close": 10, "tol": 1e-6}, "data.counts.skipped": {"close": 0, "tol": 0}}},
+  {"call": "nx_create_view_dimensions", "args": {"view": "$top.data.view.id", "scheme": "baseline", "include": ["positions"]},
+   "intent": "Acceptance: x positions from the left edge: hole centres, then the right edge",
+   "expect": {"mutation_outcome": "committed", "data.dimensions.0.value": {"close": 25, "tol": 1e-6},
+    "data.dimensions.1.value": {"close": 60, "tol": 1e-6}, "data.counts.skipped": {"close": 0, "tol": 0}}},
+  {"call": "nx_create_view_dimensions", "args": {"view": "$top.data.view.id", "include": ["positions", "overall"]},
+   "expect": {"error.code": "NX_INVALID_ARGUMENT", "error.field": "/include", "mutation_outcome": "not_started"}},
+  {"call": "nx_close_part", "setup": true, "args": {"part": "$part.data.part.id", "save": false}}
+ ]
+}

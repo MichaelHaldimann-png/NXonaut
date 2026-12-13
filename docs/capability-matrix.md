@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `20dfa0a296850347024658fbf65296796693b9723cac7bd806c889e23a3264ef`.
+Canonical SHA-256 (catalogue evidence): `67b13f646e570d3bd836ec7e90635dafb51e01887b9af72f589527af2dc3dbc7`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 12 |
+| Experimental | 13 |
 
 ## Catalogue tools
 
@@ -155,6 +155,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_untrim | Native-tested | modeling | model | v2406: tested; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_variable_offset | Native-tested | freeform | model | v2406: tested; 36 checks in acceptance/freeform/variable_offset.json |
 | nx_create_variational_sweep | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/sweep_guide_variational.json |
+| nx_create_view_dimensions | Experimental | drawing | model | no acceptance evidence: hidden and refused in production |
 | nx_create_wave_link | Native-tested | assembly | model | v2406: all variants; 79 checks in acceptance/assembly/wave_links.json |
 | nx_create_wrap_geometry | Native-tested | modeling | model | v2406: tested; 3 checks in acceptance/modeling/wrap_checks.json |
 | nx_delete_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
