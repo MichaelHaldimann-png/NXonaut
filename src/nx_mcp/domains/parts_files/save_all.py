@@ -8,6 +8,8 @@ component's save is saved after it. Skipped, and listed with the reason:
 - ``not_owned``: not created or opened by an agent call and not granted on the panel: the
   engineer's parts, and a component NX loaded with an assembly and flags modified only
   because of the load. They are never saved behind the engineer's back;
+- ``modified_by_load``: a part an open loaded that NX updated on load and no call changed
+  since (an old assembly opened for reference): ``nx_save_part`` saves it when wanted;
 - ``outside_workspace``: no file in the workspace (an unsaved new part: use
   ``nx_save_part`` with path);
 - ``failed``: its save failed; the others are still saved (``partial`` true).
@@ -63,6 +65,8 @@ def _reason(tx, part) -> str | None:
         tx.workspace.ensure_inside(path)
     except Exception:  # noqa: BLE001 - any refusal: not in the workspace
         return "outside_workspace"
+    if busy.modified_by_load(tx.services, part):
+        return "modified_by_load"  # only NX's update on load: save it with nx_save_part
     return None
 
 

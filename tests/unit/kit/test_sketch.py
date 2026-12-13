@@ -326,3 +326,36 @@ def test_loops_keep_only_the_chains_holding_the_given_rows():
     assert len(sketch.loops(rows)) == 2
     assert sketch.loops(rows, keep={2}) == [{"closed": True, "curves": 1}]
     assert sketch.loops(rows, keep=set()) == []
+
+
+def test_editing_a_sketch_outside_the_work_part_names_the_part():
+    """NX only says "sketch not initialized" when the sketch's part is not the work part."""
+    nx = fake_nx()
+    s = nx.sketch()
+    s.OwningPart = nx.tx.part  # the call's part, which NX did not make the work part
+    s.OwningPart.FullPath = "C:/ws/cover.prt"
+    nx.session.Parts.Work = NS(Tag=9999, FullPath="C:/ws/frame.prt")
+
+    def refuse(*_):
+        raise RuntimeError("Sketch is not initialized")
+
+    s.Activate = refuse
+    with pytest.raises(NXError) as raised, sketch.editing(nx.tx, s):
+        pass
+    assert raised.value.code == "NX_WRONG_PART_CONTEXT"
+    assert "cover.prt is not the work part" in raised.value.message
+    assert '"part": "cover.prt"' in raised.value.hint
+
+
+def test_editing_failure_in_the_work_part_keeps_nx_error():
+    nx = fake_nx()
+    s = nx.sketch()
+    s.OwningPart = nx.tx.part
+    nx.session.Parts.Work = nx.tx.part
+
+    def refuse(*_):
+        raise RuntimeError("other")
+
+    s.Activate = refuse
+    with pytest.raises(RuntimeError), sketch.editing(nx.tx, s):
+        pass

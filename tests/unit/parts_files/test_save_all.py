@@ -53,3 +53,32 @@ def test_an_unknown_excluded_part_is_refused_before_saving(nx):
     bad = call(nx, tools.nx_save_all, exclude=["nothere.prt"])
     assert not bad.ok and bad.error["field"] == "/exclude/0"
     assert bad.mutation_outcome == "not_started" and part.IsModified
+
+
+def test_a_part_only_modified_by_its_load_is_skipped_and_named_by_other_saves(nx, root):
+    from nx_mcp.domains.parts_files import parts as part_tools
+
+    old = nx.new_part("old_asm.prt")
+    old.Save()
+    old.Close()
+    plain = nx.session.Parts.OpenBase
+
+    def open_updated(path):  # NX updates the old assembly on load
+        part, status = plain(path)
+        part.IsModified = True
+        return part, status
+
+    nx.session.Parts.OpenBase = open_updated
+    assert call(nx, part_tools.nx_open_part, path="old_asm.prt", display=False).ok
+    nx.session.Parts.OpenBase = plain
+    mine = nx.new_part("new.prt")
+    mine.IsModified = True
+    saved = call(nx, part_tools.nx_save_part, part="new.prt")
+    assert saved.ok, saved
+    assert saved.data["modified_by_load"] == ["old_asm.prt"]
+    assert any("changed only when NX updated" in w["message"] for w in saved.warnings)
+    mine.IsModified = True
+    ok = call(nx, tools.nx_save_all)
+    reasons = {s["path"]: s["reason"] for s in ok.data["skipped"]}
+    assert reasons["old_asm.prt"] == "modified_by_load", ok
+    assert ok.data["saved_files"] == ["new.prt"]
