@@ -1976,7 +1976,7 @@ List work-part objects of one kind by owner, name or type, paged. Feature parame
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `kind` | `body` \| `face` \| `edge` \| `datum` \| `feature` \| `expression` \| `sketch` \| `drawing_sheet` \| `drawing_view` \| `dimension` \| `annotation` \| `drawing_table` \| `reference_set` \| `explosion` \| `component_pattern` \| `assembly_constraint` \| `section_view` | required |  |
-| `owner` | string | optional | Ref/anchor: body/face/feature/component |
+| `owner` | string | optional | Ref, anchor or name: body/face/feature/component |
 | `name_contains` | string | optional | Name substring, any case |
 | `type` | string | optional | e.g. cylinder, solid |
 | `include` | `adjacency` \| `views` | optional |  |
@@ -2375,7 +2375,7 @@ Create a helix curve of constant radius and pitch climbing along an axis (defaul
 
 **Create hole** · effect `model` · NX 2406: tested (all variants); 48 checks in `acceptance/modeling/thread_natural_args.json`
 
-Create one NX Hole feature with 1-100 holes on a planar face, drilled into the material. faces: positions spread over several planar faces, each drilled along its own face normal. depth 'until_next' drills one wall of a hollow part. Threaded: thread {size: 'M6'}, diameter default its tap drill. nominal is the analytic removed volume of blind holes fully inside the body (null with a warning when one breaks through).
+Create one NX Hole feature with 1-100 holes on a planar face, drilled into the material. faces: positions on several planar faces, each drilled along its face normal; or face_normal: each [x,y,z] finds its face. depth 'until_next' drills one wall of a hollow part. Threaded: thread {size: 'M6'}, diameter default its tap drill. nominal is the analytic removed volume of blind holes fully inside the body (null with a warning when one breaks through).
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -2390,6 +2390,7 @@ Create one NX Hole feature with 1-100 holes on a planar face, drilled into the m
 | `countersink` | object {diameter, angle} | optional |  |
 | `thread` | object {size, standard, depth} | optional |  |
 | `target` | Ref | optional | Ref: body |
+| `face_normal` | array[3] of number or `x` \| `y` \| `z` \| `-x` \| `-y` \| `-z` | optional | Instead of face(s): outward face normal, e.g. '-x' |
 
 ### `nx_create_loft`
 
@@ -3869,12 +3870,12 @@ Fillet (radius) or chamfer (distance) the corner where two sketch curves meet; b
 
 **Create sketch curves** · effect `model` · NX 2406: tested (all variants); 18 checks in `acceptance/sketch/sketch_spline.json`
 
-Add 1-100 curves to a sketch (sketch-local; part units, degrees), at most 500 per sketch. Fields: line start, end; polyline points, closed; spline points, closed, start/end_tangent; arc center, radius, start_angle, end_angle (CCW); circle center, radius; ellipse center, major/minor_radius; rectangle corner1, corner2; polygon center, sides, radius; slot center, width, height; rounded_rectangle center, width, height, radius. Items are not joined to each other unless connect.
+Add 1-100 curves to a sketch (sketch-local; part units, degrees), at most 500 per sketch. Fields: line start, end; polyline points, closed, radius/radii (corners); spline points, closed, start/end_tangent; arc center, radius, start/end_angle (CCW); circle center, radius; ellipse center, major/minor_radius; rectangle corner1, corner2; polygon center, sides, radius; slot center, width, height; rounded_rectangle center, width, height, radius. Items are not joined to each other unless connect.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `sketch` | Ref | required | Ref: sketch |
-| `curves` | array[1-100] of object {type, start, end, center, corner1, corner2, radius, diameter, major_radius, minor_radius, width, height, start_angle, end_angle, rotation, sides, inscribed, points, closed, start_tangent, end_tangent} | required | Fields per type: see the description |
+| `curves` | array[1-100] of object {type, start, end, center, corner1, corner2, radius, diameter, major_radius, minor_radius, width, height, start_angle, end_angle, rotation, sides, inscribed, points, closed, radii, start_tangent, end_tangent} | required | Fields per type: see the description |
 | `construction` | boolean | `false` | Create construction (reference) curves |
 | `connect` | boolean | `false` | Also join coinciding ends of separate line, arc and polyline items |
 
