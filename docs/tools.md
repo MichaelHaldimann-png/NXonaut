@@ -3313,7 +3313,7 @@ List file snapshots, newest first, one page at a time: id, source file, size, SH
 
 **Open part** · effect `session` · NX 2406: tested; 15 checks in `acceptance/parts_files/subfolder_components.json`
 
-Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file name) without showing it, never taking the engineer's NX tab. A reopened part gets a new ref; components NX cannot load are listed (unloaded_components).
+Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file name) without showing it, never taking the engineer's NX tab. A reopened part gets a new ref; components NX cannot load are listed (unloaded_components). Update failures on load are accepted by default, so NX opens no update dialog.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3321,6 +3321,8 @@ Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file n
 | `work` | boolean | `true` |  |
 | `display` | boolean | optional | Only when the engineer asks to see the part (true: its own NX tab); calls never need it |
 | `load_components` | boolean | `false` | Fully load every component prototype |
+| `on_update_error` | `ask` \| `accept` \| `suppress` | `"accept"` | Features failing NX's update on load: ask (NX dialog), accept, suppress |
+| `search_folders` | array[1-10] of string | optional | Workspace folders to find components in (moved assemblies) |
 
 ### `nx_restore_snapshot`
 

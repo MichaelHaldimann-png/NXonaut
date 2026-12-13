@@ -53,14 +53,14 @@ import contextlib
 import difflib
 import re
 from pathlib import Path
-from typing import Annotated, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from nx_mcp.core import busy
 from nx_mcp.core import marks as undo_marks
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail, native
 from nx_mcp.core.tx import Tx
-from nx_mcp.core.types import REF_PATTERN, Doc, Offset, PageLimit, PathTo, Text, Units
+from nx_mcp.core.types import REF_PATTERN, Doc, Items, Offset, PageLimit, PathTo, Text, Units
 from nx_mcp.domains.parts_files import _saving
 from nx_mcp.kit import files, parts, readback, result
 from nx_mcp.kit import units as kit_units
@@ -146,6 +146,9 @@ class SaveData(TypedDict, total=False):
     updated_views: list[result.Row]  # out-of-date drawing views updated before the save
     now_modified: Annotated[
         list[str], Doc("Other parts NX marked modified by this save; their files untouched")
+    ]
+    modified_by_load: Annotated[
+        list[str], Doc("Other modified parts that only NX's update on load changed")
     ]
 
 
@@ -424,23 +427,37 @@ def nx_open_part(
     work: bool = True,
     display: Annotated[bool, Doc(TAB_DOC)] | None = None,
     load_components: Annotated[bool, Doc("Fully load every component prototype")] = False,
+    on_update_error: Annotated[
+        Literal["ask", "accept", "suppress"],
+        Doc("Features failing NX's update on load: ask (NX dialog), accept, suppress"),
+    ] = "accept",
+    search_folders: Annotated[
+        list[Annotated[str, Text(260)]],
+        Items(1, 10),
+        Doc("Workspace folders to find components in (moved assemblies)"),
+    ]
+    | None = None,
 ) -> OpenData:
     """Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file
     name) without showing it, never taking the engineer's NX tab. A reopened part gets a
-    new ref; components NX cannot load are listed (unloaded_components)."""
+    new ref; components NX cannot load are listed (unloaded_components). Update failures
+    on load are accepted by default, so NX opens no update dialog."""
     source = Path(path)
     with tx.checks():
         part = parts.loaded(tx, source)
         if part is None:
             parts.check_new_name(tx, source)
+        folders = [_search_folder(tx, f, i) for i, f in enumerate(search_folders or ())]
     already = part is not None
     if already and _foreign(tx, part):
         return _reused_foreign(tx, part)
     failed: list[dict] = []
     if part is None:
-        with native(), parts.loading_as_saved(tx):  # components: from their saved folders
-            part, status = tx.session.Parts.OpenBase(str(source))
+        before = list(tx.session.Parts)
+        with parts.update_failures(tx, on_update_error):
+            part, status = _open_base(tx, source, folders)
         failed = parts.load_failures(status)
+        parts.name_clashes(tx, failed, before)
         if status is not None and hasattr(status, "Dispose"):
             with contextlib.suppress(Exception):
                 status.Dispose()
@@ -451,7 +468,9 @@ def nx_open_part(
     if load_components:
         loaded_count, failed = parts.load_all(tx, part)
     _check_active(tx, part, work=shown.work, display=shown.active, kept=shown.kept)
-    _note_shown(tx, part, shown, once=display is not True)
+    # Reusing a loaded part always says why it is not the work part (work false would
+    # otherwise read like a refused work true).
+    _note_shown(tx, part, shown, once=display is not True and not already)
     _report_units(tx, part)
     out: OpenData = {**_state(tx, part), "already_loaded": already}
     if loaded_count is not None:
@@ -467,6 +486,55 @@ def nx_open_part(
     if not already and bool(getattr(part, "IsModified", False)):
         _note_modified_on_load(tx, part, out)
     return out
+
+
+def _search_folder(tx, text: str, index: int) -> Path:
+    """A ``search_folders`` entry as a workspace folder (refused outside it)."""
+    field = f"/search_folders/{index}"
+    try:
+        folder = Path(tx.workspace.resolve(text))
+    except Exception as error:
+        fail("NX_PATH_OUTSIDE_WORKSPACE", f"{field}: {error}", field=field)
+    if not folder.is_dir():
+        fail(
+            "NX_FILE_NOT_FOUND",
+            f"{field}: no folder {text!r} in the workspace",
+            field=field,
+            hint="List folders with nx_list_files",
+        )
+    return folder
+
+
+# Native codes NX gives when an assembly cannot open as a whole, typically because a
+# component's file name is already taken by a loaded part from another folder.
+OPEN_CLASH_CODES = (3520001, 640006)
+
+
+def _open_base(tx, source: Path, folders: list[Path]):
+    """``Parts.OpenBase`` with components loaded as saved (or from ``folders``); a vague
+    native refusal becomes a clear error naming loaded parts that may clash."""
+    try:
+        with native(), parts.loading_as_saved(tx, folders or None):
+            return tx.session.Parts.OpenBase(str(source))
+    except NXError as error:
+        if error.nx_code not in OPEN_CLASH_CODES:
+            raise
+        others = [
+            parts.shown_path(tx, parts.file_of(p))
+            for p in tx.session.Parts
+            if Path(str(parts.file_of(p))).parent != source.parent
+        ][:10]
+        fail(
+            "NX_NAME_CONFLICT",
+            f"NX could not open {source.name} (NX status {error.nx_code}: {error.message}). "
+            "Usually a component's file name is already used by a part loaded from "
+            "another folder (NX loads one part per file name), or a component is not "
+            "where the assembly saved it",
+            hint="Close the same-named loaded part (nx_close_part), or pass search_folders "
+            "with the folder that holds the components",
+            nx_code=error.nx_code,
+            details={"loaded_elsewhere": others},
+        )
 
 
 def _foreign(tx, part) -> str | None:

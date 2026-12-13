@@ -34,6 +34,8 @@ class _Audit(TypedDict):
 class SaveAudit(_Audit, total=False):
     updated_views: list[result.Row]  # out-of-date drawing views updated before the save
     now_modified: list[str]  # other parts NX marked modified by the save (files untouched)
+    # other modified parts NX only updated while loading them (no call changed them)
+    modified_by_load: list[str]
 
 
 def fingerprint(path) -> dict:
@@ -181,6 +183,18 @@ def verified_save(tx, part) -> SaveAudit:
             save_error.details["audit"] = getattr(error, "details", {"error": str(error)})
         raise save_error
     audit = verify(before, snapshot(tx), tag, native_errors, tx.workspace.root, others)
+    by_load = [
+        Path(str(parts.file_of(p))).name for p in modified if busy.modified_by_load(tx.services, p)
+    ]
+    if by_load:
+        audit["modified_by_load"] = by_load[:OTHERS_LISTED]
+        shown = ", ".join(by_load[:3]) + (" ..." if len(by_load) > 3 else "")
+        tx.warn(
+            "NX_NOTE",
+            f"Of the other modified parts, {shown} changed only when NX updated "
+            "them on load (no call edited them): leave them unsaved unless that update "
+            "should be kept",
+        )
     if audit.get("now_modified"):
         names = ", ".join(Path(p).name for p in audit["now_modified"][:3])
         tx.warn("NX_NOTE", f"Saved. NX now marks {names} modified because it shows this part; "
