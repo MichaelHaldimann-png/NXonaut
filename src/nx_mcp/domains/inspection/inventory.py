@@ -86,7 +86,7 @@ TYPE_ALIASES = {
 }  # fmt: skip
 OWNER_KINDS = ("body", "face", "feature", "component")
 OwnerRef = Annotated[
-    str, Text(400), RefKind(*OWNER_KINDS), Doc("Ref, anchor or name: body/face/feature/component")
+    str, Text(400), RefKind(*OWNER_KINDS), Doc("Ref/anchor/name: body/face/feature/component")
 ]
 # Kinds a component owner lists (bodies, faces, edges through its occurrence bodies).
 COMPONENT_KINDS = ("body", "face", "edge", "feature")

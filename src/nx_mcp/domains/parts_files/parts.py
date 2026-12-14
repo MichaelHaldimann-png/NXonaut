@@ -439,9 +439,9 @@ def nx_open_part(
     | None = None,
 ) -> OpenData:
     """Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file
-    name) without showing it, never taking the engineer's NX tab. A reopened part gets a
-    new ref; components NX cannot load are listed (unloaded_components). Update failures
-    on load are accepted by default, so NX opens no update dialog."""
+    name) without showing it. A reopened part gets a new ref; components NX cannot load
+    are listed (unloaded_components). Update failures on load are accepted by default (no
+    NX dialog)."""
     source = Path(path)
     with tx.checks():
         part = parts.loaded(tx, source)

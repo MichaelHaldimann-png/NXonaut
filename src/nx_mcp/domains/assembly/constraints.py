@@ -516,6 +516,7 @@ def _arguments(type, given, alignment):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create assembly constraint",
     summary={
         "fix": "Fix {component}",

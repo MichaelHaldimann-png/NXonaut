@@ -1,3 +1,3 @@
 """NX MCP Server - MCP tools for Siemens NX CAD operations."""
 
-__version__ = "1.0.6"
+__version__ = "1.1.0"
