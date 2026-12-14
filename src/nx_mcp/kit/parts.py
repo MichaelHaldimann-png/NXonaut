@@ -80,6 +80,7 @@ from __future__ import annotations
 import contextlib
 import uuid
 from pathlib import Path
+from typing import Any
 
 from nx_mcp.core.errors import fail
 from nx_mcp.core.references import deleted
@@ -673,6 +674,65 @@ LOAD_STATUS = {
 }
 
 
+def name_clashes(tx, rows: list[dict], before) -> None:
+    """Explain unloaded component rows whose file name a part loaded ``before`` the open
+    already uses: NX keeps one part per file name, so the assembly's own file is never
+    loaded (NX reports a vague status such as 640006). Adds ``loaded_from`` and a plain
+    ``reason`` to each such row, in place."""
+    by_name: dict[str, str] = {}
+    for p in before:
+        with contextlib.suppress(Exception):
+            by_name[Path(file_of(p)).name.casefold()] = shown_path(tx, file_of(p))
+    for row in rows:
+        other = by_name.get(str(row.get("file", "")).casefold())
+        if other:
+            row["loaded_from"] = other
+            row["reason"] = (
+                f"a part named {row['file']} is already loaded from {other}; NX loads one "
+                "part per file name, so the assembly uses that one or none. Close it first "
+                "(nx_close_part) if the assembly needs its own copy"
+            )
+
+
+# UF_MODL update fail options (UF_MODL_set_update_fail_option): what NX does when a feature
+# fails to update, instead of asking in its modal update dialog.
+UPDATE_FAIL_OPTIONS = {"accept": 5, "suppress": 3}  # UF_MODL_UPDATE_ACCEPT_ALL, _SUPPRESS_ALL
+
+
+@contextlib.contextmanager
+def update_failures(tx, mode: str | None):
+    """Answer NX's update failure dialog ahead for the block: ``accept`` keeps failing
+    features as they are (NX's Accept All), ``suppress`` suppresses them (Suppress All);
+    None or ``ask`` leaves NX's own behaviour (it may open its modal dialog). The
+    session's option is put back afterwards. Yields True when the option took effect."""
+    if mode not in UPDATE_FAIL_OPTIONS:
+        yield False
+        return
+    uf_value = UPDATE_FAIL_OPTIONS[mode]
+    modeling = getattr(getattr(tx, "uf", None), "Modeling", None)
+    ask = getattr(modeling, "AskUpdateFailOption", None)
+    put = getattr(modeling, "SetUpdateFailOption", None)
+    before: Any = None
+    applied = False
+    with contextlib.suppress(Exception):
+        before = ask() if ask is not None else None
+    try:
+        # Only where the option before can be read and put back: the engineer's later
+        # interactive updates keep NX's own dialog.
+        if before is not None and put is not None:
+            with contextlib.suppress(Exception):
+                try:
+                    put(type(before)(uf_value))  # NX's enum type for the option
+                except Exception:
+                    put(uf_value)
+                applied = True
+        yield applied
+    finally:
+        if applied and put is not None:
+            with contextlib.suppress(Exception):
+                put(before)
+
+
 def load_reason(code) -> str:
     """Plain words for a native component load status."""
     try:
@@ -717,10 +777,11 @@ def loading_as_saved(tx, folder=None):
         yield
         return
     searched = None
+    folders = [str(f) for f in folder] if isinstance(folder, (list, tuple)) else [str(folder)]
     try:
         if folder is not None:
             searched = options.GetSearchDirectories()
-            options.SetSearchDirectories([str(folder)], [True])
+            options.SetSearchDirectories(folders, [True] * len(folders))
             options.ComponentLoadMethod = methods.SearchDirectories
         else:
             options.ComponentLoadMethod = methods.AsSaved

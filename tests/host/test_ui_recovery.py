@@ -967,16 +967,15 @@ def test_auto_waits_for_an_engineers_dialog_then_runs_and_reads_answer(host, rig
     rig.e.dev_tools["nx_test_edit"].assert_called_once()
 
 
-def test_an_untested_build_says_so_on_the_panel(host, monkeypatch):
+def test_an_untested_build_shows_no_badge_unless_the_agent_may_only_read(host, monkeypatch):
     from nx_mcp.core import evidence
 
     monkeypatch.delenv("NX_MCP_UNTESTED", raising=False)
     host.mode = "auto"
     assert host.untested_line() is None  # the tested reference build
     host.services.build = "2512.1000"
-    line = "NX 2512.1000 is not yet tested with NX MCP: agent steps run unverified"
-    assert line in host.untested_line() and line in host.panel_text().splitlines()[0]
-    assert host.panel_state()[1] == "NX MCP — Auto · untested NX build"
+    assert host.untested_line() is None  # the engineer asked for no badge (2026-12-13)
+    assert "untested" not in host.panel_text() and host.panel_state()[1] == "NX MCP — Auto"
     evidence.set_self_test({"state": "failed", "reason": "the undo failed"})
     assert host.untested_line().endswith("the agent may only read")
 

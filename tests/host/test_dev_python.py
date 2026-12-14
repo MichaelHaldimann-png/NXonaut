@@ -13,7 +13,8 @@ import pytest
 
 from nx_mcp import bridge, interactive
 from nx_mcp.core.errors import NXError
-from nx_mcp.host import dispatch, watchdog
+from nx_mcp.host import dispatch
+from nx_mcp.kit import watchdog
 from tests.host.test_quiet import services
 
 

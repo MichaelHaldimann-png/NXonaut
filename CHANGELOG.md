@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.4 (2026-11-26)
+## Unreleased
 
 Faster, cheaper co-modelling: fewer calls per step and less lost work. Passes the fake-NX
 tests and CI; items marked *live* still need a run on real NX.
@@ -19,6 +19,20 @@ tests and CI; items marked *live* still need a run on real NX.
   NX, own parts always native), and one final check before a part counts as done.
 - `nx_find_tools` takes `schemas` (1-3): the top hits' schemas come in the same answer,
   one call less per new tool.
+
+## 1.0.5 (2026-12-13)
+
+**Changed**
+- Auto mode answers harmless NX dialogs with OK by itself instead of waiting for the
+  engineer: NX's update event list ("Ereignisliste aktualisieren", for example when an
+  opened part's inter-part expressions point to a part NX cannot find) whatever else it
+  offers (OK only accepts the listed events; Delete and Suppress are never pressed), and
+  any message box an agent step opened whose only button is OK. The result names each
+  answered dialog (`NX_DIALOG_ANSWERED`) and the panel history logs it. Dialogs with a
+  real choice, dialogs NXonaut knows (update errors, licence alerts) and everything in
+  Ask me first still wait for the engineer.
+- The NX panel no longer shows an "untested NX build" badge; it only says so when the
+  agent may only read.
 
 ## 1.0.3 (2026-11-23)
 

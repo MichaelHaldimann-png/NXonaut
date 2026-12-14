@@ -1065,3 +1065,34 @@ async def test_listed_status_names_only_the_two_panel_modes(tmp_path, every_tool
         assert "auto or ask" in status, status
         text = " ".join(t.description or "" for t in tools.values())
         assert "Agent drives" not in text and "auto, agent" not in text
+
+
+async def test_find_lists_saved_snippets_with_the_call_that_runs_them(tmp_path, every_tool):
+    from nx_mcp.kit import scripting
+
+    folder = tmp_path / scripting.SNIPPETS
+    folder.mkdir(parents=True)
+    (folder / "hole_row.py").write_text(
+        scripting.header("hole_row", "Drill a row of holes on a face", {"count": "int"})
+        + "result['n'] = ARGS['count']\n",
+        encoding="utf-8",
+    )
+    found = body(await server(tmp_path).call_tool("nx_find_tools", {"query": "row of holes"}))
+    rows = found["data"]["snippets"]
+    assert rows[0]["name"] == "hole_row" and rows[0]["args"] == {"count": "int"}
+    assert rows[0]["call_with"] == {"tool": "nx_run_journal", "arguments": {"snippet": "hole_row"}}
+    every = body(await server(tmp_path).call_tool("nx_find_tools", {"queries": ["script"]}))
+    assert every["data"]["results"][0]["snippets"][0]["name"] == "hole_row"
+    other = body(await server(tmp_path).call_tool("nx_find_tools", {"query": "fillet"}))
+    assert "snippets" not in other["data"]
+
+
+async def test_scripts_switched_off_are_refused_by_the_sidecar(tmp_path, every_tool, monkeypatch):
+    monkeypatch.setenv("NXONAUT_ALLOW_SCRIPTS", "off")
+    answer = body(
+        await server(tmp_path).call_tool(
+            "nx_invoke", {"tool": "nx_run_journal", "arguments": {"code": "result['a'] = 1"}}
+        )
+    )
+    assert answer["error"]["code"] == "NX_SCRIPTS_DISABLED"
+    assert answer["mutation_outcome"] == "not_started"

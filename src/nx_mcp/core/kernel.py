@@ -1351,7 +1351,9 @@ def run(spec, args, ctx: Context) -> dict:
             if alerts is None and part is not None:
                 unanswered.append("Features")
             floor = _ref_floor(services)
-            mark = services.set_mark("NX MCP: " + spec.label)
+            # The engineer's undo list names the call and, when given, the agent's intent.
+            intent = " ".join(str(ctx.intent or "").split())[:80]
+            mark = services.set_mark("NX MCP: " + spec.label + (f": {intent}" if intent else ""))
             phases.lap("snapshot")
         tx = Tx(
             services,
@@ -1365,6 +1367,7 @@ def run(spec, args, ctx: Context) -> dict:
         tx.target = target
         tx.bound = bound
         tx.caller = caller
+        tx.intent = ctx.intent  # the agent's note (nx_run_journal logs it)
         if spec.effect == "model":
             tx.snapshot_part = part  # the part ``before`` is of (``tx.touch_part``)
         for code, message in bound.notes:
