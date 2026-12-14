@@ -3313,7 +3313,7 @@ List file snapshots, newest first, one page at a time: id, source file, size, SH
 
 **Open part** · effect `session` · NX 2406: tested; 15 checks in `acceptance/parts_files/subfolder_components.json`
 
-Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file name) without showing it, never taking the engineer's NX tab. A reopened part gets a new ref; components NX cannot load are listed (unloaded_components). Update failures on load are accepted by default, so NX opens no update dialog.
+Open a workspace .prt, or reuse it if loaded. Calls reach it by part (its file name) without showing it. A reopened part gets a new ref; components NX cannot load are listed (unloaded_components). Update failures on load are accepted by default (no NX dialog).
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3511,7 +3511,7 @@ Durable state of an earlier changing call by its operation_id: running, committe
 
 **Get stored result** · effect `read` · NX 2406: tested; 86 checks in `acceptance/session/results.json`
 
-Page or expand a stored result by result_id without repeating the call or reaching NX. field: a JSON pointer from omitted; lists and object keys page by item, text by character (offset in characters, limit x 1000). References inside may be stale after model changes.
+Page or expand a stored result by result_id without repeating the call or reaching NX. field: a JSON pointer from omitted; lists and keys page by item, text by character (limit x 1000). Refs inside may be stale after model changes.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

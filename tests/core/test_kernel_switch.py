@@ -375,6 +375,65 @@ def test_refreshers_run_as_before_without_a_switch():
     assert ran == [("assembly_constraint", "work"), ("drawing_view", "work")]
 
 
+def test_a_model_step_leaves_the_drawing_of_a_shown_part_to_the_next_drawing_call():
+    nx = _nx()
+    nx.part.DrawingSheets = [Feature("SHEET 1")]  # the displayed work part has a drawing
+    ran: list = []
+    _refreshers(nx, ran)
+    first = call(nx, MODEL, part="work")
+    assert first.ok and ran == [("assembly_constraint", "work")], first  # views wait
+    assert [w for w in first.warnings if "update at the next drawing call" in w["message"]]
+    key = services(nx).part_key(nx.part)
+    assert key in switching.deferred(services(nx))
+    ran.clear()
+    second = call(nx, MODEL, part="work")  # still waiting, said once
+    assert second.ok and ran == [("assembly_constraint", "work")], second
+    assert not [w for w in second.warnings if "next drawing call" in w["message"]]
+    ran.clear()
+    drawing = call(nx, DRAWING, part="work")  # the drawing call catches up
+    assert drawing.ok and ran == [("drawing_view", "work")], drawing
+    assert key not in switching.deferred(services(nx))
+
+
+def test_calls_of_other_domains_leave_the_waiting_drawing_alone():
+    nx = _nx()
+    nx.part.DrawingSheets = [Feature("SHEET 1")]
+    ran: list = []
+    _refreshers(nx, ran)
+    assert call(nx, MODEL, part="work").ok
+    ran.clear()
+    display_call = make_spec(
+        nx_create_thing, effect="model", label="Thing", keywords=("a", "b", "c"),
+        domain="display", requires=("work_part",),
+    )  # fmt: skip
+    assert call(nx, display_call, part="work").ok
+    assert ran == []
+    assert services(nx).part_key(nx.part) in switching.deferred(services(nx))
+
+
+def test_drawing_refresh_each_refreshes_after_every_model_step(monkeypatch):
+    monkeypatch.setenv(switching.DRAWING_REFRESH_ENV, "each")
+    nx = _nx()
+    nx.part.DrawingSheets = [Feature("SHEET 1")]
+    ran: list = []
+    _refreshers(nx, ran)
+    assert call(nx, MODEL, part="work").ok
+    assert ran == [("assembly_constraint", "work"), ("drawing_view", "work")]
+
+
+def test_a_batch_refreshes_the_drawing_once_for_all_its_steps():
+    nx = _nx()
+    nx.part.DrawingSheets = [Feature("SHEET 1")]
+    ran: list = []
+    _refreshers(nx, ran)
+    batch = make_spec(
+        nx_create_thing, effect="model", label="Thing", keywords=("a", "b", "c"),
+        domain="session", requires=("work_part",), refresh_annotations=True,
+    )  # fmt: skip
+    assert call(nx, batch, part="work").ok
+    assert ran == [("assembly_constraint", "work"), ("drawing_view", "work")]
+
+
 # ---------------------------------------------------------------------------
 # none: a read is bound to its part
 
