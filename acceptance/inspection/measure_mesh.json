@@ -1,0 +1,119 @@
+{
+ "covers": {
+  "nx_measure_mesh": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "sk",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$sk.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       0
+      ],
+      "corner2": [
+       60,
+       40
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$sk.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "save": "blk",
+   "args": {
+    "sketch": "$sk.data.sketch.id",
+    "end": {
+     "type": "distance",
+     "value": 3
+    }
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "setup": true,
+   "args": {
+    "face_normal": "z",
+    "positions": [
+     [
+      20,
+      15,
+      3
+     ]
+    ],
+    "diameter": 6,
+    "depth": "through_all"
+   }
+  },
+  {
+   "call": "nx_export_model",
+   "setup": true,
+   "args": {
+    "path": "$run/mesh_plate.stl",
+    "format": "stl"
+   }
+  },
+  {
+   "call": "nx_measure_mesh",
+   "args": {
+    "path": "$run/mesh_plate.stl",
+    "tolerance": 0.05
+   },
+   "intent": "Acceptance: an STL's planes and its through hole are measured without NX",
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "not_applicable",
+    "data.hole_count": 1,
+    "data.holes.0.diameter": {
+     "close": 6,
+     "tol": 0.05
+    },
+    "data.holes.0.depth": {
+     "close": 3,
+     "tol": 0.01
+    },
+    "data.holes.0.centre.0": {
+     "close": 20,
+     "tol": 0.05
+    },
+    "data.holes.0.centre.1": {
+     "close": 15,
+     "tol": 0.05
+    }
+   }
+  }
+ ]
+}

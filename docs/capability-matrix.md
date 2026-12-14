@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `adaecba18ed0620be922c3c7a3661ed3432e7070caf8fd59f99ede2783f5ce62`.
+Canonical SHA-256 (catalogue evidence): `4331eec7ffabbde6743121f7653ff2f28fd6ada637815d19af5688d373ec3bf8`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 17 |
+| Experimental | 18 |
 
 ## Catalogue tools
 
@@ -251,6 +251,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_measure_bounds | Native-tested | inspection | read | v2406: tested; 82 checks in acceptance/inspection/measure.json |
 | nx_measure_distance | Native-tested | inspection | read | v2406: tested; 82 checks in acceptance/inspection/measure.json |
 | nx_measure_mass | Native-tested | inspection | read | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
+| nx_measure_mesh | Experimental | inspection | read | no acceptance evidence: hidden and refused in production |
 | nx_measure_section | Native-tested | inspection | read | v2406: tested; 43 checks in acceptance/inspection/section.json |
 | nx_measure_section_inertia | Native-tested | inspection | read | v2406: tested; 43 checks in acceptance/inspection/section_inertia.json |
 | nx_measure_wall_thickness | Native-tested | inspection | read | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |

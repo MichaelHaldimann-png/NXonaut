@@ -30,7 +30,9 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import (
+    PRINCIPAL_VECTORS,
     Angle,
+    AxisName,
     BodyRef,
     Doc,
     FaceRef,
@@ -39,6 +41,7 @@ from nx_mcp.core.types import (
     LimitDistance,
     LimitThroughAll,
     Point3,
+    Vec3,
     forbid_extra,
 )
 from nx_mcp.domains.modeling import common, threads
@@ -578,6 +581,53 @@ def _faces_on(tx, faces, points, target):
     return placed, body, groups, centres, drills
 
 
+def _faces_by_normal(tx, normal, positions, target) -> list[str]:
+    """Refs of the planar faces the ``positions`` ([x, y, z]) lie on, among the faces of
+    ``target`` (else of the work part's solid bodies) whose outward normal is ``normal``:
+    a face found by its plane, so ids need not be looked up after every feature."""
+    field = "/face_normal"
+    want = geom.unit(
+        list(PRINCIPAL_VECTORS[normal]) if isinstance(normal, str) else list(normal), field
+    )
+    if target is not None:
+        bodies = [select.one(tx, target, "body", field="/target")]
+    else:
+        bodies = [b for b in tx.part.Bodies if getattr(b, "IsSolidBody", True)]
+    modeling = tx.uf.Modeling
+    candidates = []
+    for body in bodies:
+        for face in body.GetFaces():
+            kind, point, n = select.face_data(tx, face)
+            if kind != select.FACE_PLANE or geom.dot(geom.unit(list(n)), want) < 1 - 1e-6:
+                continue
+            candidates.append((face, list(point)))
+    chosen: list = []
+    for i, p in enumerate(positions):
+        where = f"/positions/{i}"
+        if len(p) != 3:
+            fail("NX_INVALID_ARGUMENT", "With face_normal give [x, y, z] positions", field=where)
+        tol = 1e-4 * max(1.0, *(abs(c) for c in p))
+        hits = [
+            face
+            for face, point in candidates
+            if abs(geom.dot(geom.sub(list(p), point), want)) <= tol
+            and modeling.AskPointContainment([float(c) for c in p], face.Tag) == 1
+        ]
+        if not hits:
+            fail("NX_INVALID_ARGUMENT", f"position {i} {list(p)} lies on no planar face with "
+                 f"outward normal {want}", field=where,
+                 hint="Check the point and the normal (nx_find_geometry normal=...)")  # fmt: skip
+        if len({int(f.GetBody().Tag) for f in hits}) > 1:
+            fail("NX_AMBIGUOUS_REFERENCE", f"position {i} lies on faces of several bodies",
+                 field=where, hint="Pass target")  # fmt: skip
+        if all(int(hits[0].Tag) != int(f.Tag) for f in chosen):
+            chosen.append(hits[0])
+    if len(chosen) > 20:
+        fail("NX_INVALID_ARGUMENT", f"The positions lie on {len(chosen)} faces; one hole "
+             "feature takes at most 20", field="/positions")  # fmt: skip
+    return [tx.ref(f, "face")["id"] for f in chosen]
+
+
 def _project(tx, placement, p, origin, normal, points):
     """``p`` projected onto the face, or why not (a short text)."""
     tol = 1e-4 * max([1.0, *(abs(c) for q in [*points, origin] for c in q)])
@@ -628,15 +678,31 @@ def nx_create_hole(
     countersink: Countersink | None = None,
     thread: HoleThread | None = None,
     target: BodyRef | None = None,
+    face_normal: Annotated[
+        Vec3 | AxisName,
+        Doc("Instead of face(s): outward face normal, e.g. '-x'"),
+    ]
+    | None = None,
 ) -> HoleResult:
     """Create one NX Hole feature with 1-100 holes on a planar face, drilled into the material.
-    faces: positions spread over several planar faces, each drilled along its own face
-    normal. depth 'until_next' drills one wall of a hollow part. Threaded: thread {size:
-    'M6'}, diameter default its tap drill. nominal is the analytic removed volume of blind
-    holes fully inside the body (null with a warning when one breaks through)."""
+    faces: positions on several planar faces, each drilled along its face normal; or
+    face_normal: each [x,y,z] finds its face. depth 'until_next' drills one wall of a hollow
+    part. Threaded: thread {size: 'M6'}, diameter default its tap drill. nominal is the
+    analytic removed volume of blind holes fully inside the body (null with a warning when
+    one breaks through)."""
+    if face_normal is not None:
+        if face is not None or faces is not None:
+            fail("NX_INVALID_ARGUMENT", "Pass face, faces or face_normal, not several",
+                 field="/face_normal")  # fmt: skip
+        with tx.checks():
+            found = _faces_by_normal(tx, face_normal, positions, target)
+        if len(found) == 1:
+            face = found[0]
+        else:
+            faces = found
     if (face is None) == (faces is None):
         fail("NX_INVALID_ARGUMENT", "Pass face (one planar face) or faces (several), not both"
-             if face is not None else "Pass face or faces", field="/face")  # fmt: skip
+             if face is not None else "Pass face, faces or face_normal", field="/face")  # fmt: skip
     limit = depth_limit(depth)
     spec = check_spec(form, diameter, limit, tip_angle, counterbore, countersink, thread)
     points = check_positions(positions)

@@ -18,7 +18,7 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   engineer's objects made between agent calls: change note, delete refusal).
 - `kit/`: shared NX know-how, one module per subject (architecture.md 1.4): analysis_objects,
   args, bodies, builders, capture, curve, deform, display, drawing, explode, expr, facts,
-  features, files, geom, kinematics, licenses, massprops, measure, model, parts, pose,
+  features, files, geom, kinematics, licenses, massprops, measure, mesh, model, parts, pose,
   positioning, readback, records, result, scripting, select, selftest, sketch, snapshots, surface,
   switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,

@@ -521,3 +521,16 @@ def test_assembly_constraint_symbols_are_hidden_for_the_capture():
     assert ok.ok, ok
     assert ok.data["hidden_constraints"] == 1 and ok.data["hidden_datums"] == 0
     assert nx.captures[0].blanked == [True] and not symbol.IsBlanked
+
+
+def test_component_datums_of_an_assembly_are_hidden_by_type_for_the_capture():
+    nx = display_nx()
+    calls = []
+    nx.nx.DisplayManager = NS(ShowHideScope=NS(AnyInAssembly="any"))
+    nx.session.DisplayManager = NS(HideByType=lambda kind, scope: calls.append((kind, scope)))
+    nx.part.ComponentAssembly = NS(RootComponent=object(), Positioner=NS(Constraints=[]))
+    ok = run(nx, "nx_capture_view")
+    assert ok.ok, ok
+    assert calls == [("SHOW_HIDE_TYPE_DATUMS", "any")] and ok.data["hidden_component_datums"]
+    shown = run(nx, "nx_capture_view", hide_sketches=False)
+    assert shown.ok and len(calls) == 1 and "hidden_component_datums" not in shown.data

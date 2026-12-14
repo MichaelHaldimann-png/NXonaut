@@ -1,11 +1,47 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-14)
+
+From the improvement list collected while building a six-part sheet-metal housing with
+about 130 holes on NX 2512.
+
+**Added**
+- `nx_run_journal` (custom NX Open scripts, on by default; off with
+  `NXONAUT_ALLOW_SCRIPTS=0`), saved snippets, `nx_save_all`.
+- `nx_create_hole`: several faces in one feature (`faces`), or no face ids at all
+  (`face_normal`: each `[x, y, z]` position finds its planar face); depth `until_next` /
+  `through_thickness` drills one wall of a hollow or sheet-metal part without a
+  break-through warning.
+- `nx_measure_mesh`: planes (normal, offset, area) and round holes (centre, axis,
+  diameter, depth) of a workspace STL, measured without NX.
+- `nx_open_part`: `on_update_error` (default `accept`, so NX's update failure dialog does
+  not block an unattended NX) and `search_folders` for moved assemblies.
+- Sheet metal: `material_direction` for tab and contour flange (the side is verified);
+  `flat_pattern` without face and edge takes the largest planar face and its longest
+  straight edge.
+- Sketch polylines with corner `radius` / `radii` (tangent arcs in one call).
+- `nx_list_objects` / `nx_find_geometry`: `owner` also takes a feature, body or component
+  name such as `EXTRUDE(2)`.
+- The new tools `nx_run_journal`, `nx_save_snippet`, `nx_save_all` and `nx_measure_mesh` stay
+  hidden until their acceptance scenarios have run on live NX; the new options of
+  existing tools are available now (not yet run on live NX either).
+
+**Changed**
+- Saves name other parts that only NX's update on load modified (`modified_by_load`);
+  `nx_save_all` leaves them unsaved.
+- `nx_capture_view` also hides the components' datums and datum CSYS in assemblies.
+- Clear errors: a sketch outside the work part, a component whose name is already loaded
+  from another folder (`loaded_from`, `NX_NAME_CONFLICT` instead of NX status 3520001 or
+  640006), why a reused part is not the work part.
+- Notes on nearly straight arcs and polyline vertices (flanges need straight edges) and
+  on DXF exports clearing NX's undo marks.
+
+**Also in 1.1.0 (#69): faster, cheaper co-modelling**
 
 Faster, cheaper co-modelling: fewer calls per step and less lost work. Passes the fake-NX
 tests and CI; items marked *live* still need a run on real NX.
 
-**Faster on parts with drawings** (measured on the 763 calls of a real assembly session,
+*Faster on parts with drawings* (measured on the 763 calls of a real assembly session,
 2026-12-13): after every model step NXonaut updated all drawing views of the part. On an
 assembly with 8 views that took 61-87 s per call, 63 % of all NX time that day: 54 rivets
 cost about an hour. Model steps now leave views, parts lists and callouts to the part's
@@ -18,7 +54,7 @@ capture of a sheet whose views wait says so. *live*
   capture without `width`/`height` (Studio re-render: 30-200 s instead of 1-3 s). New
   `workflow` rules: `repeated_steps`, `drawing_last`, `captures`.
 
-**Added**
+*Added in #69*
 - Autosave: the parts NXonaut made itself are saved after model steps, at most every
   `NX_MCP_AUTOSAVE` minutes (default 2, `0` or `off`: never), so a dropped connection or
   a crashed NX loses at most the last minutes. Parts the engineer made or only allowed on

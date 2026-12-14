@@ -32,7 +32,9 @@ the part unmodified; ``style=studio`` and ``lighting`` mark it modified although
 put back (NX stores them in the part), which ``marks_part_modified`` (true only when this
 capture set the flag; a part modified before stays so) and a warning report.
 ``hidden_sketches`` and ``hidden_datums`` count the sketches and the datum objects (a
-datum CSYS is its planes, axes and point too) blanked for the capture only. A part that
+datum CSYS is its planes, axes and point too) blanked for the capture only; in an
+assembly the components' datums and datum CSYS are hidden too (Show and Hide by type
+under the same scratch mark, ``hidden_component_datums``). A part that
 is not displayed is shown for the capture (gate 4s) with its own stored camera, which
 may frame something else: ``fit`` then defaults to true.
 
@@ -104,6 +106,7 @@ class CaptureData(TypedDict, total=False):
     camera: Camera
     hidden_sketches: int
     hidden_datums: int
+    hidden_component_datums: bool  # true: the components' datums and CSYS hidden too
     hidden_constraints: int
     sheet: Row
 
@@ -413,11 +416,14 @@ def _render(tx, part, out, temp, *, on_sheet, fit, aim, quality, style, backdrop
     out["hidden_datums"] = len(hide) - out["hidden_sketches"] - hidden_symbols
     if hidden_symbols:
         out["hidden_constraints"] = hidden_symbols
-    with tx.scratch() if hide else contextlib.nullcontext():
+    assembly = hide_sketches and not on_sheet and display.is_assembly(part)
+    with tx.scratch() if hide or assembly else contextlib.nullcontext():
         try:
             for obj in hide:
                 obj.Blank()
-            if hide:
+            if assembly and display.hide_component_datums(tx, part):
+                out["hidden_component_datums"] = True
+            if hide or out.get("hidden_component_datums"):
                 view.UpdateDisplay()
             if quality == "studio":
                 size = capture.studio_png(
@@ -445,6 +451,6 @@ def _render(tx, part, out, temp, *, on_sheet, fit, aim, quality, style, backdrop
             for obj in hide:  # the scratch undo restores them too (and the modified flag)
                 with contextlib.suppress(Exception):
                     obj.Unblank()
-    if hide:
+    if hide or out.get("hidden_component_datums"):
         view.UpdateDisplay()
     return size, why

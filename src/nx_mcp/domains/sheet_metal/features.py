@@ -91,7 +91,17 @@ from typing import Annotated, Literal, TypedDict
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
-from nx_mcp.core.types import ByVariant, Doc, Items, Json, Quantity, Range, RefTo, forbid_extra
+from nx_mcp.core.types import (
+    ByVariant,
+    Doc,
+    Items,
+    Json,
+    Quantity,
+    Range,
+    RefTo,
+    Vec3,
+    forbid_extra,
+)
 from nx_mcp.core.validate import unwrap
 from nx_mcp.domains.sheet_metal import common
 from nx_mcp.domains.sheet_metal import defaults as part_defaults
@@ -184,6 +194,9 @@ class Fields(TypedDict, total=False):
     ]
     neutral_factor: Annotated[float, Range(ge=0, le=1), Doc("Neutral factor 0..1")]
     reverse: Annotated[bool, Doc("Flip the thickness side, bend or form direction")]
+    material_direction: Annotated[
+        Vec3, Doc("Side the sheet's thickness goes to (verified); replaces reverse")
+    ]
     style: Annotated[
         Literal[
             "open",
@@ -222,11 +235,12 @@ OPERATIONS: dict[str, Op] = {
     "tab": Op(
         "CreateTabFeatureBuilder",
         ("section",),
-        ("thickness", "body", "reverse"),
+        ("thickness", "body", "reverse", "material_direction"),
         {
             "body": "Ref: sheet-metal body of a secondary tab",
             "thickness": THICKNESS_DOC,
             "reverse": "Sheet on the sketch normal's side (default: against it)",
+            "material_direction": "Side of the sketch plane the sheet goes to, e.g. [0,0,-1]",
         },
     ),
     "flange": Op(
@@ -238,11 +252,12 @@ OPERATIONS: dict[str, Op] = {
     "contour_flange": Op(
         "CreateContourFlangeFeatureBuilder",
         ("section", "length"),
-        ("thickness", "radius", "neutral_factor", "reverse"),
+        ("thickness", "radius", "neutral_factor", "reverse", "material_direction"),
         {
             "section": "Ref: finished open-profile sketch",
             "length": "Width",
             "thickness": THICKNESS_DOC,
+            "material_direction": "Side of the profile the sheet goes to, e.g. [1,0,0] (inside)",
         },
     ),
     "bend": Op(
@@ -292,7 +307,14 @@ OPERATIONS: dict[str, Op] = {
     "unbend": Op("CreateUnbendFeatureBuilder", ("faces", "face")),
     "rebend": Op("CreateRebendFeatureBuilder", ("faces", "face")),
     "flat_pattern": Op(
-        "CreateFlatPatternBuilder", ("face", "edge"), (), {"face": "Ref: planar web face, up"}
+        "CreateFlatPatternBuilder",
+        (),
+        ("face", "edge", "body"),
+        {
+            "face": "Ref: planar web face, up (default: the largest planar face)",
+            "edge": "Ref: straight edge of face: the X axis (default: its longest)",
+            "body": "Ref: sheet-metal body (default: the part's only one)",
+        },
     ),
     "lofted_flange": Op(
         "CreateLoftedFlangeFeatureBuilder",
@@ -457,6 +479,8 @@ class FeatureData(TypedDict, total=False):
     bends: list[common.BendRow]
     view: str
     flat_extents: list[float]
+    upward_face: result.Row  # flat_pattern without face: the largest planar face it chose
+    x_edge: result.Row  # flat_pattern without edge: that face's longest straight edge
 
 
 # ---------------------------------------------------------------------------
@@ -560,6 +584,7 @@ class Inputs:
         self.faces, self.edges, self.bodies = [], [], []
         self.plane = None  # joggle: (origin, normal) of its start plane
         self.tool = None  # solid_punch: the solid tool body
+        self.defaulted = False  # flat_pattern: face or edge chosen by the tool
 
     def resolve(self, operation):
         tx, p = self.tx, self.p
@@ -612,6 +637,8 @@ class Inputs:
             if not common.is_plain_solid(tx, self.tool):
                 fail("NX_WRONG_GEOMETRY", "The tool must be a solid body, not sheet metal",
                      field=where + "tool")  # fmt: skip
+        if operation == "flat_pattern" and (self.face is None or self.edge is None):
+            self._flat_defaults()
         if operation in ("flat_pattern", "flat_solid"):
             self._orientation()
         if operation == "joggle":
@@ -649,6 +676,40 @@ class Inputs:
             fail("NX_WRONG_GEOMETRY", "A joggle offsets planar faces", field="/parameters/faces/0")
         axis = geom.cross(geom.unit(geom.sub(end, start), field), geom.unit(normal))
         self.plane = (start, geom.unit(axis, field))
+
+    def _flat_defaults(self):
+        """Flat Pattern defaults: the body given or the part's only formed sheet-metal
+        body, its largest planar face up and that face's longest straight edge as X."""
+        tx, where = self.tx, "/parameters/"
+        if self.body is None:
+            bodies = [
+                b
+                for b in tx.part.Bodies
+                if common.is_sheet_metal(tx, b) and not common.is_flat_pattern(b)
+            ]
+            if len(bodies) != 1:
+                fail("NX_TARGET_REQUIRED", f"The part has {len(bodies)} sheet-metal bodies: "
+                     "pass body (or face and edge)", field=where + "body")  # fmt: skip
+            self.body = bodies[0]
+        if self.face is None:
+            planar = [f for f in self.body.GetFaces()
+                      if select.face_data(tx, f)[0] == select.FACE_PLANE]  # fmt: skip
+            if not planar:
+                fail("NX_WRONG_GEOMETRY", "The body has no planar face", field=where + "body")
+            self.face = (
+                planar[0] if len(planar) == 1 else max(planar, key=lambda f: measure.area(tx, [f]))
+            )
+            self.defaulted = True
+        if self.edge is None:
+            straight = [e for e in self.face.GetEdges()
+                        if e.SolidEdgeType == tx.nx.Edge.EdgeType.Linear]  # fmt: skip
+            if not straight:
+                fail("NX_WRONG_GEOMETRY", "The upward face has no straight edge: pass edge",
+                     field=where + "edge")  # fmt: skip
+            self.edge = max(
+                straight, key=lambda e: geom.norm(geom.sub(*(geom.xyz(v) for v in e.GetVertices())))
+            )
+            self.defaulted = True
 
     def _orientation(self):
         tx, where = self.tx, "/parameters/"
@@ -1301,6 +1362,108 @@ def _result(tx, operation, feature, body, after, view=None) -> FeatureData:
     return out
 
 
+def _build(tx, operation, factory, i):
+    """Configure and commit the operation's builder: ``(feature, flat pattern view)``."""
+    sm = common.namespace(tx)
+    view = None
+    leave = operation == "flat_pattern"
+    # The flat pattern commits with no sheet shown; should NX leave Sheet Metal on the
+    # way, it is re-entered (and recorded) before the sheet reopens.
+    shown = drawing.in_modeling(tx) if leave else contextlib.nullcontext()
+    kept = parts.keeping_application(tx) if leave else contextlib.nullcontext()
+    with shown, kept, builders.build(tx, factory, None) as b:
+        # Builders derived from SheetmetalBaseBuilder (tab, flanges, bend, cutouts...) take
+        # the application context; bead, dimple, louver, gusset and the other form
+        # builders have no such member: a branch on the builder class, not on the build.
+        if b.has("SetApplicationContext"):
+            b.SetApplicationContext(sm.ApplicationContext.NxSheetMetal)
+        CONFIGURE[operation](tx, b, i)
+        feature = b.commit(validate=True)
+        if operation == "flat_pattern":
+            view = str(b.FlatPatternViewName or "")
+    return feature, view
+
+
+# ---------------------------------------------------------------------------
+# Material side (material_direction)
+
+
+def _side_axis(tx, operation, i):
+    """``(origin, axis)``: the sheet's material lies on the +axis side of the plane
+    through origin when ``material_direction`` points along +axis. A tab: the sketch
+    plane and its normal. A contour flange: the plane of the profile line most across
+    the direction (the line and the sketch normal span it)."""
+    field = "/parameters/material_direction"
+    want = geom.unit([float(v) for v in i.p["material_direction"]], field)
+    f = sketch.frame(i.sketch)
+    normal = geom.unit(f["normal"])
+    if operation == "tab":
+        if abs(geom.dot(want, normal)) < 0.1:
+            fail("NX_INVALID_ARGUMENT", "A tab's material_direction points out of the sketch "
+                 "plane (along or against its normal)", field=field)  # fmt: skip
+        return f["origin"], normal if geom.dot(want, normal) > 0 else geom.scale(normal, -1)
+    best = None
+    for c in sketch.geometry(i.sketch):
+        if type(c).__name__ != "Line":
+            continue
+        start, end = geom.xyz(c.StartPoint), geom.xyz(c.EndPoint)
+        across = geom.unit(geom.cross(geom.unit(geom.sub(end, start)), normal))
+        score = geom.dot(want, across)
+        if best is None or abs(score) > abs(best[0]):
+            best = (score, start, across)
+    if best is None or abs(best[0]) < 0.1:
+        fail("NX_INVALID_ARGUMENT", "material_direction must point across a straight line of "
+             "the profile, in the sketch plane", field=field)  # fmt: skip
+    score, start, across = best
+    return start, across if score > 0 else geom.scale(across, -1)
+
+
+def _material_side(tx, body, origin, axis, thickness) -> int:
+    """+1 when the sheet face parallel to the plane through ``origin`` (normal ``axis``)
+    lies on its +axis side, -1 on its other side, 0 when no such face is found."""
+    sides = set()
+    for face in body.GetFaces():
+        kind, point, normal = select.face_data(tx, face)
+        if kind != select.FACE_PLANE or abs(abs(geom.dot(geom.unit(normal), axis)) - 1) > 1e-6:
+            continue
+        d = geom.dot(geom.sub(point, origin), axis)
+        if 0.5 * thickness < abs(d) < 1.5 * thickness:
+            sides.add(1 if d > 0 else -1)
+    return sides.pop() if len(sides) == 1 else 0
+
+
+def _choose_side(tx, operation, factory, i):
+    """Set ``reverse`` so the sheet goes to ``material_direction``: a tab from its
+    documented default (against the sketch normal); a contour flange from a trial build
+    under a scratch mark (NX's default side depends on the profile's direction).
+    Returns ``(origin, axis)`` for the read-back."""
+    origin, axis = _side_axis(tx, operation, i)
+    if operation == "tab":
+        normal = geom.unit(sketch.frame(i.sketch)["normal"])
+        i.p["reverse"] = geom.dot(axis, normal) > 0
+        return origin, axis
+    i.p["reverse"] = False
+    with tx.scratch():
+        feature, _ = _build(tx, operation, factory, i)
+        model.update(tx)
+        made = [b for b in feature.GetBodies() if common.is_sheet_metal(tx, b)]
+        side = _material_side(tx, made[0], origin, axis, float(i.p["thickness"])) if made else 0
+    i.p["reverse"] = side < 0
+    return origin, axis
+
+
+def _verify_side(tx, operation, i, body, side, thickness) -> None:
+    origin, axis = side
+    got = _material_side(tx, body, origin, axis, thickness)
+    readback.expect(
+        got > 0,
+        "material_direction",
+        f"NX put the {operation}'s sheet on the other side"
+        + (" although the tool flipped it" if i.p.get("reverse") else "")
+        + ": sketch the profile on a plane with the opposite normal",
+    )
+
+
 # ---------------------------------------------------------------------------
 # The tool
 
@@ -1338,23 +1501,8 @@ def nx_create_sheet_metal_feature(
             fail("NX_UNSUPPORTED_OPTION", f"This NX has no {operation} builder",
                  field="/operation")  # fmt: skip
         earlier = _flat_patterns_of(tx, i.body) if operation == "flat_pattern" else []
-    sm = common.namespace(tx)
-    view = None
-    leave = operation == "flat_pattern"
-    # The flat pattern commits with no sheet shown; should NX leave Sheet Metal on the
-    # way, it is re-entered (and recorded) before the sheet reopens.
-    shown = drawing.in_modeling(tx) if leave else contextlib.nullcontext()
-    kept = parts.keeping_application(tx) if leave else contextlib.nullcontext()
-    with shown, kept, builders.build(tx, factory, None) as b:
-        # Builders derived from SheetmetalBaseBuilder (tab, flanges, bend, cutouts...) take
-        # the application context; bead, dimple, louver, gusset and the other form
-        # builders have no such member: a branch on the builder class, not on the build.
-        if b.has("SetApplicationContext"):
-            b.SetApplicationContext(sm.ApplicationContext.NxSheetMetal)
-        CONFIGURE[operation](tx, b, i)
-        feature = b.commit(validate=True)
-        if operation == "flat_pattern":
-            view = str(b.FlatPatternViewName or "")
+    side = _choose_side(tx, operation, factory, i) if p.get("material_direction") else None
+    feature, view = _build(tx, operation, factory, i)
     model.update(tx)
     if operation == "flat_pattern":
         readback.expect(str(feature.FeatureType) == "FLAT_PATTERN", "feature_type",
@@ -1381,11 +1529,16 @@ def nx_create_sheet_metal_feature(
         "bends": common.bends(tx, body),
     }
     _verify(tx, operation, i, before, body, after)
+    if side is not None:
+        _verify_side(tx, operation, i, body, side, after["thickness"])
     if operation in CREATES_BODY:
         _coincident(tx, body, after["volume"])
     out = _result(tx, operation, feature, body, after, view)
     if operation == "flat_pattern":
         out["flat_extents"] = _flat_extents(tx, feature.GetCurves(), i)[:2]
+        if i.defaulted:
+            out["upward_face"] = tx.ref(i.face, "face")
+            out["x_edge"] = tx.ref(i.edge, "edge")
         if earlier:
             names = ", ".join(tx.ref(f, "feature")["id"] for f in earlier)
             tx.warn("NX_NOTE", f"The body already had a Flat Pattern ({names}); this added "

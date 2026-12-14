@@ -116,7 +116,8 @@ def nx_export_drawing(
     """Export drawing sheets of the work part to a new PDF or CGM file (all or the given
     sheets) or a DXF/DWG file (one sheet). format follows the path's extension. Unsaved
     changes are included; the part is not saved. Out-of-date views are updated first
-    (updated_views); other views are exported as they are."""
+    (updated_views); other views are exported as they are. DXF/DWG: NX clears its undo
+    marks."""
     suffix = str(path).rsplit(".", 1)[-1].lower()
     kind = format or suffix
     if suffix != kind:
@@ -160,6 +161,8 @@ def nx_export_drawing(
             _cgm(tx, part, selected, temp)
         else:
             _dxf(tx, part, selected[0], temp, kind)
+            tx.warn("NX_NOTE", "NX's DXF/DWG export cleared its undo marks: the calls before it "
+                    "cannot be undone")  # fmt: skip
     data = temp.read_bytes() if temp.is_file() else b""
     if not data or not _valid(data, kind):
         fail("NX_EXPORT_FAILED", f"NX did not produce a {kind.upper()} file",

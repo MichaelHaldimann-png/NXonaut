@@ -77,3 +77,29 @@ def test_face_and_faces_are_exclusive():
     assert not both.ok and both.error["code"] == "NX_INVALID_ARGUMENT"
     neither = run(nx, "nx_create_hole", positions=[[10, 10, 20]], diameter=4, depth=5)
     assert not neither.ok and neither.error["field"] == "/face"
+
+
+def test_face_normal_finds_the_faces_of_the_positions():
+    nx, block, top, B = hole_nx()
+    _per_point_directions(nx)
+    ok = run(nx, "nx_create_hole", face_normal="z", positions=[[10, 10, 20], [30, 20, 20]],
+             diameter=4, depth="until_next")  # fmt: skip
+    assert ok.ok, ok
+    assert ok.data["positions"] == [[10, 10, 20], [30, 20, 20]]
+    two = run(nx, "nx_create_hole", face_normal=[0, 0, 1], positions=[[10, 10, 20]],
+              diameter=4, depth="until_next")  # fmt: skip
+    assert two.ok, two
+
+
+def test_face_normal_refusals():
+    nx, block, top, B = hole_nx()
+    off = run(nx, "nx_create_hole", face_normal="z", positions=[[10, 10, 5]], diameter=4,
+              depth="until_next")  # fmt: skip
+    assert off.error["code"] == "NX_INVALID_ARGUMENT" and off.error["field"] == "/positions/0"
+    assert off.mutation_outcome == "not_started"
+    flat = run(nx, "nx_create_hole", face_normal="z", positions=[[10, 10]], diameter=4,
+               depth="until_next")  # fmt: skip
+    assert flat.error["field"] == "/positions/0"
+    both = run(nx, "nx_create_hole", face=top.ref, face_normal="z", positions=[[10, 10, 20]],
+               diameter=4, depth="until_next")  # fmt: skip
+    assert both.error["field"] == "/face_normal"

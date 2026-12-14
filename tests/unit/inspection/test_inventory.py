@@ -254,3 +254,21 @@ def test_pattern_copies_carry_their_pattern_and_instance():
     assert "details" not in rows[seed.ref]
     for i, body in enumerate(copies, start=1):
         assert rows[body.ref]["details"] == {"pattern": pattern.ref, "instance": i}
+
+
+def test_owner_by_name_journal_id_or_navigator_name():
+    nx = fake_nx()
+    body = nx.block(40, 20, 10)
+    body.Name = "GEHAEUSE"
+    body.JournalIdentifier = "BLOCK(1)"
+    by_name = run(nx, "nx_list_objects", kind="face", owner="gehaeuse", type="plane")
+    assert by_name.ok and by_name.page["total"] == 6, by_name
+    by_jid = run(nx, "nx_list_objects", kind="face", owner="BLOCK(1)")
+    assert by_jid.ok and by_jid.page["total"] == 6, by_jid
+    twin = nx.block(1, 1, 1)
+    twin.Name = "GEHAEUSE"
+    twice = run(nx, "nx_list_objects", kind="face", owner="Gehaeuse")
+    assert twice.error["code"] == "NX_AMBIGUOUS_REFERENCE", twice
+    assert {c["id"] for c in twice.error["details"]["candidates"]} == {body.ref, twin.ref}
+    none = run(nx, "nx_list_objects", kind="face", owner="NOPE")
+    assert none.error["code"] == "NX_INVALID_ARGUMENT" and "name" in none.error["message"]
