@@ -19,10 +19,18 @@ from tests.acceptance.test_runner import SCENARIO, FakeNX
 
 
 def lock_state(workspace):
-    try:
-        return json.loads((workspace / ".nx-mcp" / "dev.lock").read_text(encoding="utf-8"))
-    except OSError:
-        return None
+    """The lock file's content, None when there is none. On Windows the heartbeat's
+    os.replace makes the file briefly unreadable (PermissionError, an empty read): a
+    read in that moment is retried instead of being taken for a missing lock."""
+    path = workspace / ".nx-mcp" / "dev.lock"
+    for _ in range(50):
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            time.sleep(0.01)
+    return None
 
 
 class WatchedNX(FakeNX):
@@ -161,14 +169,18 @@ async def test_calls_of_one_owner_are_one_caller(setup):
 def test_the_heartbeat_keeps_the_lock_fresh_and_notices_a_takeover(tmp_path):
     lock = runner.DevLock(tmp_path, "tester", wait=0, beat=0.02, echo=None)
     with lock:
-        data = json.loads(lock.path.read_text())
-        data["refreshed_at"] = 0
-        lock.path.write_text(json.dumps(data))
+        locks = lock.module  # scripts/dev_lock.py: write as another process would, under
+        # its guard, so the heartbeat's read-modify-write never overwrites the change
+        with locks.guard(lock.path):
+            data = json.loads(lock.path.read_text())
+            data["refreshed_at"] = 0
+            locks.write(lock.path, data)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and lock_state(tmp_path)["refreshed_at"] == 0:
             time.sleep(0.02)
         assert time.time() - lock_state(tmp_path)["refreshed_at"] < 5
-        lock.path.write_text(json.dumps({"owner": "other", "refreshed_at": time.time()}))
+        with locks.guard(lock.path):
+            locks.write(lock.path, {"owner": "other", "refreshed_at": time.time()})
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and lock.lost is None:
             time.sleep(0.02)

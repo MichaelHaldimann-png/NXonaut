@@ -185,6 +185,18 @@ def _sheets_note(tx, part) -> None:
             )
 
 
+def _lagging_note(tx, part, sheet) -> None:
+    """Say when the captured sheet's views may show an older model (model steps leave
+    them to the next drawing call); a capture never updates them."""
+    with contextlib.suppress(Exception):
+        if tx.part is None or int(tx.part.Tag) != int(part.Tag):
+            return
+        views = list(sheet.GetDraftingViews())
+        if views and drawing.stale(tx, views):
+            tx.warn("NX_NOTE", "The sheet's views may show an older model: "
+                    "nx_update_annotations updates them, then capture again")  # fmt: skip
+
+
 def _contour_note(tx, part) -> None:
     """Say that a shown topology contour is captured as NX draws it: the legend only.
 
@@ -376,6 +388,7 @@ def _render(tx, part, out, temp, *, on_sheet, fit, aim, quality, style, backdrop
         current = drawing.current(part)
         if current is not None:
             out["sheet"] = tx.ref(current, "drawing_sheet")
+            _lagging_note(tx, part, current)
         view = part.Views.WorkView
         if fit:
             view.Fit()

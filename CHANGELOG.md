@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+Faster, cheaper co-modelling: fewer calls per step and less lost work. Passes the fake-NX
+tests and CI; items marked *live* still need a run on real NX.
+
+**Faster on parts with drawings** (measured on the 763 calls of a real assembly session,
+2026-12-13): after every model step NXonaut updated all drawing views of the part. On an
+assembly with 8 views that took 61-87 s per call, 63 % of all NX time that day: 54 rivets
+cost about an hour. Model steps now leave views, parts lists and callouts to the part's
+next drawing call, batch, save or export (an `NX_NOTE` says so once), so such a step takes
+2-4 s. `NX_MCP_DRAWING_REFRESH=each` brings back the old update after every step. A
+capture of a sheet whose views wait says so. *live*
+
+- The agent is told to send repeated steps (components, holes, constraints) as one
+  `nx_run_batch` instead of many single calls (one of the 763 calls was a batch), and to
+  capture without `width`/`height` (Studio re-render: 30-200 s instead of 1-3 s). New
+  `workflow` rules: `repeated_steps`, `drawing_last`, `captures`.
+
+**Added**
+- Autosave: the parts NXonaut made itself are saved after model steps, at most every
+  `NX_MCP_AUTOSAVE` minutes (default 2, `0` or `off`: never), so a dropped connection or
+  a crashed NX loses at most the last minutes. Parts the engineer made or only allowed on
+  the panel are never saved automatically. Undo goes back to the last autosave. *live*
+- `nx_run_batch` also runs extrude, revolve, hole, blend, chamfer, tube, sweep, pattern,
+  mirror, boolean, spline, datums, materials, component patterns and assembly constraints:
+  a sketch and its features, or all constraints of an assembly, are one call. *live* (not yet run in a batch on real NX)
+- Design rule topic `workflow`: how to work in few calls, recipes for shafts, plates,
+  brackets, assemblies and frame-and-wheel products (real key dimensions, bent tubes,
+  detailed wheels, colours), a fast mode (purchased parts as STEP, built in parallel outside
+  NX, own parts always native), and one final check before a part counts as done.
+- `nx_find_tools` takes `schemas` (1-3): the top hits' schemas come in the same answer,
+  one call less per new tool.
+
 ## 1.0.5 (2026-12-13)
 
 **Changed**

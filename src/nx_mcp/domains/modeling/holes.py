@@ -609,6 +609,7 @@ def _project(tx, placement, p, origin, normal, points):
     variants="form",
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_run_batch steps (decision 6, 2026-11-26)
     example={"face": "fc:7", "positions": [[10, 10, 20]], "diameter": 6, "depth": 10},
 )
 def nx_create_hole(

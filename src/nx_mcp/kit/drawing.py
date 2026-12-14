@@ -386,7 +386,8 @@ def warn_off_sheet(tx, what, bounds, sheet, hint="move it with nx_edit_annotatio
 
 def _pending(tx) -> bool:
     """Whether the work part's drawing refresh waits: a call edited it while it was not
-    displayed and NX did not refresh its views (``core.switching.deferred``)."""
+    displayed, or a model step left its views to the next drawing call
+    (``core.switching.deferred``)."""
     try:
         from nx_mcp.core import switching
 
@@ -425,8 +426,8 @@ def stale_note(tx, views) -> list:
     names = [str(v.Name) for v in stale(tx, views)]
     if names:
         tx.warn("NX_NOTE", f"View {', '.join(names[:5])} may show an older model (the part "
-                "was edited while not displayed): nx_update_annotations updates it, then read "
-                "again")  # fmt: skip
+                "changed since its views last updated): nx_update_annotations updates it, then "
+                "read again")  # fmt: skip
     return names
 
 

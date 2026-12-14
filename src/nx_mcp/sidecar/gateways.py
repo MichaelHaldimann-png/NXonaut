@@ -37,6 +37,9 @@ from nx_mcp.sidecar import schema
 
 NAMES = ("nx_find_tools", "nx_get_tool_schemas", "nx_invoke", "nx_invoke_read")
 MAX_QUERIES = 20  # one-task searches per nx_find_tools call
+# nx_find_tools ``schemas``: the top hits' input schemas in the same answer, which saves the
+# nx_get_tool_schemas round trip when the agent already knows it will call the first hit.
+MAX_INLINE_SCHEMAS = 3
 # Words naming something NX MCP does not do, with what to do instead (a find note).
 MISSING = {
     "pocket": "No pocket tool: sketch the outline on the face (nx_create_sketch, "
@@ -500,8 +503,7 @@ class FindTools(_Strict):
         str,
         Field(
             max_length=120,
-            description="1-4 keywords for ONE task, e.g. 'revolve profile', 'save part'. For "
-            "several tasks pass queries.",
+            description="1-4 keywords for ONE task ('revolve profile'); several tasks: queries",
         ),
     ] = ""
     queries: Annotated[
@@ -512,6 +514,9 @@ class FindTools(_Strict):
     effect: Effect | None = None
     offset: Annotated[int, Field(ge=0, le=10_000)] = 0
     limit: Annotated[int | None, Field(ge=1, le=20)] = None  # 10; 5 per query in queries
+    schemas: Annotated[
+        int, Field(ge=0, le=MAX_INLINE_SCHEMAS, description="Schemas of the top n hits too")
+    ] = 0
 
     @model_validator(mode="after")
     def _query_or_queries(self) -> FindTools:
@@ -561,16 +566,17 @@ MODELS: dict[str, type[BaseModel]] = {
 }
 DESCRIPTIONS = {
     "nx_find_tools": (
-        "Search NX tools by task (fillet finds blend); empty query: domain overview. Then "
-        "nx_get_tool_schemas and nx_invoke (nx_invoke_read for effect read); not MCP tools."
+        "Search NX tools by task (fillet finds blend); empty query: domain overview. Schemas: "
+        "nx_get_tool_schemas or schemas 1-3; call via nx_invoke (effect read: nx_invoke_read)."
     ),
     "nx_get_tool_schemas": (
-        "Exact input schemas, examples and prerequisites of 1-10 tools ('tool#v': only "
-        "variant v); output schemas on request. Variants of one tool come as one entry: "
-        "input_schema is what they share, variants.<v>.input_schema adds v's own."
+        "Exact input schemas, examples and prerequisites of 1-10 tools ('tool#v': variant v "
+        "only); output schemas on request. Variants of one tool share one entry; "
+        "variants.<v> adds v's own fields."
     ),
     "nx_invoke": (
-        "Call any NX tool with its exact arguments; the kernel checks and undoes failures."
+        "Call any NX tool with its exact arguments; the kernel checks and undoes failures. "
+        "Repeated steps (parts, holes, constraints): one nx_run_batch."
     ),
     "nx_invoke_read": (
         "nx_invoke for read-only tools (effect read); others are refused before validation. "

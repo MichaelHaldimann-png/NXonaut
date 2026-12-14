@@ -52,6 +52,12 @@ DEFERRED_NOTE = (
     "(NX updates them only on the displayed part): refresh them with nx_update_annotations "
     "(part {file}); out-of-date views also update when it is saved"
 )
+LAZY_NOTE = (
+    "{file} has drawing sheets: its views, parts lists and callouts update at the next drawing "
+    "call, batch, save or export instead of after every model step (nx_update_annotations "
+    "updates them now)"
+)
+DRAWING_REFRESH_ENV = "NX_MCP_DRAWING_REFRESH"  # "each": the old update after every model call
 LEAK_NOTE = "NX MCP first restored the display and work parts an earlier call left switched"
 
 
@@ -182,6 +188,36 @@ class Bound:
 def deferred(services) -> set:
     """Part keys whose display-bound refreshers a background call skipped."""
     return services.__dict__.setdefault("_deferred_refresh", set())
+
+
+def lazy_drawing(spec, tx) -> bool:
+    """Whether gate 13 leaves the display-bound refreshers of this geometry call to a later
+    drawing call (the target is marked ``deferred``): a single geometry-domain call on a part
+    with drawing sheets. Batches and previews (one refresh for many steps), drawing calls and
+    ``NX_MCP_DRAWING_REFRESH=each`` refresh as before."""
+    if os.environ.get(DRAWING_REFRESH_ENV, "").strip().lower() in ("each", "always", "immediate"):
+        return False
+    if not spec.refresh_annotations or spec.domain not in _geometry_domains():
+        return False
+    part = tx.target.part if getattr(tx, "target", None) is not None else None
+    if part is None:
+        return False
+    with contextlib.suppress(Exception):
+        return any(True for _ in getattr(part, "DrawingSheets", None) or [])
+    return False
+
+
+def catches_up(spec) -> bool:
+    """Whether a call without its own annotation refresh runs the display-bound refreshers a
+    part waits for: drawing calls (their sheets are what is waiting). Others leave them
+    waiting; save and export update out-of-date views themselves."""
+    return spec.domain == "drawing"
+
+
+def _geometry_domains() -> frozenset:
+    from nx_mcp.core.catalogue import GEOMETRY_DOMAINS
+
+    return GEOMETRY_DOMAINS
 
 
 def has_drafting(part) -> bool:
