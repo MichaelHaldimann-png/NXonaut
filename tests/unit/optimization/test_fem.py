@@ -7,7 +7,7 @@ import pytest
 from nx_mcp.domains.optimization import fem as fem_module
 from tests.kit import run
 from tests.unit.optimization.fakes import bracket
-from tests.unit.optimization.fem_fakes import cae_parts, fem_nx
+from tests.unit.optimization.support import cae_parts, fem_nx
 
 
 def _call(nx, **extra):
