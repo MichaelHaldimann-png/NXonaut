@@ -190,6 +190,10 @@ DOMAIN_WORDS = {
     "optimization": "optimization",
     "optimize": "optimization",
     "lightweight": "optimization",
+    "fem": "optimization",
+    "fea": "optimization",
+    "nastran": "optimization",
+    "simcenter": "optimization",
 }
 
 

@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `4331eec7ffabbde6743121f7653ff2f28fd6ada637815d19af5688d373ec3bf8`.
+Canonical SHA-256 (catalogue evidence): `7428405b7af8aa7de993f382004abdeb2eac42c56331955ffd4077cb9fe55677`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 18 |
+| Experimental | 19 |
 
 ## Catalogue tools
 
@@ -264,6 +264,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_restore_snapshot | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_run_batch | Native-tested | session | model | v2406: tested; 43 checks in acceptance/session/run_batch.json |
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
+| nx_run_fem_analysis | Experimental | optimization | file | no acceptance evidence: hidden and refused in production |
 | nx_run_journal | Experimental | session | model | no acceptance evidence: hidden and refused in production |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
