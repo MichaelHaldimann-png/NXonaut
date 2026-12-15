@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (2026-12-15)
+
+**Added**
+- `nx_run_fem_analysis`: linear static FEM with Simcenter (NX Nastran SOL 101) in one
+  call. Makes FEM and SIM files of a solid body (the part itself is only read),
+  tet-meshes it (CTETRA(10), NX's automatic size or `element_size`), applies fixed or
+  pinned supports and force, pressure or gravity loads, solves and returns max von
+  Mises stress, max displacement, their locations and the safety factor against the
+  material's yield strength. Needs a Simcenter licence and a material on the body.
+  Listed once its acceptance scenario (`optimization/fem`) has run on live NX.
+
 ## 1.1.0 (2026-12-14)
 
 From the improvement list collected while building a six-part sheet-metal housing with
