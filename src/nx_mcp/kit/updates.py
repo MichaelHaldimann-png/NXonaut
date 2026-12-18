@@ -4,11 +4,13 @@ The sidecar asks GitHub for the latest release at most once a day, in the backgr
 and writes the answer to ``<workspace>/.nx-mcp/update-check.json``; the NX panel reads
 that file and shows a line while a newer version exists. The request is one anonymous
 GET of the public releases API: nothing about the user, NX or the parts is sent.
+``nx_get_status`` gives the same line as ``workspace.update``.
 ``NXONAUT_UPDATE_CHECK=off`` turns it off. Never stops the server: errors are ignored.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import logging
 import os
@@ -30,8 +32,8 @@ SWITCH_ENV = "NXONAUT_UPDATE_CHECK"
 
 def installed_version() -> str | None:
     """The NXonaut version of this installation: the extension's manifest.json (bundle
-    root, or packaging/claude-desktop in a source checkout), else None."""
-    root = Path(__file__).resolve().parents[2]
+    root, or packaging/claude-desktop in a source checkout), else the package version."""
+    root = Path(__file__).resolve().parents[3]
     for manifest in (
         root / "manifest.json",
         root / "packaging" / "claude-desktop" / "manifest.json",
@@ -42,7 +44,10 @@ def installed_version() -> str | None:
             continue
         if isinstance(version, str) and version:
             return version
-    return None
+    try:  # a plain pip install has no manifest
+        return importlib.metadata.version("nx-mcp") or None
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def _key(version: str) -> tuple[int, ...]:

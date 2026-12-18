@@ -166,7 +166,9 @@ def text_spot(tx, sh, view, anchor, direction):
     ]
     spots = []
     for d in (direction, [-direction[0], -direction[1]]):
-        spot = drawing.free_spot(drawing.clear_of(box, anchor, d, gap), d, gap, taken)
+        spot = drawing.free_spot(
+            drawing.clear_of(box, anchor, d, gap), d, gap, taken, grid_step=sh.grid()
+        )
         if drawing.contains(sheet, spot) and not any(
             drawing.contains(b, spot, gap / 4) for b in others
         ):
@@ -610,9 +612,14 @@ def _ordinate(tx, view_ref, datum, datum_point, objects, object_point, direction
         U = uf_types(tx)
         # The margin line: above the view for horizontal, left of it for vertical ordinates.
         bounds = drawing.borders(tx, view)
+        snap_line = margin is None  # a line NXonaut places itself goes on the drawing grid
         if margin is None:
             margin = drawing.from_mm(units.sheet_units(tx, sheet), MARGIN_GAP_MM)[0]
         at_line = bounds[3] + float(margin) if horizontal else bounds[0] - float(margin)
+        if snap_line:
+            k = 1 if horizontal else 0
+            way = [0.0, 1.0] if horizontal else [-1.0, 0.0]
+            at_line = drawing.snap([at_line, at_line], drawing.grid(tx, sheet), way)[k]
         on_sheet_line(sheet, at_line, 1 if horizontal else 0, "/margin")
     axis = drawing.axes(view)[0 if horizontal else 1]
     with drawing.on_sheet(tx, sheet) as sh:
