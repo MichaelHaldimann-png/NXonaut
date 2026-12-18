@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `977604f0ed8f0177e440b68b3d874dd23613e64f75a63fe28c9f4b4749a59eb6`.
+Canonical SHA-256 (catalogue evidence): `76ae60f23cde0b8942938ddc246e57d27fcc41f23095f92458c49de99ecef340`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 19 |
+| Experimental | 21 |
 
 ## Catalogue tools
 
@@ -208,6 +208,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_get_bend_list | Native-tested | sheet_metal | read | v2406: tested; 43 checks in acceptance/sheet_metal/default_followers.json |
 | nx_get_bill_of_materials | Experimental | assembly | read | no acceptance evidence: hidden and refused in production |
 | nx_get_camera | Native-tested | display | read | v2406: tested; 54 checks in acceptance/display/view_directions.json |
+| nx_get_change_log | Experimental | session | read | no acceptance evidence: hidden and refused in production |
 | nx_get_dimension | Native-tested | drawing | read | v2406: tested; 26 checks in acceptance/drawing/get_dimension.json |
 | nx_get_drawing_plan | Experimental | drawing | read | no acceptance evidence: hidden and refused in production |
 | nx_get_drawing_table | Native-tested | drawing | read | v2406: tested; 57 checks in acceptance/drawing/title_block.json |
@@ -265,6 +266,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_restore_snapshot | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_run_batch | Native-tested | session | model | v2406: tested; 43 checks in acceptance/session/run_batch.json |
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
+| nx_run_fem_analysis | Experimental | optimization | file | no acceptance evidence: hidden and refused in production |
 | nx_run_journal | Experimental | session | model | no acceptance evidence: hidden and refused in production |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |

@@ -1,0 +1,255 @@
+"""Simcenter FEM seams on top of ``topo_nx``: ``fem_nx(tmp)`` for nx_run_fem_analysis.
+
+``Parts.FileNew`` of a ``.fem`` template makes a FEM part (creation options, polygon body,
+mesh manager, smart selection of CAE faces mapped to the master's faces), of a ``.sim``
+template a SIM part (simulation with solutions, BC builders by descriptor name, a FEM
+occurrence that finds CAE faces by journal identifier). ``nx.nx.CAE`` holds the enums,
+``SimSolveManager`` and the result access (``nx.cae_peaks``: stress MPa, displacement mm).
+``nx.descriptors`` are the descriptor names NX "knows"; ``nx.properties`` the property
+names a builder's table takes; ``nx.solve_failed`` makes the solve fail.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace as NS
+
+from tests.kit.kernel import services
+from tests.kit.objects import NXException, Object
+from tests.kit.parts import FileNew, with_parts
+from tests.unit.optimization.fakes import topo_nx
+
+
+class CaeFace(Object):
+    def __init__(self, face, index):
+        super().__init__(f"CAEFace[{index}]")
+        self.face = face
+        self.JournalIdentifier = f"CAEFace[{index}]"
+
+    def GetUgfaces(self):
+        return [self.face]
+
+
+class Builder(NS):
+    def Destroy(self):
+        self.destroyed = True
+
+
+def _fem(nx, part):
+    part.created = None
+    part.meshes = []
+    part.cae_faces = []
+
+    def options():
+        made = NS(calls=[], Dispose=lambda: None)
+        for name in ("SetCadData", "SetAutoGenIdeal", "SetGeometryOptions",
+                     "SetSolverOptions", "SetDescription"):  # fmt: skip
+            setattr(made, name, (lambda n: lambda *a: made.calls.append((n, a)))(name))
+        return made
+
+    def finalize(made):
+        part.created = made
+        _n, (_option, bodies, _sync) = next(c for c in made.calls if c[0] == "SetGeometryOptions")
+        part.solid = bodies[0]
+        part.cae_body = Object("CAEBody[1]")
+        part.cae_faces = [CaeFace(f, i + 1) for i, f in enumerate(part.solid.GetFaces())]
+
+    def mesh_builder(_null):
+        table_values = {}
+        builder = Builder(
+            ElementType=NS(ElementTypeName=None),
+            PropertyTable=NS(
+                SetBaseScalarWithDataPropertyValue=lambda n, v, u: table_values.__setitem__(
+                    n, (v, u)
+                )
+            ),
+            SelectionList=NS(items=[]),
+            values=table_values,
+        )
+        builder.SelectionList.Add = builder.SelectionList.items.append
+
+        def commit():
+            part.meshes.append(builder)
+            return [Object("Mesh")]
+
+        builder.CommitMesh = commit
+        return builder
+
+    def related(seeds, _visible):
+        assert seeds == [part.cae_body]
+        return NS(GetFaces=lambda: list(part.cae_faces), Dispose=lambda: None)
+
+    part.NewFemCreationOptions = options
+    part.NewFemSynchronizeOptions = lambda: NS(Dispose=lambda: None)
+    part.FinalizeCreation = finalize
+    part.PolygonGeometryMgr = NS(FindPolygonBodyFromSolidBody=lambda body: part.cae_body)
+    part.Bodies = []
+    part.SmartSelectionMgr = NS(CreateRelatedFaceMethod=related)
+    part.BaseFEModel = NS(
+        MeshManager=NS(GetAutoElementSize=lambda bodies: 4.0, CreateMesh3dTetBuilder=mesh_builder),
+        FenodeLabelMap=NS(GetNumNodes=lambda: 1234),
+        FeelementLabelMap=NS(GetNumElements=lambda: 567),
+    )
+    part.UnitCollection = NS(FindObject=lambda name: NS(Name=name))
+
+
+def _sim(nx, part):
+    part.bcs = []
+    part.solutions = []
+
+    def finalize(fem, description):
+        part.fem = fem
+
+    class Occurrence(Object):
+        def __init__(self):
+            super().__init__("FEModelOccurrence[3]")
+            self.JournalIdentifier = "FEModelOccurrence[3]"
+
+        def Find(self, name):
+            if nx.find_needs_prefix and not name.startswith("CAEFace FEModelOccurrence"):
+                raise NXException(3520016, "No object found with this name")
+            key = name.rsplit("|", 1)[-1]
+            return next(NS(occ=f) for f in part.fem.cae_faces if f.JournalIdentifier == key)
+
+    def bc_builder(role):
+        def make(descriptor, label):
+            if descriptor not in nx.descriptors:
+                raise NXException(3500006, "Invalid descriptor name")
+            values = {}
+
+            def setter(name, value):
+                if name not in nx.properties:
+                    raise NXException(3500007, "Invalid property name")
+                values[name] = value
+
+            members = []
+            builder = Builder(
+                descriptor=descriptor, label=label, role=role, values=values, members=members,
+                TargetSetManager=NS(SetTargetSetMembers=lambda i, f, objs: members.extend(objs)),
+                PropertyTable=NS(SetScalarFieldWrapperPropertyValue=setter,
+                                 SetVectorPropertyValue=setter),
+            )  # fmt: skip
+
+            def commit():
+                part.bcs.append(builder)
+                return Object(label)
+
+            builder.CommitAddBc = commit
+            return builder
+
+        return make
+
+    def solution(solver, analysis, kind, name, _axisym):
+        made = NS(solver=solver, analysis=analysis, kind=kind, Name=name, solved=False)
+        part.solutions.append(made)
+        return made
+
+    part.FinalizeCreation = finalize
+    part.Simulation = NS(
+        CreateSolution=solution,
+        Femodel=Occurrence(),
+        CreateBcBuilderForConstraintDescriptor=bc_builder("constraint"),
+        CreateBcBuilderForLoadDescriptor=bc_builder("load"),
+    )
+    part.Expressions = NS(
+        CreateSystemExpressionWithUnits=lambda text, unit: NS(text=text, unit=unit)
+    )
+    part.FieldManager = NS(CreateScalarFieldWrapperWithExpression=lambda e: NS(expression=e))
+    part.Directions = NS(CreateDirection=lambda o, v, u: NS(vector=v))
+    part.UnitCollection = NS(FindObject=lambda name: NS(Name=name))
+
+
+def _file_new(nx):
+    class CaeFileNew(FileNew):
+        def Commit(self):
+            part = super().Commit()
+            name = str(self.TemplateFileName)
+            if name.endswith(".fem"):
+                _fem(nx, part)
+            elif name.endswith(".sim"):
+                _sim(nx, part)
+            part.application = getattr(self, "ApplicationName", None)
+            return part
+
+    return lambda: CaeFileNew(nx)
+
+
+def _result_types(nx):
+    quantity = nx.nx.CAE.Result.Quantity
+    return [NS(Quantity=quantity.Stress), NS(Quantity=quantity.Displacement)]
+
+
+def fem_nx():
+    nx = topo_nx()
+    with_parts(nx, services(nx).root)
+    nx.session.Parts.FileNew = _file_new(nx)
+    nx.licenses.add("nx_masterfem")
+    nx.descriptors = {"fixedConstraint", "fixedTranslationConstraint", "magnitudeDirectionForce",
+                      "2DPressureLoad", "gravity"}  # fmt: skip
+    nx.properties = {"Magnitude", "Pressure", "Direction"}
+    nx.find_needs_prefix = False
+    nx.solve_failed = False
+    nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}
+    nx.solves = []
+    nx.result_types = None
+
+    def chain(solutions, *_options):
+        nx.solves.append(solutions)
+        return (0, 1, 0) if nx.solve_failed else (1, 0, 0)
+
+    location = NS(Nodal=0, ElementNodal=1)
+    nx.nx.CAE = NS(
+        FemCreationOptions=NS(UseBodiesOption=NS(SelectedBodies=0, VisibleBodies=1)),
+        BaseFemPart=NS(AxisymAbstractionType=NS(NotSet=0)),
+        SimSimulation=NS(AxisymAbstractionType=NS(NotSet=0)),
+        Mesh3d=NS(Null=None),
+        SetObject=lambda: NS(Obj=None, SubType=None, SubId=None),
+        CaeSetObjectSubType=NS(NotSet=0),
+        CaeSetGroupFilterType=NS(GeomFace=2),
+        SimSolution=NS(
+            SolveOption=NS(Solve=0),
+            SetupCheckOption=NS(CompleteCheckAndOutputErrors=2),
+            SolveMode=NS(Foreground=1),
+        ),
+        SimSolveManager=NS(SolveChainOfSolutions=chain),
+        Result=NS(
+            Quantity=NS(Stress="Stress", Displacement="Displacement"),
+            Component=NS(VonMises="VonMises", Magnitude="Magnitude"),
+            Location=location,
+        ),
+    )
+    nx.nx.SmartObject.UpdateOption.AfterModeling = 2
+
+    def access(result, parameters):
+        peak, node = nx.cae_peaks[parameters.type.Quantity]
+        return NS(AskMinMaxLocation=lambda: (location.Nodal, 0.0, peak, 0, 0, 0, node))
+
+    def solution_result(solution):
+        types = nx.result_types if nx.result_types is not None else _result_types(nx)
+        iteration = NS(GetResultTypes=lambda: types)
+        return NS(
+            solution=solution,
+            GetLoadcases=lambda: [NS(GetIterations=lambda: [iteration])],
+            AskNodeCoordinates=lambda nodes: [NS(X=float(nodes[0]), Y=1.0, Z=2.0)],
+        )
+
+    def parameters():
+        made = NS(type=None, component=None, unit=None)
+        made.SetGenericResultType = lambda t: setattr(made, "type", t)
+        made.SetResultComponent = lambda c: setattr(made, "component", c)
+        made.SetUnit = lambda u: setattr(made, "unit", u)
+        return made
+
+    nx.session.ResultManager = NS(
+        CreateSolutionResult=solution_result,
+        CreateResultParameters=parameters,
+        CreateResultAccess=access,
+    )
+    return nx
+
+
+def cae_parts(nx):
+    """(fem, sim) parts the call made, by suffix."""
+    loaded = list(nx.session.Parts)
+    fem = next(p for p in loaded if str(p.FullPath).endswith(".fem"))
+    sim = next(p for p in loaded if str(p.FullPath).endswith(".sim"))
+    return fem, sim

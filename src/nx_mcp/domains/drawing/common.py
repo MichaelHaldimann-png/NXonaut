@@ -210,7 +210,7 @@ def default_origin(sh, anchor, view=None):
     right of that point)."""
     step = DEFAULT_ORIGIN_OFFSET_MM / (25.4 if sh.units == "in" else 1.0)
     if view is None:
-        return [float(anchor[0]) + step, float(anchor[1]) + step]
+        return drawing.snap([float(anchor[0]) + step, float(anchor[1]) + step], sh.grid(), (1, 1))
     box = drawing.borders(sh.tx, view)
     out = drawing.outward(box, anchor)
     # That side first, then the sides across it, then the far side: the first spot on the
@@ -222,7 +222,7 @@ def default_origin(sh, anchor, view=None):
         for v in sh.sheet.GetDraftingViews()
         if int(v.Tag) != int(view.Tag)
     ]
-    spots = [drawing.clear_of(box, anchor, d, step) for d in sides]
+    spots = [drawing.snap(drawing.clear_of(box, anchor, d, step), sh.grid(), d) for d in sides]
     for spot in spots:
         if drawing.contains(sheet, spot) and not any(
             drawing.contains(b, spot, step / 4) for b in others

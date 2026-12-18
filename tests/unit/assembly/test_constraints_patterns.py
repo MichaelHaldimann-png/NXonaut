@@ -706,3 +706,31 @@ def test_align_on_cylinders_references_their_axes_so_they_end_up_coaxial(nx):
         False,
         False,
     ]
+
+
+def test_touch_of_a_plane_on_a_cylinder_stays_a_touch_when_nx_infers_co_alignment(nx):
+    """NX 2512 infers co-alignment for a plane tangent to a cylinder (a seat on round tubes):
+    Align is a co-aligned Touch, so the read-back used to call it align and roll it back."""
+    seat, _ = planar(nx, nx.b, [0, 0, 20], [0, 0, -1])
+    tube = nx.a.face()
+    nx.face_data[tube.Tag] = ("cylinder", [0, 0, 0], [1, 0, 0])
+
+    def infer(added):
+        for c in added:
+            c.ConstraintAlignment = ALIGN.CoAlign
+
+    nx.assembly.on_solve = infer
+    ok = run(nx, "nx_create_assembly_constraint", type="touch", component=nx.b.ref,
+             geometry=seat, target_component=nx.a.ref,
+             target_geometry=nx.ref_of(tube, "face"))  # fmt: skip
+    assert ok.ok, ok
+    assert ok.data["type"] == "touch" and ok.data["alignment"] == "same"
+    c = nx.assembly.positioner.Constraints[-1]
+    assert c.ConstraintType == TYPE.Touch and not any(r.uses_axis for r in c.refs)
+
+
+def test_touch_with_alignment_same_is_a_touch(nx):
+    ok = run(nx, "nx_create_assembly_constraint", type="touch", component=nx.b.ref,
+             geometry=geometry(nx, nx.b), target_component=nx.a.ref,
+             target_geometry=geometry(nx, nx.a), alignment="same")  # fmt: skip
+    assert ok.ok and ok.data["type"] == "touch" and ok.data["alignment"] == "same", ok

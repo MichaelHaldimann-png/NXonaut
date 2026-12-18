@@ -192,6 +192,8 @@ class WorkspaceInfo(TypedDict):
     reserved: str
     current_directory: str
     update: str | None  # a newer NXonaut release and where to get it, else None
+    # The MCP server adds mismatch (bool) to NX's answer, and server_root (its own root)
+    # with an NX_WORKSPACE_MISMATCH warning when NX uses another folder.
 
 
 class RunningInfo(TypedDict):

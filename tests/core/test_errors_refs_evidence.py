@@ -10,9 +10,9 @@ from nx_mcp.core.references import Counter, References
 from tests.core.fakes import FakeServices
 
 
-def test_taxonomy_has_23_categories_and_76_codes():
-    # + script (NX_SCRIPT_FAILED, NX_SCRIPT_BLOCKED) and NX_SCRIPTS_DISABLED
-    assert len(errors.CATEGORIES) == 23 and len(errors.CODES) == 76
+def test_taxonomy_has_23_categories_and_77_codes():
+    # + script (NX_SCRIPT_FAILED, NX_SCRIPT_BLOCKED), NX_SCRIPTS_DISABLED, NX_WORKSPACE_MISMATCH
+    assert len(errors.CATEGORIES) == 23 and len(errors.CODES) == 77
     assert all(c.startswith("NX_") for c in errors.CODES)
 
 

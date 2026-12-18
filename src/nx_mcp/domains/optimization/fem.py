@@ -1,0 +1,684 @@
+"""Linear static FEM of one solid body with Simcenter (NX Nastran SOL 101) in one call.
+
+The call makes a FEM file and a SIM file beside each other in the workspace, meshes the
+body with tetrahedra, puts the supports and loads on the faces given, solves with NX
+Nastran and reads peak von Mises stress and displacement back. The engineer's part is
+only read: the FEM refers to it (no idealized part), so nothing in it changes.
+
+NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; LIVE PROBE PENDING for every
+point marked "unverified"):
+
+- Files: ``Parts.FileNew`` with NX's CAE templates ``FemNxNastran{Metric,English}.fem``
+  (application ``CaeFemTemplate``) and ``SimNxNastran{Metric,English}.sim``
+  (``SimTemplate``, unverified), loaded without display (``MakeDisplayedPart`` false, like
+  every NXonaut load: kit/parts.py), then shown with ``parts.activate`` (undo marks kept).
+  The NX 2512 BFH install ships both templates in ``SIMULATION/templates``.
+- FEM: ``FemPart.NewFemCreationOptions``: ``SetCadData(master, "")`` with
+  ``SetAutoGenIdeal(False)`` (no idealized part: the CAE faces map to the master's faces,
+  unverified), ``SetGeometryOptions(SelectedBodies, [body], sync)``,
+  ``SetSolverOptions("NX NASTRAN", "Structural", AxisymAbstractionType.NotSet)``,
+  ``FinalizeCreation``. The polygon body: ``PolygonGeometryMgr.FindPolygonBodyFromSolidBody``.
+- Mesh: ``BaseFEModel.MeshManager.CreateMesh3dTetBuilder(Mesh3d.Null)``, element type
+  ``CTETRA(10)`` / ``CTETRA(4)``, size ``"quad mesh overall edge size"`` (the property NX
+  records for 3D tet meshes, unverified on 2512), default ``MeshManager.GetAutoElementSize``.
+  The material is the body's own (PSOLID inherits it from the CAD body, unverified): a
+  body without material is refused before NX is touched (nx_set_material).
+- Faces: CAE faces of the polygon body from ``SmartSelectionMgr.CreateRelatedFaceMethod``
+  (seeds: the CAE body), each mapped back with ``CAEFace.GetUgfaces()``. In the SIM the
+  FEM is an occurrence (``Simulation.Femodel``): a CAE face is found there with
+  ``FEModelOccurrence.Find(<face journal identifier>)`` (unverified; NX journals record
+  ``"CAEFace FEModelOccurrence[n]|CAEFace[m]"``, tried second).
+- Conditions: ``CreateBcBuilderFor{Constraint,Load}Descriptor(name, label)``;
+  ``TargetSetManager.SetTargetSetMembers(0, CaeSetGroupFilterType.GeomFace, [SetObject])``;
+  values through the builder's ``PropertyTable`` (``FieldManager``
+  ``CreateScalarFieldWrapperWithExpression``; a direction is ``SetVectorPropertyValue``).
+  Descriptor and property names are not in the stubs: each has a short list of candidates
+  (``DESCRIPTORS``, ``PROPERTIES``) tried in order; the one NX took is returned
+  (``conditions``) so the live probe can pin it down.
+- Solve: ``SimSolveManager.SolveChainOfSolutions([solution], Solve,
+  CompleteCheckAndOutputErrors, Foreground)`` (solved, failed, skipped). It blocks NX for
+  the whole run.
+- Results: ``Session.ResultManager.CreateSolutionResult(solution)``; the first load case's
+  first iteration lists its result types (``GetResultTypes``); ``ResultParameters`` with
+  ``SetGenericResultType``, component VonMises / Magnitude and a unit (MPa, mm), then
+  ``CreateResultAccess(...).AskMinMaxLocation()`` (location, min, max, ..., max index):
+  a nodal maximum names a node (``AskNodeCoordinates``). As in NX's CAE samples.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib
+import time
+from pathlib import Path
+from typing import Annotated, Literal, TypedDict
+
+from nx_mcp.core.catalogue import tool
+from nx_mcp.core.errors import fail, native
+from nx_mcp.core.tx import Tx
+from nx_mcp.core.types import AxisName, BodyRef, Doc, FaceRef, Items, Length, PathTo, Range, Vec3
+from nx_mcp.domains.optimization import common
+from nx_mcp.kit import files, licenses, massprops, parts, readback, select, units
+
+# CAE licenses (NXOpen reference of the constraint classes: nx_masterfem or nx_design_sim).
+LICENSES = ("nx_masterfem", "nx_design_sim", "sc_masterfem", "sc_design_sim")
+LICENSE_HINT = "Ask the engineer for a Simcenter (Pre/Post and NX Nastran) license"
+SOLVER = ("NX NASTRAN", "Structural")
+SOLUTION = "SESTATIC 101 - Single Constraint"
+FEM_APP = "UG_APP_SFEM"  # NX's Pre/Post application (NX's CAE samples)
+ELEMENTS = {"tet10": "CTETRA(10)", "tet4": "CTETRA(4)"}
+ELEMENT = "tet10"  # quadratic tets: linear ones are too stiff in bending
+SIZE_PROPERTY = "quad mesh overall edge size"
+G_MM_S2 = 9806.65  # standard gravity, mm/s^2
+# Candidate descriptor names per condition kind, tried in order (module notes).
+DESCRIPTORS = {
+    "fixed": ("fixedConstraint", "FixedConstraint"),
+    "pinned": ("fixedTranslationConstraint", "FixedTranslationConstraint"),
+    "force": ("magnitudeDirectionForce", "Force", "force"),
+    "pressure": ("2DPressureLoad", "Pressure", "pressure"),
+    "gravity": ("gravity", "Gravity"),
+}
+PROPERTIES = {
+    "magnitude": ("Magnitude", "magnitude"),
+    "pressure": ("Pressure", "pressure", "Magnitude"),
+    "direction": ("Direction", "direction"),
+}
+UNIT_NAMES = {  # NX unit names (kit/units, optimization/common)
+    "mm": {"force": "Newton", "pressure": "PressureNewtonPerSquareMilliMeter",
+           "length": "MilliMeter", "acceleration": "MilliMeterPerSecondSquared"},
+    "in": {"force": "Newton", "pressure": "PressureNewtonPerSquareMilliMeter",
+           "length": "MilliMeter", "acceleration": "MilliMeterPerSecondSquared"},
+}  # fmt: skip
+TEMPLATES = {"mm": "Metric", "in": "English"}
+STEPS = 5  # progress: FEM made, meshed, SIM set up, solved, results read
+
+SupportKind = Literal["fixed", "pinned"]
+LoadKind = Literal["force", "pressure", "gravity"]
+
+
+class Support(TypedDict):
+    kind: Annotated[SupportKind, Doc("pinned: translations held")]
+    faces: Annotated[list[FaceRef], Items(1, 50)]
+
+
+class _LoadRequired(TypedDict):
+    kind: Annotated[LoadKind, Doc("magnitude: force N, pressure MPa, gravity in g")]
+    magnitude: Annotated[float, Range(gt=0)]
+
+
+class Load(_LoadRequired, total=False):
+    faces: Annotated[list[FaceRef], Items(1, 50)]
+    direction: Annotated[AxisName | Vec3, Doc("force, gravity; default -z")]
+
+
+class Condition(TypedDict):
+    kind: str
+    faces: int
+    descriptor: str
+
+
+class FemData(TypedDict):
+    fem: str
+    sim: str
+    seconds: float
+    element: str
+    element_size: float
+    nodes: int | None
+    elements: int | None
+    material: str
+    yield_strength: float | None
+    max_stress: float
+    stress_at: list[float] | None
+    max_displacement: float
+    displacement_at: list[float] | None
+    safety_factor: float | None
+    conditions: list[Condition]
+
+
+# ---------------------------------------------------------------------------
+# Checks before NX is touched
+
+
+def _body(tx, ref):
+    if ref is not None:
+        return select.one(tx, ref, "body", field="/body")
+    solids = [b for b in tx.part.Bodies if getattr(b, "IsSolidBody", True)]
+    if len(solids) != 1:
+        fail(
+            "NX_INVALID_ARGUMENT",
+            f"The work part has {len(solids)} solid bodies: name the one to analyse",
+            field="/body",
+            hint="Pass body (nx_list_objects kind body lists them)",
+        )
+    return solids[0]
+
+
+def _faces_of(tx, body, refs, field):
+    faces = select.faces(tx, refs, field)
+    own = {int(f.Tag) for f in body.GetFaces()}
+    for i, face in enumerate(faces):
+        if int(face.Tag) not in own:
+            fail("NX_INVALID_ARGUMENT", "The face is not on the analysed body",
+                 field=f"{field}/{i}")  # fmt: skip
+    return faces
+
+
+def _check_loads(tx, loads):
+    """Cross-field rules of the loads, and their directions as unit vectors."""
+    out = []
+    for i, load in enumerate(loads):
+        field = f"/loads/{i}"
+        kind = load["kind"]
+        if kind == "gravity" and load.get("faces"):
+            fail("NX_INVALID_ARGUMENT", "gravity acts on the whole body: no faces",
+                 field=field + "/faces")  # fmt: skip
+        if kind != "gravity" and not load.get("faces"):
+            fail("NX_INVALID_ARGUMENT", f"{kind} needs faces", field=field + "/faces")
+        if kind == "pressure" and load.get("direction") is not None:
+            fail("NX_INVALID_ARGUMENT", "pressure acts along the face normal: no direction",
+                 field=field + "/direction")  # fmt: skip
+        vector = None
+        if kind != "pressure":
+            given = load.get("direction")
+            vector = (
+                (0.0, 0.0, -1.0)
+                if given is None
+                else select.direction(tx, given, field + "/direction")
+            )
+        out.append(vector)
+    return out
+
+
+def _fem_name(sim: Path) -> Path:
+    """The FEM beside a SIM: ``x_sim1.sim`` -> ``x_fem1.fem``, else ``x_fem.fem``."""
+    stem = sim.stem
+    head, sep, tail = stem.rpartition("_sim")
+    name = f"{head}_fem{tail}" if sep else f"{stem}_fem"
+    return sim.with_name(name + ".fem")
+
+
+def _target(tx, path, master) -> tuple[Path, Path]:
+    """The SIM file and its FEM beside it; default ``fem/<part>/<part>_sim<n>.sim`` in the
+    workspace, numbered past existing files."""
+    if path is not None:
+        sim = Path(path)
+        return sim, _fem_name(sim)
+    stem = Path(str(master.FullPath or master.Leaf)).stem
+    folder = Path(tx.workspace.root) / "fem" / stem
+    n = 1
+    while (folder / f"{stem}_sim{n}.sim").exists() or (folder / f"{stem}_fem{n}.fem").exists():
+        n += 1
+    return folder / f"{stem}_sim{n}.sim", folder / f"{stem}_fem{n}.fem"
+
+
+# ---------------------------------------------------------------------------
+# NX steps
+
+
+def _cae(tx):
+    """``NXOpen.CAE``, imported on first use (like ``common.ds``: the host's start imports
+    only the namespaces most tools use)."""
+    module = getattr(tx.nx, "CAE", None)
+    if module is None:
+        with native():
+            module = importlib.import_module(tx.nx.__name__ + ".CAE")
+    return module
+
+
+def _new_file(tx, target: Path, template: str, application: str, unit: str):
+    """Load a new FEM or SIM part from NX's CAE template without displaying it."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    before = {int(p.Tag) for p in tx.session.Parts}
+    builder = None
+    created = None
+    try:
+        with native(default="NX_SAVE_FAILED"):
+            builder = tx.session.Parts.FileNew()
+            builder.TemplateFileName = template
+            builder.ApplicationName = application
+            builder.Units = (
+                tx.nx.Part.Units.Millimeters if unit == "mm" else tx.nx.Part.Units.Inches
+            )
+            builder.NewFileName = str(target)
+            builder.MasterFileName = ""
+            builder.UseBlankTemplate = False
+            builder.MakeDisplayedPart = False
+            builder.DisplayPartOption = tx.nx.DisplayPartOption.AllowAdditional
+            created = builder.Commit()
+    finally:
+        if builder is not None:
+            with contextlib.suppress(Exception):
+                builder.Destroy()
+    if created is None or not hasattr(created, "FullPath"):
+        created = next((p for p in tx.session.Parts if int(p.Tag) not in before), None)
+    readback.expect(created is not None, "file", f"NX made no {target.suffix} file")
+    files.note_written(tx, target)
+    parts.explicit(tx, created)
+    return created
+
+
+def _finalize_fem(tx, fem, master, body):
+    cae = _cae(tx)
+    options = fem.NewFemCreationOptions()
+    sync = fem.NewFemSynchronizeOptions()
+    try:
+        options.SetCadData(master, "")
+        with contextlib.suppress(Exception):
+            options.SetAutoGenIdeal(False)
+        options.SetGeometryOptions(
+            cae.FemCreationOptions.UseBodiesOption.SelectedBodies, [body], sync
+        )
+        options.SetSolverOptions(*SOLVER, cae.BaseFemPart.AxisymAbstractionType.NotSet)
+        options.SetDescription([])
+        fem.FinalizeCreation(options)
+    finally:
+        for transient in (sync, options):
+            with contextlib.suppress(Exception):
+                transient.Dispose()
+
+
+def _polygon_body(fem, body):
+    with contextlib.suppress(Exception):
+        found = fem.PolygonGeometryMgr.FindPolygonBodyFromSolidBody(body)
+        if found is not None:
+            return found
+    bodies = list(fem.Bodies)
+    readback.expect(len(bodies) >= 1, "cae_body", "The FEM holds no polygon body")
+    return bodies[0]
+
+
+def _unit_named(part, name):
+    return part.UnitCollection.FindObject(name)
+
+
+def _mesh(tx, fem, cae_body, element, size):
+    cae = _cae(tx)
+    manager = fem.BaseFEModel.MeshManager
+    if size is None:
+        size = float(manager.GetAutoElementSize([cae_body]))
+    builder = manager.CreateMesh3dTetBuilder(cae.Mesh3d.Null)
+    try:
+        builder.ElementType.ElementTypeName = ELEMENTS[element]
+        builder.PropertyTable.SetBaseScalarWithDataPropertyValue(
+            SIZE_PROPERTY, repr(float(size)), _unit_named(fem, "MilliMeter")
+        )
+        builder.SelectionList.Add(cae_body)
+        meshes = list(builder.CommitMesh() or [])
+    finally:
+        with contextlib.suppress(Exception):
+            builder.Destroy()
+    readback.expect(bool(meshes), "mesh", "NX made no mesh")
+    return float(size)
+
+
+def _counts(fem) -> tuple[int | None, int | None]:
+    model = fem.BaseFEModel
+    nodes = elements = None
+    with contextlib.suppress(Exception):
+        nodes = int(model.FenodeLabelMap.GetNumNodes())
+    with contextlib.suppress(Exception):
+        elements = int(model.FeelementLabelMap.GetNumElements())
+    return nodes, elements
+
+
+def _cae_faces(fem, cae_body) -> dict[int, object]:
+    """``{master face tag: CAE face}`` of the polygon body."""
+    method = fem.SmartSelectionMgr.CreateRelatedFaceMethod([cae_body], False)
+    try:
+        found = list(method.GetFaces() or [])
+    finally:
+        with contextlib.suppress(Exception):
+            method.Dispose()
+    out = {}
+    for cae_face in found:
+        for face in list(cae_face.GetUgfaces() or []):
+            out[int(face.Tag)] = cae_face
+    return out
+
+
+def _in_sim(occurrence, cae_face):
+    """The SIM's occurrence of a FEM's CAE face (module notes)."""
+    name = str(cae_face.JournalIdentifier)
+    tried = [name, f"CAEFace {occurrence.JournalIdentifier}|{name}"]
+    for key in tried:
+        with contextlib.suppress(Exception):
+            found = occurrence.Find(key)
+            if found is not None:
+                return found
+    fail("NX_NOT_FOUND", f"The SIM does not show the FEM face {name}",
+         details={"tried": tried})  # fmt: skip
+
+
+def _members(tx, faces):
+    cae = _cae(tx)
+    out = []
+    for face in faces:
+        member = cae.SetObject()
+        member.Obj = face
+        member.SubType = cae.CaeSetObjectSubType.NotSet
+        member.SubId = 0
+        out.append(member)
+    return out
+
+
+def _builder(simulation, kind, label):
+    """A BC builder from the first descriptor NX knows for ``kind`` and its name."""
+    make = (
+        simulation.CreateBcBuilderForConstraintDescriptor
+        if kind in ("fixed", "pinned")
+        else simulation.CreateBcBuilderForLoadDescriptor
+    )
+    errors = []
+    for name in DESCRIPTORS[kind]:
+        try:
+            builder = make(name, label)
+        except Exception as error:  # NX: unknown descriptor
+            errors.append(f"{name}: {error}")
+            continue
+        if builder is not None:
+            return builder, name
+    fail("NX_UNSUPPORTED_OPTION", f"NX knows none of the {kind} descriptors tried",
+         details={"tried": errors})  # fmt: skip
+
+
+def _set_first(setter, names, value) -> str:
+    errors = []
+    for name in names:
+        try:
+            setter(name, value)
+            return name
+        except Exception as error:
+            errors.append(f"{name}: {error}")
+    fail("NX_UNSUPPORTED_OPTION", f"NX took none of the properties {', '.join(names)}",
+         details={"tried": errors})  # fmt: skip
+
+
+def _scalar(sim, value: float, unit_name: str):
+    expression = sim.Expressions.CreateSystemExpressionWithUnits(
+        repr(float(value)), _unit_named(sim, unit_name)
+    )
+    return sim.FieldManager.CreateScalarFieldWrapperWithExpression(expression)
+
+
+def _direction(tx, sim, vector):
+    return sim.Directions.CreateDirection(
+        tx.nx.Point3d(0.0, 0.0, 0.0),
+        tx.nx.Vector3d(*(float(v) for v in vector)),
+        tx.nx.SmartObject.UpdateOption.AfterModeling,
+    )
+
+
+def _condition(tx, sim, simulation, occurrence, kind, label, cae_faces, magnitude, vector):
+    builder, descriptor = _builder(simulation, kind, label)
+    try:
+        if cae_faces:
+            shown = [_in_sim(occurrence, f) for f in cae_faces]
+            builder.TargetSetManager.SetTargetSetMembers(
+                0, _cae(tx).CaeSetGroupFilterType.GeomFace, _members(tx, shown)
+            )
+        table = builder.PropertyTable
+        names = UNIT_NAMES["mm"]
+        if kind == "force":
+            _set_first(table.SetScalarFieldWrapperPropertyValue, PROPERTIES["magnitude"],
+                       _scalar(sim, magnitude, names["force"]))  # fmt: skip
+        elif kind == "pressure":
+            _set_first(table.SetScalarFieldWrapperPropertyValue, PROPERTIES["pressure"],
+                       _scalar(sim, magnitude, names["pressure"]))  # fmt: skip
+        elif kind == "gravity":
+            _set_first(table.SetScalarFieldWrapperPropertyValue, PROPERTIES["magnitude"],
+                       _scalar(sim, magnitude * G_MM_S2, names["acceleration"]))  # fmt: skip
+        if vector is not None:
+            _set_first(table.SetVectorPropertyValue, PROPERTIES["direction"],
+                       _direction(tx, sim, vector))  # fmt: skip
+        made = builder.CommitAddBc()
+    finally:
+        with contextlib.suppress(Exception):
+            builder.Destroy()
+    readback.expect(made is not None, "condition", f"NX made no {kind}")
+    return descriptor
+
+
+def _solve(tx, solution) -> None:
+    cae = _cae(tx)
+    options = cae.SimSolution
+    solved, failed, _skipped = cae.SimSolveManager.SolveChainOfSolutions(
+        [solution],
+        options.SolveOption.Solve,
+        options.SetupCheckOption.CompleteCheckAndOutputErrors,
+        options.SolveMode.Foreground,
+    )
+    if failed or not solved:
+        fail(
+            "NX_BUILD_FAILED",
+            "NX Nastran did not solve the model",
+            hint="Open the .f06 beside the SIM file for Nastran's messages; check that "
+            "supports hold the body in every direction",
+            details={"solved": int(solved), "failed": int(failed)},
+        )
+
+
+def _peak(tx, sim, result, quantity, component, unit_name):
+    """(max, location) of ``quantity``'s ``component`` in the first load case."""
+    cae = _cae(tx)
+    manager = tx.session.ResultManager
+    types = []
+    with contextlib.suppress(Exception):
+        case = list(result.GetLoadcases() or [])[0]
+        iteration = list(case.GetIterations() or [])[0]
+        types = [t for t in list(iteration.GetResultTypes() or [])
+                 if getattr(t, "Quantity", None) == quantity]  # fmt: skip
+    if not types:
+        return None, None
+    parameters = manager.CreateResultParameters()
+    parameters.SetGenericResultType(types[0])
+    parameters.SetResultComponent(component)
+    with contextlib.suppress(Exception):
+        parameters.SetUnit(_unit_named(sim, unit_name))
+    access = manager.CreateResultAccess(result, parameters)
+    location, _low, high, *indices = access.AskMinMaxLocation()
+    where = None
+    with contextlib.suppress(Exception):
+        if location == cae.Result.Location.Nodal:
+            point = result.AskNodeCoordinates([int(indices[-1])])[0]
+            where = [float(point.X), float(point.Y), float(point.Z)]
+    return float(high), where
+
+
+def _unload(tx, part) -> None:
+    with contextlib.suppress(Exception):
+        part.CloseRetainUndoMarks(
+            tx.nx.BasePart.CloseWholeTree.FalseValue,
+            tx.nx.BasePart.CloseModified.CloseModified,
+            None,
+        )
+
+
+def _save(tx, part) -> None:
+    with native(default="NX_SAVE_FAILED"):
+        status = part.Save(tx.nx.BasePart.SaveComponents.FalseValue,
+                           tx.nx.BasePart.CloseAfterSave.FalseValue)  # fmt: skip
+    with contextlib.suppress(Exception):
+        status.Dispose()
+
+
+def _factor(strength, stress):
+    return None if strength is None or not stress else strength / stress
+
+
+@tool(
+    effect="file",
+    label="Run FEM analysis (Nastran)",
+    summary=lambda a, say: (
+        f"FEM (Nastran) with {len(a.get('supports') or [])} supports, "
+        f"{len(a.get('loads') or [])} loads"
+    ),
+    keywords=(
+        "fem",
+        "finite element",
+        "simcenter",
+        "nastran",
+        "mesh",
+        "von mises",
+        "stress analysis",
+        "safety factor",
+    ),
+    requires=("work_part", "no_active_sketch"),
+    cost="long",
+    example={
+        "supports": [{"kind": "fixed", "faces": ["fc:3"]}],
+        "loads": [{"kind": "force", "faces": ["fc:9"], "magnitude": 500, "direction": "-z"}],
+    },
+)
+def nx_run_fem_analysis(
+    tx: Tx,
+    *,
+    supports: Annotated[list[Support], Items(1, 20)],
+    loads: Annotated[list[Load], Items(1, 20)],
+    body: BodyRef | None = None,
+    element_size: Annotated[Length, Doc("Default: NX auto size")] | None = None,
+    path: Annotated[str, PathTo("new", ".sim"), Doc("Default fem/<part>/")] | None = None,
+) -> FemData:
+    """Linear static FEM of one solid body with Simcenter NX Nastran (SOL 101), meshed and solved.
+    Makes FEM and SIM files (tet mesh), applies supports and loads, solves; returns max von
+    Mises (MPa), max displacement and safety factor vs yield. The body needs a material
+    (nx_set_material); its part is not changed. NX is blocked while Nastran runs."""
+    with tx.checks():
+        master = tx.part
+        solid = _body(tx, body)
+        held = [_faces_of(tx, solid, s["faces"], f"/supports/{i}/faces")
+                for i, s in enumerate(supports)]  # fmt: skip
+        pushed = [_faces_of(tx, solid, ld["faces"], f"/loads/{i}/faces") if ld.get("faces") else []
+                  for i, ld in enumerate(loads)]  # fmt: skip
+        vectors = _check_loads(tx, loads)
+        if element_size is not None and not float(element_size) > 0:
+            fail("NX_INVALID_ARGUMENT", "element_size must be > 0", field="/element_size")
+        material = massprops.material_name(solid)
+        if material is None:
+            fail(
+                "NX_INVALID_ARGUMENT",
+                "The body has no material: the FEM needs its stiffness",
+                field="/body",
+                hint="Assign one first with nx_set_material",
+            )
+        unit = units.part_units(tx)
+        sim_path, fem_path = _target(tx, path, master)
+        for target in (sim_path, fem_path):
+            if target.exists():
+                fail("NX_ALREADY_EXISTS", f"{target.name} exists already", field="/path")
+            parts.check_new_name(tx, target, field="/path")
+        licenses.require(tx, LICENSES, "Simcenter FEM is not licensed on this NX seat",
+                         hint=LICENSE_HINT)  # fmt: skip
+        size_mm = None if element_size is None else float(element_size) * units.MM_PER[unit]
+    started = time.monotonic()
+    session_parts = tx.session.Parts
+    display, work = session_parts.Display, session_parts.Work
+    made = []
+    descriptors: list[Condition] = []
+    cae = _cae(tx)
+    try:
+        suffix = TEMPLATES[unit]
+        fem = _new_file(tx, fem_path, f"FemNxNastran{suffix}.fem", "CaeFemTemplate", unit)
+        made.append(fem)
+        parts.activate(tx, fem)
+        with native():
+            with contextlib.suppress(Exception):
+                tx.session.ApplicationSwitchImmediate(FEM_APP)
+            _finalize_fem(tx, fem, master, solid)
+            cae_body = _polygon_body(fem, solid)
+            tx.checkpoint(1, STEPS)
+            size = _mesh(tx, fem, cae_body, ELEMENT, size_mm)
+            nodes, elements = _counts(fem)
+            by_face = _cae_faces(fem, cae_body)
+        tx.checkpoint(2, STEPS)
+
+        def mapped(faces, field):
+            out = []
+            for j, face in enumerate(faces):
+                cae_face = by_face.get(int(face.Tag))
+                if cae_face is None:
+                    fail("NX_NOT_FOUND", "The FEM has no CAE face for this face",
+                         field=f"{field}/{j}")  # fmt: skip
+                out.append(cae_face)
+            return out
+
+        _save(tx, fem)
+        sim = _new_file(tx, sim_path, f"SimNxNastran{suffix}.sim", "SimTemplate", unit)
+        made.append(sim)
+        parts.activate(tx, sim)
+        with native():
+            sim.FinalizeCreation(fem, [])
+            simulation = sim.Simulation
+            solution = simulation.CreateSolution(
+                *SOLVER, SOLUTION, "Solution 1", cae.SimSimulation.AxisymAbstractionType.NotSet
+            )
+            occurrence = simulation.Femodel
+        for i, (support, faces) in enumerate(zip(supports, held, strict=True)):
+            label = f"{support['kind'].capitalize()}({i + 1})"
+            with native():
+                name = _condition(tx, sim, simulation, occurrence, support["kind"], label,
+                                  mapped(faces, f"/supports/{i}/faces"), 0.0, None)  # fmt: skip
+            descriptors.append({"kind": support["kind"], "faces": len(faces), "descriptor": name})
+        for i, (load, faces, vector) in enumerate(zip(loads, pushed, vectors, strict=True)):
+            label = f"{load['kind'].capitalize()}({i + 1})"
+            cae_faces = mapped(faces, f"/loads/{i}/faces") if faces else []
+            with native():
+                name = _condition(tx, sim, simulation, occurrence, load["kind"], label,
+                                  cae_faces, float(load["magnitude"]), vector)  # fmt: skip
+            descriptors.append({"kind": load["kind"], "faces": len(faces), "descriptor": name})
+        tx.checkpoint(3, STEPS)
+        with native():
+            _solve(tx, solution)
+        tx.checkpoint(4, STEPS)
+        with native():
+            result = tx.session.ResultManager.CreateSolutionResult(solution)
+            stress, stress_at = _peak(tx, sim, result, cae.Result.Quantity.Stress,
+                                      cae.Result.Component.VonMises, UNIT_NAMES["mm"]["pressure"])  # fmt: skip
+            moved, moved_at = _peak(tx, sim, result, cae.Result.Quantity.Displacement,
+                                    cae.Result.Component.Magnitude, UNIT_NAMES["mm"]["length"])  # fmt: skip
+        if stress is None or moved is None:
+            fail("NX_INCOMPLETE_RESULT", "Nastran wrote no stress or displacement result",
+                 hint="Open the SIM in NX and check the solution's output requests")  # fmt: skip
+        _save(tx, sim)
+    except BaseException:
+        if display is not None:
+            with contextlib.suppress(Exception):
+                parts.give_back(tx, display, work)
+        for part in reversed(made):
+            _unload(tx, part)
+        raise
+    if display is not None:
+        parts.give_back(tx, display, work)
+    seconds = time.monotonic() - started
+    scale = 1.0 / units.MM_PER[unit]  # mm -> part units
+    readback.expect(stress >= 0 and moved >= 0, "results", max_stress=stress)
+    yielding = None
+    with contextlib.suppress(Exception):
+        physical = master.MaterialManager.PhysicalMaterials.AskMaterialOfObject(solid)
+        yielding = common.yield_strength(tx, physical)
+    if yielding is None:
+        tx.warn("NX_NOTE", "The material has no yield strength: no safety factor")
+    root = Path(tx.workspace.root)
+    return {
+        "fem": _relative(fem_path, root),
+        "sim": _relative(sim_path, root),
+        "seconds": round(seconds, 1),
+        "element": ELEMENT,
+        "element_size": size * scale,
+        "nodes": nodes,
+        "elements": elements,
+        "material": material,
+        "yield_strength": yielding,
+        "max_stress": stress,
+        "stress_at": None if stress_at is None else [v * scale for v in stress_at],
+        "max_displacement": moved * scale,
+        "displacement_at": None if moved_at is None else [v * scale for v in moved_at],
+        "safety_factor": _factor(yielding, stress),
+        "conditions": descriptors,
+    }
+
+
+def _relative(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return str(path)

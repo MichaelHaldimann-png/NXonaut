@@ -189,3 +189,14 @@ def test_a_child_refused_in_its_checks_rolls_back_the_earlier_children():
     assert f.Name == "EXTRUDE(1)"  # the first child's rename was undone
     first = run(nx, "nx_run_batch", operations=[stale, rename])  # nothing ran: not_started
     assert first.mutation_outcome == "not_started" and f.Name == "EXTRUDE(1)", first
+
+
+def test_extrude_offset_and_draft_are_checked_in_a_batch_step():
+    nx = sketch_nx()
+    step = {
+        "tool": "nx_create_extrude",
+        "arguments": {"sketch": "$0.data.sketch", "end": 2, "offset": [1, 2, 3], "draft": 45},
+    }
+    bad = run(nx, "nx_run_batch", operations=[SKETCH, step])
+    assert bad.error["code"] == "NX_INVALID_ARGUMENT" and bad.mutation_outcome == "not_started"
+    assert bad.error["field"].startswith("/operations/1/arguments/offset")

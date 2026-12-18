@@ -6,6 +6,11 @@ Not yet run on live NX: the new tool stays hidden and the changed behaviour is t
 only on the simulated NX so far.
 
 **Added**
+- `nx_create_extrude`: `offset` (one distance grows or shrinks the profile; `[a, b]` makes
+  a wall between two offsets, symmetric when `a = -b`) and `draft` (side-face taper from
+  the sketch plane), also in `nx_run_batch` steps. A V-groove engraving is one extrude:
+  open path, `offset [-w/2, w/2]`, `draft`, subtract. Not yet run on live NX
+  (`acceptance/modeling/extrude_offset_draft.json`).
 - `nx_create_features_from_body` (reverse engineering): an imported solid without history
   (STEP, Parasolid) is rebuilt as native features beside it. A turned part becomes one
   fully constrained half-profile revolved once, a prismatic part one fully constrained
@@ -24,6 +29,31 @@ only on the simulated NX so far.
   (also components' datums on those layers). Not yet run on live NX.
 - `nx_get_status` also reports a newer NXonaut release (`workspace.update`, the same
   line the panel shows; checked once a day, anonymous, silent when offline).
+
+**Fixed**
+- Assembly: a touch between a planar and a cylindrical face (a seat on round tubes,
+  NX 2512) or a touch with `alignment="same"` is no longer rolled back. NX reads a
+  co-aligned touch as align, and the read-back refused it as the wrong type.
+
+**Whole parts in one call**: an `nx_run_journal` script gets `nx`, NXonaut's own tools as
+Python calls (`s = nx.create_sketch(...)`, `nx.create_extrude(sketch=s["sketch"], ...)`,
+`nx.find_geometry(...)`): batchable tools and NX reads, with their checks, under the
+script's one undo mark, so a part or a series (rivets, hole rows) is one call with loops
+and maths, as in a FreeCAD script, while sketches stay parametric and fully constrained.
+A failing tool rolls the whole script back. New `workflow` rule `whole_part_script`;
+scenario `session/run_journal_tools`. *live* (nx_run_journal is offered once its
+scenarios ran on live NX).
+
+## 1.2.0 (2026-12-15)
+
+**Added**
+- `nx_run_fem_analysis`: linear static FEM with Simcenter (NX Nastran SOL 101) in one
+  call. Makes FEM and SIM files of a solid body (the part itself is only read),
+  tet-meshes it (CTETRA(10), NX's automatic size or `element_size`), applies fixed or
+  pinned supports and force, pressure or gravity loads, solves and returns max von
+  Mises stress, max displacement, their locations and the safety factor against the
+  material's yield strength. Needs a Simcenter licence and a material on the body.
+  Listed once its acceptance scenario (`optimization/fem`) has run on live NX.
 
 ## 1.1.0 (2026-12-14)
 
