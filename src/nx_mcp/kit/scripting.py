@@ -265,6 +265,18 @@ def guard(workspace: str | Path) -> Iterator[list[str]]:
         _STATE.active = previous
 
 
+@contextlib.contextmanager
+def unguarded() -> Iterator[None]:
+    """Lift :func:`guard` while NXonaut's own code runs inside a script (a catalogue tool
+    the script calls through ``nx``)."""
+    previous = _STATE.active
+    _STATE.active = None
+    try:
+        yield
+    finally:
+        _STATE.active = previous
+
+
 # ---------------------------------------------------------------------------
 # Snippets
 
