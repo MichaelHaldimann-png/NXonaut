@@ -8,7 +8,7 @@ The **NX MCP control** panel has, from top to bottom: the mode buttons
 (**Mode: (•) Auto ( ) Ask me first**, see [Panel modes](#panel-modes)); the agent's
 activity, newest first; **Parts in use**, the agent's parts; the **Allow agent to
 change <part>** checkbox when the work part is yours; and the buttons **Open log**,
-**Show part** and, at the right, **Stop bridge**. While a step waits for your answer
+**Show part**, **Change log** and, at the right, **Stop bridge**. While a step waits for your answer
 in Ask me first, **Run once**, **Run & switch to Auto** and **Not now** replace **Open
 log** and **Show part**. Long native operations can briefly pause NX; a mode change
 and stopping take effect between steps. The panel window can be resized.
@@ -285,6 +285,14 @@ Every step, including each read-only one, is appended to
 `<workspace>/.nx-mcp/activity.log` with its tool name and the agent's note.
 **Open log** opens it in your default text editor. The log rotates to
 `activity.log.1` above 5 MB.
+
+Each change the agent makes to a part (a committed or partly applied model step, an
+undo too) is also appended to that part's change log,
+`<workspace>/nxonaut-changelog/<part>.md`: time, the agent's note, the request, the
+objects created, changed and deleted, and every expression value before -> after.
+**Change log** opens the log of the part selected in **Parts in use**, else of the work
+part (the folder when that part has none yet). Refusals, rolled-back steps and reads
+are not logged; neither are your own edits.
 
 ## Checking the panel by hand
 

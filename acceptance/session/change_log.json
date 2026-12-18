@@ -1,0 +1,22 @@
+{
+ "covers": {"nx_get_change_log": []},
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm"}},
+  {"call": "nx_create_primitive", "setup": true, "args": {"length": 40, "width": 20, "height": 10}},
+  {"call": "nx_set_expression", "setup": true, "args": {"name": "cl_wall", "formula": "10", "units": "mm"}},
+  {"call": "nx_set_expression", "setup": true, "args": {"name": "cl_wall", "formula": "12"}},
+  {"call": "nx_get_change_log", "args": {"name": "$part", "last": 2},
+   "intent": "Acceptance: the part's change log has one entry per model call (block, new expression, edit), the edit with its value before and after",
+   "expect": {"ok": true, "mutation_outcome": "not_applicable", "data.total": 3,
+              "data.entries.0": {"contains": "cl_wall: (new) -> 10 mm"},
+              "data.entries.1": {"contains": "cl_wall: 10 mm -> 12 mm"}}},
+  {"call": "nx_get_change_log", "args": {},
+   "intent": "Acceptance: without a name the logged parts are listed",
+   "expect": {"ok": true, "data.logs.0.changed_at": {"matches": "^20[0-9]{2}-"}}},
+  {"call": "nx_get_change_log", "args": {"name": "cl_never_changed.prt"},
+   "intent": "Acceptance: a part the agent never changed has no log",
+   "expect": {"ok": false, "error.code": "NX_NOT_FOUND", "error.field": "/name"}}
+ ]
+}

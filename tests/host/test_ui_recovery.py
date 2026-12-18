@@ -814,6 +814,22 @@ def test_open_log_button(host, monkeypatch):
     assert opened == [host.activity.log_path] and not host.open_log_requested
 
 
+def test_change_log_button_opens_the_work_parts_log(host, monkeypatch):
+    from nx_mcp.core import changelog
+
+    opened = []
+    monkeypatch.setattr("os.startfile", opened.append, raising=False)
+    host.change_log_requested = ""
+    host.tick()
+    assert not opened and "no log" in host.notice and host.change_log_requested is None
+    path, name = host.change_log_path("")
+    services = host.services
+    changelog.write(services.workspace.root, services.part_path(services.work_part()), "## x\n")
+    host.change_log_requested = ""
+    host.tick()
+    assert opened == [path] and path.is_file() and name.endswith(".prt")
+
+
 def test_notice_gives_way_to_the_idle_line(host):
     host.mode = "auto"
     host._set_notice("You declined the agent's request.")

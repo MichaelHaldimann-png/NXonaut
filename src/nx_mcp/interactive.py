@@ -322,7 +322,7 @@ def nx_main_window():
 
 # Panel control IDs.
 ID_STOP, ID_DECLINE, ID_OPEN_LOG, ID_GRANT, ID_RUN_ONCE, ID_RUN_AUTO = 103, 104, 105, 106, 107, 108
-ID_SHOW_PART, ID_PARTS = 109, 110
+ID_SHOW_PART, ID_PARTS, ID_CHANGE_LOG = 109, 110, 111
 LBN_DBLCLK = 2  # a double click on a "Parts in use" line
 PARTS_ROWS = (2, 6)  # "Parts in use" list height in lines: at least, at most
 ID_MODES = {111: "auto", 113: "ask"}
@@ -487,6 +487,8 @@ class ControlPanel:
         self.parts_label = control("STATIC", "Parts in use", 0x50000000)
         self.parts = control("LISTBOX", "", 0x50A00101, ID_PARTS)
         self.show_part = control("BUTTON", "Show part", 0x50010000, ID_SHOW_PART)
+        # The selected part's change log (core/changelog.py), else the work part's.
+        self.change_log = control("BUTTON", "Change log", 0x50010000, ID_CHANGE_LOG)
         self._parts_rows: list = []
         # The request card's answers replace "Open log" while the agent waits for
         # one. Stop sits apart so it is not hit by mistake.
@@ -509,6 +511,7 @@ class ControlPanel:
                 self.parts_label,
                 self.parts,
                 self.show_part,
+                self.change_log,
                 self.run_once,
                 self.run_auto,
                 self.decline,
@@ -545,8 +548,8 @@ class ControlPanel:
             pass
         theme = ctypes.WinDLL("uxtheme").SetWindowTheme
         theme.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
-        for child in (self.parts, self.show_part, self.run_once, self.run_auto,
-                      self.decline, self.open_log, self.stop):  # fmt: skip
+        for child in (self.parts, self.show_part, self.change_log, self.run_once,
+                      self.run_auto, self.decline, self.open_log, self.stop):  # fmt: skip
             theme(child, "DarkMode_Explorer", None)
         # Radio buttons and the checkbox draw their text in the theme's colour;
         # without a theme they ask WM_CTLCOLORSTATIC like any label.
@@ -736,6 +739,7 @@ class ControlPanel:
         move(self.decline, 304, buttons, 110, 28, True)
         move(self.open_log, 12, buttons, 110, 28, True)
         move(self.show_part, 128, buttons, 110, 28, True)
+        move(self.change_log, 244, buttons, 110, 28, True)
         move(self.stop, right - 130, buttons, 130, 28, True)
         self.host.panel_rows = max(3, min(40, list_height // line))
 
@@ -758,6 +762,8 @@ class ControlPanel:
                     self.host.answer_requested = ANSWERS[ident]
                 elif ident == ID_OPEN_LOG:
                     self.host.open_log_requested = True
+                elif ident == ID_CHANGE_LOG:
+                    self.host.change_log_requested = self.selected_part() or ""
                 elif ident == ID_GRANT:
                     self.host.grant_toggle_requested = True
                 elif ident == ID_SHOW_PART or (
@@ -810,6 +816,7 @@ class ControlPanel:
             self.user.ShowWindow(self.decline, 5 if card else 0)
             self.user.ShowWindow(self.open_log, 0 if card else 5)
             self.user.ShowWindow(self.show_part, 0 if card else 5)
+            self.user.ShowWindow(self.change_log, 0 if card else 5)
         if getattr(self, "_themed", False):
             phase = panel_phase(self.host)
             if phase != getattr(self, "_phase", None):
@@ -911,6 +918,7 @@ class InteractiveHost:
     open_log_requested = False
     grant_toggle_requested = False
     show_part_requested = None  # the part key whose tab the engineer asked to show
+    change_log_requested = None  # "Change log": a part key, "" for the work part
     _parts_lines = ()  # "Parts in use": [(part key, line)] as last published
     current_summary = None
     current_part = None  # the running call's target file (two or more parts loaded)
@@ -1310,6 +1318,42 @@ class InteractiveHost:
             self._parts_lines = self.parts_lines()
         except Exception as exc:
             self.last_error = "Parts in use: " + str(exc)
+
+    def change_log_path(self, key):
+        """The change log of the part ``key`` ("" or None: the work part), and the part's
+        file name; (None, None) when no such part is loaded."""
+        from nx_mcp.core import changelog, target
+
+        services = self.services
+        part = target.part_by_key(services, key) if key else services.work_part()
+        if part is None:
+            return None, None
+        root = services.workspace.root
+        return changelog.folder(root) / changelog.log_name(services.part_path(part)), (
+            target.file_name(part)
+        )
+
+    def _open_change_log(self, key):
+        """The engineer clicked "Change log": open the selected (else the work) part's
+        log in their text editor; the log folder when that part has none yet."""
+        try:
+            path, name = self.change_log_path(key)
+        except Exception as exc:
+            self._set_notice(f"Cannot find the change log: {exc}")
+            return
+        if path is None:
+            self._set_notice("No part is loaded.")
+            return
+        target_path = path if path.exists() else path.parent
+        if not target_path.exists():
+            self._set_notice(f"The agent has changed no part yet ({name} has no log).")
+            return
+        if target_path is not path:
+            self._set_notice(f"The agent has not changed {name} yet; opening the log folder.")
+        try:
+            os.startfile(target_path)  # the engineer's text editor (Explorer for the folder)
+        except OSError as exc:
+            self._set_notice(f"Cannot open {target_path}: {exc}")
 
     def _panel_part(self, result):
         """The part file a call worked in, for "Parts in use": ``envelope.part`` (two or
@@ -2182,6 +2226,9 @@ class InteractiveHost:
             if self.show_part_requested is not None:
                 key, self.show_part_requested = self.show_part_requested, None
                 self._show_part(key)
+            if self.change_log_requested is not None:
+                key, self.change_log_requested = self.change_log_requested, None
+                self._open_change_log(key)
             self._apply_answer()
             self._let_bridge_run(ARRIVAL_BUDGET)
             ran = self._schedule()

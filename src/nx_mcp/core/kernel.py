@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
-from nx_mcp.core import authorship, busy, evidence, parking, switching
+from nx_mcp.core import authorship, busy, changelog, evidence, parking, switching
 from nx_mcp.core import marks as undo_marks
 from nx_mcp.core import target as targets
 from nx_mcp.core.errors import CATEGORIES, NXError, classify, fail, missing_member, pinpoint
@@ -1300,6 +1300,9 @@ def run(spec, args, ctx: Context) -> dict:
     bound: switching.Bound | None = None
     handler_started = handler_done = session_settle = False
     engineer_note: str | None = None
+    values: dict | None = None  # the part's expression values before the call (changelog)
+    values_after: dict | None = None
+    log_file: str | None = None  # the part's file, read before the call
     args, keys = targets.split_call_keys(spec, args)  # part/expires_at in arguments
     part_text = keys.get("part", ctx.part)
     caller = targets.check_caller(keys.get("caller", ctx.caller))
@@ -1360,6 +1363,8 @@ def run(spec, args, ctx: Context) -> dict:
             phases.lap("gates")
             before = services.snapshot(part) if part is not None else {}
             engineer_note = authorship.note(authorship.observe(services, part, before))
+            values = changelog.read_values(services, part)
+            log_file = changelog.part_file(services, part)
             alerts = feature_alerts(services, part, unanswered)
             if alerts is None and part is not None:
                 unanswered.append("Features")
@@ -1425,6 +1430,8 @@ def run(spec, args, ctx: Context) -> dict:
             )
             _edited(spec, checked, services, tx, changes)
             authorship.settle(services, part, after)
+            if values is not None:  # the part's change log (gate 14)
+                values_after = changelog.read_values(services, part)
             phases.lap("changes")
             if tx.references == "part_invalidated":  # the handler invalidated the part
                 changes["references"] = tx.references
@@ -1475,6 +1482,7 @@ def run(spec, args, ctx: Context) -> dict:
         if record is not None:
             record["phases"] = dict(phases)
         receipts.finish(record, envelope)
+        _log_change(services, spec, envelope, log_file, ctx, raw_args, (values, values_after))
         return envelope
     except BaseException as exc:  # 15 (SystemExit/KeyboardInterrupt from a handler too)
         error = classify(exc)
@@ -1522,6 +1530,7 @@ def run(spec, args, ctx: Context) -> dict:
         _bump_parts(services, spec, tx, target, outcome)
         trace = getattr(error, "trace", None)
         receipts.finish(record, envelope, trace=trace)
+        _log_change(services, spec, envelope, log_file, ctx, raw_args, (None, None))
         if trace:  # development only (NX_MCP_DEV=1); reads have no receipt
             receipts.log_trace(spec.name, operation_id, trace)
         return envelope
@@ -1534,6 +1543,17 @@ def run(spec, args, ctx: Context) -> dict:
         if tx is not None:  # this call's staging folder, committed or not (Files)
             with contextlib.suppress(Exception):
                 tx.files.discard()
+
+
+def _log_change(services, spec, envelope: dict, log_file, ctx, arguments, values) -> None:
+    """Gate 14: the part's change log entry (``core/changelog.py``) of a model call that
+    changed it; ``values`` are its expression values before and after (``None`` after a
+    failure: the part is not read again then)."""
+    before, after = values
+    changelog.record(
+        services, spec, envelope, log_file, intent=ctx.intent, arguments=arguments,
+        before=before, after=after,
+    )  # fmt: skip
 
 
 def _leave(bound, envelope: dict) -> None:
