@@ -3,6 +3,11 @@
 ## Unreleased (1.3.0)
 
 **Added**
+- `nx_create_extrude`: `offset` (one distance grows or shrinks the profile; `[a, b]` makes
+  a wall between two offsets, symmetric when `a = -b`) and `draft` (side-face taper from
+  the sketch plane), also in `nx_run_batch` steps. A V-groove engraving is one extrude:
+  open path, `offset [-w/2, w/2]`, `draft`, subtract. Not yet run on live NX
+  (`acceptance/modeling/extrude_offset_draft.json`).
 - `nx_create_features_from_body` (reverse engineering): an imported solid without history
   (STEP, Parasolid) is rebuilt as native features beside it. A turned part becomes one
   fully constrained half-profile revolved once, a prismatic part one fully constrained

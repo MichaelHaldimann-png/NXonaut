@@ -2315,6 +2315,8 @@ Extrude a sketch along its normal or a direction, as a new body or combined with
 | `symmetric` | boolean | `false` | end distance to both sides; omit start |
 | `direction` | array[3] of number or Ref or object {principal} | optional |  |
 | `combine` | object {operation, targets} | optional |  |
+| `offset` | Length or array[2] of Length | optional | Profile offset d, or [a, b] wall |
+| `draft` | number or string | optional | Side taper angle |
 
 ### `nx_create_face_blend`
 
