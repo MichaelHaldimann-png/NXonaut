@@ -1296,9 +1296,9 @@ caps in the test, never the table:
 
 | Item (characters of compact JSON) | Cap | Measured |
 |---|---|---|
-| `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 17,650 + 15 per domain = 17,830 (12 domains) | 17,829 (about 4.7K tokens) |
+| `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,444 (about 4.9K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,797 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,190.8 over 298 tools (354,850, about 93.4K tokens) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,188.3 over 299 tools (355,312, about 93.5K tokens) |
 | Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (203 plain tools), 2,999 (89 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,045, union 1,828 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,463.5 (max 1,791) |

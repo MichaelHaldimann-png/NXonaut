@@ -50,8 +50,15 @@ SAMPLE_SECONDS = 1.0  # CPU sample: how long to watch NX's CPU time
 CPU_BUSY_FRACTION = 0.2  # of one core over the sample: NX computes
 
 
-def state_file(root) -> Path:
-    return Path(root) / ".nx-mcp" / STATE_FILE
+def folder(root, instance: str | None = None) -> Path:
+    """NX ``instance``'s state folder (``nx_mcp.instances.state_dir``; None: the first)."""
+    from nx_mcp.instances import state_dir
+
+    return state_dir(root, instance)
+
+
+def state_file(root, instance: str | None = None) -> Path:
+    return folder(root, instance) / STATE_FILE
 
 
 # A development reload (scripts/dev_reload.py): it asks with the RESTART_FILE marker, the
@@ -62,20 +69,20 @@ DEV_STATE_FILE = "dev-state.json"
 RELOAD_SECONDS = 10.0  # a host this recently (re)started may not listen yet
 
 
-def reload_state(root, *, now: float | None = None) -> dict | None:
+def reload_state(root, *, now: float | None = None, instance: str | None = None) -> dict | None:
     """``{pending, generation, seconds}`` while a development host reload is asked for
     (``pending``) or finished less than RELOAD_SECONDS ago, else None. Never raises."""
     if root is None:
         return None
-    folder = Path(root) / ".nx-mcp"
+    where = folder(root, instance)
     now = time.time() if now is None else now
     try:
-        pending = (folder / RESTART_FILE).exists()
+        pending = (where / RESTART_FILE).exists()
     except OSError:
         pending = False
     state: dict = {}
     try:
-        loaded = json.loads((folder / DEV_STATE_FILE).read_text(encoding="utf-8"))
+        loaded = json.loads((where / DEV_STATE_FILE).read_text(encoding="utf-8"))
         state = loaded if isinstance(loaded, dict) else {}
     except (OSError, ValueError, TypeError):
         state = {}
@@ -94,10 +101,10 @@ def reload_state(root, *, now: float | None = None) -> dict | None:
     }
 
 
-def fresh(root, pid: int | None, *, now: float | None = None) -> bool:
+def fresh(root, pid: int | None, *, now: float | None = None, instance: str | None = None) -> bool:
     """Whether NX's host is alive by its heartbeat: written within STALE_SECONDS, or it
     says a call runs (the UI thread is held then, so the file stands still)."""
-    beat = heartbeat_for(root, pid) if root is not None else None
+    beat = heartbeat_for(root, pid, instance=instance) if root is not None else None
     if not beat:
         return False
     if beat.get("running_method"):
@@ -107,10 +114,10 @@ def fresh(root, pid: int | None, *, now: float | None = None) -> bool:
     return isinstance(sampled, (int, float)) and now - sampled <= STALE_SECONDS
 
 
-def read(root) -> dict | None:
+def read(root, instance: str | None = None) -> dict | None:
     """The host's last heartbeat (its status), or None when absent or unreadable."""
     try:
-        data = json.loads(state_file(root).read_text(encoding="utf-8"))
+        data = json.loads(state_file(root, instance).read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
         return None
     return data if isinstance(data, dict) else None
@@ -237,10 +244,10 @@ def running(beat: dict | None, *, now: float | None = None, reader: str | None =
     }
 
 
-def heartbeat_for(root, pid: int | None) -> dict | None:
+def heartbeat_for(root, pid: int | None, *, instance: str | None = None) -> dict | None:
     """The heartbeat when it belongs to NX process ``pid`` (a file left by an earlier
     NX session is ignored); any heartbeat when ``pid`` is unknown."""
-    beat = read(root)
+    beat = read(root, instance)
     if beat is None:
         return None
     if pid and beat.get("pid") and int(beat.get("pid") or 0) != int(pid):
@@ -248,9 +255,11 @@ def heartbeat_for(root, pid: int | None) -> dict | None:
     return beat
 
 
-def running_call(root, pid: int | None, *, now: float | None = None) -> dict | None:
+def running_call(
+    root, pid: int | None, *, now: float | None = None, instance: str | None = None
+) -> dict | None:
     """The call NX runs according to its heartbeat (no process check), else None."""
-    return running(heartbeat_for(root, pid), now=now)
+    return running(heartbeat_for(root, pid, instance=instance), now=now)
 
 
 def assess(
@@ -261,12 +270,13 @@ def assess(
     reader: str | None = None,
     now: float | None = None,
     sample: float = SAMPLE_SECONDS,
+    instance: str | None = None,
 ) -> dict:
     """NX's state seen from outside: ``{state, pid, process, running, heartbeat_age_seconds,
     dialogs, message, hint}`` (module doc). ``registered``: a bridge descriptor exists;
     ``reader``: the asking call's operation_id. Never raises."""
     now = time.time() if now is None else now
-    beat = heartbeat_for(root, pid) if registered else None
+    beat = heartbeat_for(root, pid, instance=instance) if registered else None
     pid = pid or (beat or {}).get("pid") or None
     process = (
         probe(pid, sample=sample)
@@ -287,7 +297,7 @@ def assess(
         "heartbeat_age_seconds": age,
         "dialogs": found,
     }
-    reloading = reload_state(root, now=now) if registered else None
+    reloading = reload_state(root, now=now, instance=instance) if registered else None
     health.update(_verdict(registered, process, call, age, found, reloading))
     return health
 

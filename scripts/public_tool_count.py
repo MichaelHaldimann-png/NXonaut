@@ -15,9 +15,11 @@ def count() -> int:
     if src not in sys.path:
         sys.path.insert(0, src)
     from nx_mcp.core import catalogue
-    from nx_mcp.sidecar import design_rules, gateways
+    from nx_mcp.sidecar import design_rules, gateways, instances
 
-    return len(gateways.NAMES) + len(design_rules.NAMES) + len(catalogue.load())
+    return (
+        len(gateways.NAMES) + len(design_rules.NAMES) + len(instances.NAMES) + len(catalogue.load())
+    )
 
 
 if __name__ == "__main__":

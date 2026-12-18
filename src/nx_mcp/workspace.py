@@ -40,8 +40,11 @@ class WorkspaceViolation(ValueError):
 
 
 class Workspace:
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: str | Path, *, state: str | Path | None = None) -> None:
         self.root = Path(root).resolve()
+        # This NX instance's own state folder (nx_mcp.instances.state_dir): heartbeat,
+        # references, part owners. Shared files (receipts, staging) stay in .nx-mcp.
+        self.state = Path(state).resolve() if state else self.root / ".nx-mcp"
 
     def resolve(self, path: str) -> Path:
         """Resolve an NX-host absolute or workspace-relative path, never a client path.

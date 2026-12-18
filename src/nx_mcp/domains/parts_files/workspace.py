@@ -571,11 +571,18 @@ def _loaded_part_file(root: Path, file: Path) -> bool:
 
     from nx_mcp.core import busy
 
-    try:
-        saved = json.loads((root / RESERVED / busy.OWNERS_FILE).read_text(encoding="utf-8"))
-        loaded = {str(r.get("file") or "") for r in (saved.get("parts") or {}).values()}
-    except (OSError, ValueError, AttributeError):
-        return False
+    # Every NX instance's owners file (nx_mcp.instances.state_dir): .nx-mcp, .nx-mcp/nx-<id>.
+    owners = [
+        root / RESERVED / busy.OWNERS_FILE,
+        *(root / RESERVED).glob("nx-*/" + busy.OWNERS_FILE),
+    ]
+    loaded: set = set()
+    for path in owners:
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            loaded |= {str(r.get("file") or "") for r in (saved.get("parts") or {}).values()}
+        except (OSError, ValueError, AttributeError):
+            continue
     return str(file.resolve()).replace("\\", "/").casefold() in loaded
 
 

@@ -34,9 +34,10 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   UI-thread host and panel. Workspace: `NX_MCP_WORKSPACE`, else `<home>/NX_MCP_WORKSPACE`
   (`workspace.default_workspace()`); NX and the sidecar must use the same one.
 - `sidecar/`: `server.py` generates the `agent` profile (default: 4 gateways + 2 design-rule
-  tools + 14 core tools, 20 in all) and `full` (gateways, design-rule tools and every
+  tools + `nx_instances` + 14 core tools, 21 in all) and `full` (gateways, design-rule tools and every
   visible catalogue tool); `proxy.py`, `gateways.py`, `schema.py`, `local.py`,
-  `artifacts.py`, `design_rules.py` (NX-free rule profiles in `src/nx_mcp/design_rules/`,
+  `artifacts.py`, `instances.py` (several NX windows: routing, `nx_instances`;
+  registry in `nx_mcp/instances.py`), `design_rules.py` (NX-free rule profiles in `src/nx_mcp/design_rules/`,
   the engineer's own `<workspace>/nxonaut-rules.json` on top).
 - `acceptance/`: scenario runner; `evidence/<domain>.json` is written only by it.
 - Tests: `tests/kit/` (the shared fake NX), `tests/core/`, `tests/unit/<domain>/`,

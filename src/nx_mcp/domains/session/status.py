@@ -562,10 +562,12 @@ def dialog_row(blocked: dict | None, now: float | None = None) -> dict | None:
     return row
 
 
-def _heartbeat(root) -> dict | None:
-    """The interactive host's last heartbeat (its status), None when absent or unreadable."""
+def _heartbeat(root, state=None) -> dict | None:
+    """The interactive host's last heartbeat (its status), None when absent or unreadable.
+    ``state``: this NX instance's state folder (``Workspace.state``), else ``.nx-mcp``."""
+    path = Path(state, HEARTBEAT[1]) if state else Path(root, *HEARTBEAT)
     try:
-        data = json.loads(Path(root, *HEARTBEAT).read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
         return None
     return data if isinstance(data, dict) else None
@@ -588,7 +590,7 @@ def _running(tx: Tx, operation: str, record: dict, out: dict) -> None:
         out["progress"] = {**progress, "age_seconds": round(age)}
     beat = None
     with contextlib.suppress(Exception):
-        beat = _heartbeat(tx.workspace.root)
+        beat = _heartbeat(tx.workspace.root, getattr(tx.workspace, "state", None))
     blocked = (beat or {}).get("blocked_by_dialog")
     if isinstance(blocked, dict) and (beat or {}).get("running_operation_id") == operation:
         out["blocked_by_dialog"] = dialog_row(blocked)
