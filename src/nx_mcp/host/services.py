@@ -493,6 +493,18 @@ class NXServices(Services):
     def delete_mark(self, mark) -> None:
         self.session.DeleteUndoMark(mark, None)
 
+    def expression_values(self, part, limit: int) -> dict | None:
+        """The part's expression formulas and values for its change log
+        (``core/changelog.py``)."""
+        from nx_mcp.kit import expr
+
+        return expr.values_of(self.nx, part, limit)
+
+    def expression_label(self, exp) -> tuple[str, str]:
+        from nx_mcp.kit import expr
+
+        return expr.log_label(exp)
+
     def snapshot(self, part) -> dict:
         """``{(kind, tag): registry row}`` of every object of ``part`` a call may create
         or delete. Drawing tables (parts lists, bend tables, tabular notes, title

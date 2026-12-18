@@ -518,3 +518,40 @@ def evaluate(services, formula, dim, unit, *, field=None, scratch=False) -> floa
     finally:
         with contextlib.suppress(Exception):
             part.Expressions.Delete(temporary)
+
+
+def values_of(nx, part, limit: int) -> dict | None:
+    """``{name: (formula, value, expression)}`` of the part's expressions for its change
+    log (``core/changelog.py``): the formula, and the number in the expression's own units
+    (a string or list expression: None); None when the part has more than ``limit``."""
+    expressions = list(getattr(part, "Expressions", None) or [])
+    if len(expressions) > limit:
+        return None
+    option = nx.Expression.UnitsOption.Expression
+    out: dict = {}
+    for exp in expressions:
+        try:
+            name, formula = str(exp.Name), str(exp.RightHandSide)
+        except Exception:
+            continue
+        number = None
+        with contextlib.suppress(Exception):
+            kind = getattr(exp, "Type", "Number")
+            if kind == "Number":
+                number = round(float(exp.GetValueUsingUnits(option)), 9)
+            elif kind == "Integer":
+                number = int(exp.IntegerValue)
+        out[name] = (formula, number, exp)
+    return out
+
+
+def log_label(exp) -> tuple[str, str]:
+    """``(units, owner)`` of an expression for its change-log line: ``("mm",
+    "Extrude(3) End Limit")``; the owner is NX's description, English."""
+    unit = ""
+    with contextlib.suppress(Exception):
+        unit = units(exp)
+    owner = ""
+    with contextlib.suppress(Exception):
+        owner = " ".join(description(exp).split()).strip("() ")
+    return unit, owner
