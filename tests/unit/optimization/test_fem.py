@@ -1,0 +1,131 @@
+"""nx_run_fem_analysis on the CAE fake: files, mesh, conditions, solve, results, refusals."""
+
+from pathlib import Path
+
+import pytest
+
+from nx_mcp.domains.optimization import fem as fem_module
+from tests.kit import run
+from tests.unit.optimization.fakes import bracket
+from tests.unit.optimization.support import cae_parts, fem_nx
+
+
+def _call(nx, **extra):
+    plate, holes, end = bracket(nx)
+    args = {
+        "supports": [{"kind": "fixed", "faces": [h.ref for h in holes]}],
+        "loads": [{"kind": "force", "faces": [end.ref], "magnitude": 500, "direction": "-z"}],
+        **extra,
+    }
+    return plate, holes, end, run(nx, "nx_run_fem_analysis", **args)
+
+
+def test_fem_makes_files_meshes_solves_and_reports_peaks():
+    nx = fem_nx()
+    master = nx.part
+    _plate, holes, end, ok = _call(nx)
+    assert ok.ok, ok
+    data = ok.data
+    assert data["fem"].endswith("_fem1.fem") and data["sim"].endswith("_sim1.sim")
+    assert data["fem"].startswith("fem/")
+    assert data["max_stress"] == 123.0 and data["max_displacement"] == 0.25
+    assert data["stress_at"] == [7.0, 1.0, 2.0] and data["displacement_at"] == [9.0, 1.0, 2.0]
+    assert data["material"] == "Steel" and data["yield_strength"] == 250.0
+    assert data["safety_factor"] == pytest.approx(250.0 / 123.0)
+    assert data["element"] == "tet10" and data["element_size"] == 4.0  # NX's auto size
+    assert (data["nodes"], data["elements"]) == (1234, 567)
+    assert [c["descriptor"] for c in data["conditions"]] == [
+        "fixedConstraint",
+        "magnitudeDirectionForce",
+    ]
+    fem, sim = cae_parts(nx)
+    assert fem.template == "FemNxNastranMetric.fem" and fem.application == "CaeFemTemplate"
+    assert sim.template == "SimNxNastranMetric.sim" and sim.application == "SimTemplate"
+    calls = dict(fem.created.calls)
+    assert calls["SetCadData"] == (master, "") and calls["SetAutoGenIdeal"] == (False,)
+    assert calls["SetSolverOptions"][:2] == ("NX NASTRAN", "Structural")
+    (mesh,) = fem.meshes
+    assert mesh.ElementType.ElementTypeName == "CTETRA(10)"
+    assert mesh.values["quad mesh overall edge size"][0] == "4.0"
+    assert sim.fem is fem and sim.solutions[0].kind == "SESTATIC 101 - Single Constraint"
+    fixed, force = sim.bcs
+    assert [m.Obj.occ.face for m in fixed.members] == holes
+    assert [m.Obj.occ.face for m in force.members] == [end]
+    assert force.values["Magnitude"].expression.text == "500.0"
+    assert force.values["Magnitude"].expression.unit.Name == "Newton"
+    v = force.values["Direction"].vector
+    assert (v.X, v.Y, v.Z) == (0.0, 0.0, -1.0)
+    assert nx.solves == [[sim.solutions[0]]]
+    assert Path(fem.FullPath).is_file() and Path(sim.FullPath).is_file()  # both saved
+    assert nx.session.Parts.Display is not sim  # the tab active before is back
+
+
+def test_fem_size_pressure_gravity_pinned_and_fallback_names():
+    nx = fem_nx()
+    nx.descriptors = {"fixedTranslationConstraint", "Pressure", "gravity"}
+    nx.find_needs_prefix = True  # the occurrence finds faces by the journal's full name
+    plate, holes, end = bracket(nx)
+    ok = run(
+        nx,
+        "nx_run_fem_analysis",
+        supports=[{"kind": "pinned", "faces": [holes[0].ref]}],
+        loads=[
+            {"kind": "pressure", "faces": [end.ref], "magnitude": 2},
+            {"kind": "gravity", "magnitude": 1, "direction": [0, -1, 0]},
+        ],
+        element_size=2.5,
+    )
+    assert ok.ok, ok
+    assert [c["descriptor"] for c in ok.data["conditions"]] == [
+        "fixedTranslationConstraint",
+        "Pressure",
+        "gravity",
+    ]
+    assert ok.data["element_size"] == 2.5
+    _fem, sim = cae_parts(nx)
+    pinned, pressure, gravity = sim.bcs
+    assert pressure.values["Pressure"].expression.unit.Name == "PressureNewtonPerSquareMilliMeter"
+    assert "Direction" not in pressure.values
+    assert gravity.members == [] and float(gravity.values["Magnitude"].expression.text) == 9806.65
+
+
+def test_fem_refusals_before_nx():
+    nx = fem_nx()
+    plate, holes, end = bracket(nx)
+    no_faces = run(nx, "nx_run_fem_analysis",
+                   supports=[{"kind": "fixed", "faces": [holes[0].ref]}],
+                   loads=[{"kind": "force", "magnitude": 5}])  # fmt: skip
+    assert no_faces.error["field"] == "/loads/0/faces"
+    pressed = run(nx, "nx_run_fem_analysis",
+                  supports=[{"kind": "fixed", "faces": [holes[0].ref]}],
+                  loads=[{"kind": "pressure", "faces": [end.ref], "magnitude": 5,
+                          "direction": "x"}])  # fmt: skip
+    assert pressed.error["field"] == "/loads/0/direction"
+    nx.body_material = None
+    bare = run(nx, "nx_run_fem_analysis",
+               supports=[{"kind": "fixed", "faces": [holes[0].ref]}],
+               loads=[{"kind": "force", "faces": [end.ref], "magnitude": 5}])  # fmt: skip
+    assert bare.error["code"] == "NX_INVALID_ARGUMENT" and "nx_set_material" in bare.error["hint"]
+    assert bare.mutation_outcome == "not_started"
+    assert not nx.file_news
+
+
+def test_fem_solve_failure_closes_the_new_files():
+    nx = fem_nx()
+    nx.solve_failed = True
+    *_rest, bad = _call(nx)
+    assert bad.error["code"] == "NX_BUILD_FAILED" and ".f06" in bad.error["hint"]
+    assert not [p for p in nx.session.Parts if str(p.FullPath).endswith((".fem", ".sim"))]
+
+
+def test_fem_unknown_descriptor_is_reported():
+    nx = fem_nx()
+    nx.descriptors.discard("magnitudeDirectionForce")
+    *_rest, bad = _call(nx)
+    assert bad.error["code"] == "NX_UNSUPPORTED_OPTION"
+    assert len(bad.error["details"]["tried"]) == len(fem_module.DESCRIPTORS["force"])
+
+
+def test_fem_name_beside_a_given_sim():
+    assert fem_module._fem_name(Path("a/b/x_sim2.sim")) == Path("a/b/x_fem2.fem")
+    assert fem_module._fem_name(Path("a/plate.sim")) == Path("a/plate_fem.fem")
