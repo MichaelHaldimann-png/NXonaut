@@ -7,7 +7,10 @@ model tool: a raised script, a refused step or a time-out rolls the part back to
 and the call fails. ``changes`` lists the features and bodies it made or deleted (the
 kernel's before/after comparison). Names a script sees: ``NXOpen``, ``session``,
 ``work_part``, ``uf`` (``NXOpen.UF.UFSession``), ``ARGS`` (the ``args`` object),
-``result`` (a dict returned as JSON), ``workspace`` (its root as a ``Path``).
+``result`` (a dict returned as JSON), ``workspace`` (its root as a ``Path``), and ``nx``
+(:class:`ToolCalls`): NXonaut's own batchable tools and NX reads as Python calls, so one
+script builds a whole parametric part with loops and maths (2026-12-18: FreeCAD-style
+speed, the tested tools' checks kept).
 
 The time limit is cooperative (``kit/watchdog.py``): Python code stops at the limit; one
 blocking NX call ends first.
@@ -42,6 +45,7 @@ class JournalData(TypedDict, total=False):
     stderr: str
     seconds: float
     source: Annotated[str, Doc("code, path:<file> or snippet:<name>")]
+    tool_calls: Annotated[int, Doc("NXonaut tools the script ran through nx")]
 
 
 class SnippetData(TypedDict):
@@ -96,6 +100,46 @@ def _source(tx: Tx, code, path, snippet) -> tuple[str, str, str]:
     return text, f"snippet:{snippet}", str(scripting.snippet_path(root, snippet))
 
 
+def _ref_ids(value):
+    """A ref row a tool returned (``{"id": "f:12", "kind": ...}``) passed back in as its
+    id, in lists and dicts too (as nx_run_batch's ``$n`` references)."""
+    if isinstance(value, dict):
+        if isinstance(value.get("id"), str) and "kind" in value:
+            return value["id"]
+        return {k: _ref_ids(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_ref_ids(v) for v in value]
+    return value
+
+
+class ToolCalls:
+    """``nx`` in a script: NXonaut's own tools under the script's undo mark.
+
+    ``nx.create_extrude(sketch=s["sketch"], distance=20)`` runs ``nx_create_extrude`` with
+    the kernel's checks (schema, refs, part, units) and returns its ``data``; a refused or
+    failing tool raises, so the whole script rolls back. Batchable tools (sketches,
+    constraints, dimensions, features, components, assembly constraints, annotations) and
+    NX reads (nx.find_geometry, nx.measure_distance, ...) run; ``nx("nx_create_hole",
+    ...)`` is the same call by full name."""
+
+    def __init__(self, tx: Tx) -> None:
+        self._tx = tx
+        self.calls = 0
+
+    def __call__(self, tool: str, /, **arguments: Any) -> dict:
+        name = tool if tool.startswith("nx_") else "nx_" + tool
+        with scripting.unguarded():  # NXonaut's own code: not the script's guard
+            child = self._tx.run(name, _ref_ids(arguments), mode="script")
+        self.calls += 1
+        data = child.get("data")
+        return data if isinstance(data, dict) else {"value": data}
+
+    def __getattr__(self, name: str):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return lambda **arguments: self(name, **arguments)
+
+
 def _compile(code: str, filename: str):
     try:
         return compile(code, filename, "exec")
@@ -136,6 +180,7 @@ def _traceback(error: BaseException, filename: str) -> str:
     ),  # fmt: skip
     requires=("work_part",),
     cost="long",
+    refresh_annotations=True,
     example={
         "code": "b = work_part.Features.CreateBlockFeatureBuilder(None)\n...\nresult['ok'] = True",
         "args": {"size": 20},
@@ -153,12 +198,12 @@ def nx_run_journal(
         DEFAULT_TIMEOUT
     ),
 ) -> JournalData:
-    """Run your own NX Open Python in the running NX session when no tool fits. Names:
-    NXOpen, session, work_part, uf, ARGS, result (dict returned as JSON), workspace. One
-    undo mark: an exception, a time-out or a refused step rolls back (category script,
-    traceback in details). No processes, network or files outside the workspace. changes
-    lists made and deleted features and bodies. Give intent; save reusable code with
-    nx_save_snippet."""
+    """Run Python in the running NX session: a whole part in one call. nx.<tool>(...)
+    runs NXonaut tools (batchable ones and reads) and returns their data, e.g.
+    s = nx.create_sketch(placement={"principal": "xy"}); loops and maths are plain Python.
+    Also NXOpen, session, work_part, uf, ARGS, result (dict returned), workspace. One undo
+    mark: an exception, time-out or refused step rolls back. No processes, network or
+    files outside the workspace. Save reusable code with nx_save_snippet."""
     with tx.checks():  # refusals: nothing ran (not_started)
         root = tx.workspace.root
         on, why = scripting.allowed(root)
@@ -172,6 +217,7 @@ def nx_run_journal(
         compiled = _compile(source, filename)
         session, work_part = tx.session, tx.part
     result: dict = {}
+    calls = ToolCalls(tx)
     namespace: dict[str, Any] = {
         "__builtins__": scripting.script_builtins(),
         "__name__": "__nx_run_journal__",
@@ -183,6 +229,7 @@ def nx_run_journal(
         "ARGS": dict(args or {}),
         "result": result,
         "workspace": Path(root),
+        "nx": calls,
     }
     out, err = io.StringIO(), io.StringIO()
     started = time.monotonic()
@@ -234,6 +281,8 @@ def nx_run_journal(
     entry.update(outcome="committed", result=data)
     _log(tx, root, entry)
     out_data: JournalData = {"result": data, "seconds": seconds, "source": label}
+    if calls.calls:
+        out_data["tool_calls"] = calls.calls
     if stdout:
         out_data["stdout"] = stdout
     if stderr:

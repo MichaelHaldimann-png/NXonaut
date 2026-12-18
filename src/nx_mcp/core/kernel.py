@@ -1954,6 +1954,9 @@ def run_child(
     try:
         if mode == "batch" and not spec.batchable:
             fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run in a batch", field="/tool")
+        if mode == "script" and not scriptable(spec):
+            fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run from a script",
+                 field="/tool", hint="Scripts call batchable tools and NX reads")  # fmt: skip
         if mode == "preview" and not spec.previewable:
             fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run in a preview", field="/tool")
         if parent.mark is None:
@@ -2058,6 +2061,12 @@ def run_child(
             warning = bound.leave()
             if warning:
                 parent.warn("NX_UPDATE_WARNING", warning)
+
+
+def scriptable(spec) -> bool:
+    """Tools an nx_run_journal script calls through ``nx`` (mode ``"script"``): the
+    batchable ones and the NX reads (find geometry, measure, list) between them."""
+    return spec.runs == "nx" and (spec.batchable or spec.effect == "read")
 
 
 def _root(tx: Tx) -> Tx:

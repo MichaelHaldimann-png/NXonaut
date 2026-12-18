@@ -39,7 +39,8 @@ runner's engineer step) has no target part: its lines name none.
 granted; never the engineer's own): file, shown (the active NX tab), tab or background,
 modified / saved / new, and the last agent step in it with its time. The list scrolls;
 "Show part" (or a double click) activates that part's NX tab (``kit.parts.activate``,
-undo marks kept): an engineer action, never an agent's. The list refreshes after each
+undo marks kept): an engineer action, never an agent's. A click on the selected line
+unselects it. The list refreshes after each
 call (``publish``).
 
 An engineer change (``_check_engineer_change``) is a change of NX's undo marks or of the
@@ -444,11 +445,13 @@ class ControlPanel:
         # Resizable (WS_THICKFRAME), opening at its minimum size: the activity list
         # grows with the window, the buttons stay at the bottom and Stop bridge at
         # the right, PAD_RIGHT inside the edge (_layout places every control).
+        # WS_CLIPCHILDREN: erasing the panel never paints over a control, so a resize
+        # leaves no stale button or list pixels behind.
         self.hwnd = self.user.CreateWindowExW(
             0x80,
             cls.lpszClassName,
             "NX MCP control",
-            0x10CC0000,
+            0x12CC0000,
             40,
             60,
             MIN_WINDOW[0],
@@ -490,6 +493,10 @@ class ControlPanel:
         # The selected part's change log (core/changelog.py), else the work part's.
         self.change_log = control("BUTTON", "Change log", 0x50010000, ID_CHANGE_LOG)
         self._parts_rows: list = []
+        try:
+            self._subclass_parts()
+        except Exception as exc:
+            self.host.last_error = "Parts in use: " + str(exc)
         # The request card's answers replace "Open log" while the agent waits for
         # one. Stop sits apart so it is not hit by mistake.
         self.run_once = control("BUTTON", "Run once", 0x40010000, ID_RUN_ONCE)
@@ -531,6 +538,37 @@ class ControlPanel:
         rect = w.RECT()
         if self.user.GetClientRect(self.hwnd, ctypes.byref(rect)):
             self._layout(rect.right, rect.bottom)
+
+    def _subclass_parts(self):
+        """A click on the selected "Parts in use" line unselects it (a plain list box
+        keeps it selected). The second click of a double click (WM_LBUTTONDBLCLK)
+        selects again, so a double click still shows the part."""
+        from ctypes import wintypes as w
+
+        user = self.user
+        setter = getattr(user, "SetWindowLongPtrW", None) or user.SetWindowLongW
+        setter.restype = ctypes.c_void_p
+        setter.argtypes = [w.HWND, ctypes.c_int, ctypes.c_void_p]
+        user.CallWindowProcW.restype = ctypes.c_ssize_t
+        user.CallWindowProcW.argtypes = [ctypes.c_void_p, w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+
+        def parts_proc(hwnd, msg, wp, lp):
+            try:
+                if msg == 0x0201:  # WM_LBUTTONDOWN: the item under the mouse (LB_ITEMFROMPOINT)
+                    hit = int(user.SendMessageW(hwnd, 0x01A9, 0, lp & 0xFFFFFFFF))
+                    current = int(user.SendMessageW(hwnd, 0x0188, 0, 0))  # LB_GETCURSEL
+                    if current >= 0 and not hit >> 16 and (hit & 0xFFFF) == current:
+                        user.SendMessageW(hwnd, 0x0186, ctypes.c_size_t(-1).value, 0)
+                        user.SetFocus(hwnd)
+                        return 0
+            except Exception as exc:
+                self.host.last_error = "Parts in use: " + str(exc)
+            return user.CallWindowProcW(self._parts_default, hwnd, msg, wp, lp)
+
+        self._parts_proc = self.proc_type(parts_proc)  # kept: Windows calls it
+        self._parts_default = setter(
+            self.parts, -4, ctypes.cast(self._parts_proc, ctypes.c_void_p)
+        )  # GWLP_WNDPROC
 
     def _apply_theme(self):
         """Dark title bar, dark buttons and list, light text (Windows 10 1809+)."""
@@ -742,6 +780,15 @@ class ControlPanel:
         move(self.change_log, 244, buttons, 110, 28, True)
         move(self.stop, right - 130, buttons, 130, 28, True)
         self.host.panel_rows = max(3, min(40, list_height // line))
+        # Repaint the whole panel once: controls moved during a large resize otherwise
+        # keep stale pixels (garbled list text, cut-off buttons).
+        try:
+            self.user.RedrawWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                               ctypes.c_void_p, ctypes.c_uint]  # fmt: skip
+            # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME
+            self.user.RedrawWindow(self.hwnd, None, None, 0x1 | 0x4 | 0x80 | 0x400)
+        except Exception:
+            pass
 
     def _message(self, hwnd, msg, wp, lp):
         try:

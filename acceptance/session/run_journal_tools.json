@@ -1,0 +1,62 @@
+{
+ "covers": {
+  "nx_run_journal": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: a script builds a plate with NXonaut tools",
+   "args": {
+    "code": "s = nx.create_sketch(placement={'principal': 'xy'})\nnx.create_sketch_curves(sketch=s['sketch'], curves=[{'type': 'rectangle', 'corner1': [0, 0], 'corner2': [ARGS['l'], ARGS['w']]}])\nnx.finish_sketch(sketch=s['sketch'])\ne = nx.create_extrude(sketch=s['sketch'], end=str(ARGS['t']) + ' mm')\nresult['bodies'] = len(list(work_part.Bodies))\nresult['extrude'] = sorted(e)\n",
+    "args": {
+     "l": 40,
+     "w": 20,
+     "t": 10
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 4,
+    "data.result.bodies": 1,
+    "changes.created": {
+     "count_kind": {
+      "body": 1
+     }
+    }
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: a tool failing in a script rolls it back",
+   "args": {
+    "code": "s = nx.create_sketch(placement={'principal': 'xy'})\nnx.finish_sketch(sketch='s:999999')\n"
+   },
+   "expect": {
+    "ok": false,
+    "mutation_outcome": "rolled_back",
+    "error.code": "NX_SCRIPT_FAILED"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "args": {
+    "code": "result['bodies'] = len(list(work_part.Bodies))\n"
+   },
+   "expect": {
+    "ok": true,
+    "data.result.bodies": 1
+   }
+  }
+ ]
+}

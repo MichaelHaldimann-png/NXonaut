@@ -2315,6 +2315,8 @@ Extrude a sketch along its normal or a direction, as a new body or combined with
 | `symmetric` | boolean | `false` | end distance to both sides; omit start |
 | `direction` | array[3] of number or Ref or object {principal} | optional |  |
 | `combine` | object {operation, targets} | optional |  |
+| `offset` | Length or array[2] of Length | optional | Profile offset d, or [a, b] wall |
+| `draft` | number or string | optional | Side taper angle |
 
 ### `nx_create_face_blend`
 
@@ -3625,7 +3627,7 @@ Run 1-100 calls under one undo mark; a failure undoes all. Batchable: sketch too
 
 **Custom Script** · effect `model` · NX 2406: untested (refused in production)
 
-Run your own NX Open Python in the running NX session when no tool fits. Names: NXOpen, session, work_part, uf, ARGS, result (dict returned as JSON), workspace. One undo mark: an exception, a time-out or a refused step rolls back (category script, traceback in details). No processes, network or files outside the workspace. changes lists made and deleted features and bodies. Give intent; save reusable code with nx_save_snippet.
+Run Python in the running NX session: a whole part in one call. nx.<tool>(...) runs NXonaut tools (batchable ones and reads) and returns their data, e.g. s = nx.create_sketch(placement={"principal": "xy"}); loops and maths are plain Python. Also NXOpen, session, work_part, uf, ARGS, result (dict returned), workspace. One undo mark: an exception, time-out or refused step rolls back. No processes, network or files outside the workspace. Save reusable code with nx_save_snippet.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
