@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**Whole parts in one call**: an `nx_run_journal` script gets `nx`, NXonaut's own tools as
+Python calls (`s = nx.create_sketch(...)`, `nx.create_extrude(sketch=s["sketch"], ...)`,
+`nx.find_geometry(...)`): batchable tools and NX reads, with their checks, under the
+script's one undo mark, so a part or a series (rivets, hole rows) is one call with loops
+and maths, as in a FreeCAD script, while sketches stay parametric and fully constrained.
+A failing tool rolls the whole script back. New `workflow` rule `whole_part_script`;
+scenario `session/run_journal_tools`. *live* (nx_run_journal is offered once its
+scenarios ran on live NX).
+
 ## 1.1.0 (2026-12-14)
 
 From the improvement list collected while building a six-part sheet-metal housing with

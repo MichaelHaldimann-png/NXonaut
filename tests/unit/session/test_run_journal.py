@@ -212,3 +212,47 @@ def test_the_undo_mark_names_the_intent(nx, monkeypatch):
     ok = run_with_intent(nx, "Fix the fillet", code="result['x'] = 1")
     assert ok.ok
     assert names[0] == "NX MCP: Custom Script: Fix the fillet"
+
+
+# ---- nx: NXonaut's own tools from a script ---------------------------------------------
+
+SKETCH_SCRIPT = """
+s = nx.create_sketch(placement={"principal": "xy"})
+for i in range(ARGS["n"]):
+    nx.create_sketch_curves(sketch=s["sketch"], curves=[
+        {"type": "line", "start": [10 * i, 0], "end": [10 * i + 10, 0]}])
+done = nx("nx_finish_sketch", sketch=s["sketch"])
+result["curves"] = done["curve_count"]
+"""
+
+
+def test_a_script_runs_nxonaut_tools_with_loops_under_one_mark():
+    from tests.unit.sketch.fakes import sketch_nx
+
+    nx = sketch_nx()
+    marks = len(nx.undo_marks)
+    ok = run(nx, "nx_run_journal", code=SKETCH_SCRIPT, args={"n": 3})
+    assert ok.ok, ok
+    assert ok.data["result"]["curves"] == 3 and ok.data["tool_calls"] == 5
+    assert len(nx.undo_marks) == marks + 1  # the script's mark only
+
+
+def test_a_tool_failing_in_a_script_rolls_the_whole_script_back():
+    from tests.unit.sketch.fakes import sketch_nx
+
+    nx = sketch_nx()
+    code = SKETCH_SCRIPT.replace('nx("nx_finish_sketch", sketch=s["sketch"])',
+                                 'nx.finish_sketch(sketch="sk:999999")')  # fmt: skip
+    bad = run(nx, "nx_run_journal", code=code, args={"n": 2})
+    assert not bad.ok and bad.mutation_outcome == "rolled_back", bad
+    assert bad.error["code"] == "NX_SCRIPT_FAILED"
+
+
+def test_a_script_cannot_call_tools_a_batch_would_refuse():
+    from tests.unit.sketch.fakes import sketch_nx
+
+    nx = sketch_nx()
+    bad = run(nx, "nx_run_journal", code="nx.save_part()")
+    assert not bad.ok and "cannot run from a script" in bad.error["message"], bad
+    assert kernel.scriptable(catalogue.load()["nx_find_geometry"])
+    assert not kernel.scriptable(catalogue.load()["nx_save_part"])
