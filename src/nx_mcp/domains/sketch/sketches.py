@@ -51,7 +51,7 @@ from nx_mcp.domains.sketch import common
 from nx_mcp.domains.sketch import curves as sketch_curves
 from nx_mcp.domains.sketch import dof as kdof
 from nx_mcp.domains.sketch.common import CurveRow, Frame, Status
-from nx_mcp.kit import builders, curve, geom, readback, result, select, units
+from nx_mcp.kit import builders, curve, geom, layers, readback, result, select, units
 from nx_mcp.kit import sketch as ksketch
 
 PRINCIPAL = {
@@ -559,6 +559,7 @@ def nx_finish_sketch(
         _deactivate(tx, sk)
         parking.unpark(tx.services, tx.part)
         _reopen_on_undo(tx, sk)
+        layers.follow(tx, sk, ksketch.geometry(sk))  # curves on the sketch's layer
     else:
         tx.warn("NX_NO_EFFECT", f"{sketch} is finished already: nothing to finish")
     count = len(ksketch.geometry(sk))

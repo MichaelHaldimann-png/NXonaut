@@ -41,7 +41,7 @@ from pathlib import Path
 
 from nx_mcp.core import parking
 from nx_mcp.core.errors import NXError, fail
-from nx_mcp.kit import geom
+from nx_mcp.kit import geom, layers
 from nx_mcp.kit.result import enum_name
 
 FAILED_STATUSES = frozenset({"OverConstrained", "InconsistentlyConstrained"})
@@ -409,6 +409,7 @@ def curve_kind(tx, curve):
 def add(tx, sk, curve):
     """Add a curve to the sketch without inferred constraints; returns the curve."""
     _sketch_of(sk).AddGeometry(curve, tx.nx.Sketch.InferConstraintsOption.InferNoConstraints)
+    layers.follow(tx, _sketch_of(sk), [curve])
     return curve
 
 
