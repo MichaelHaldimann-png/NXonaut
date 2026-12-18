@@ -203,12 +203,12 @@ def nx_create_extrude(
     combine: Combine | None = None,
     offset: Annotated[
         Length | Annotated[list[Length], Items(2, 2)] | None,
-        Doc("Grow profile by d (+ out), or [a, b]: wall between (symmetric if a=-b)"),
+        Doc("Profile offset d, or [a, b] wall"),
     ] = None,
-    draft: Annotated[Angle | None, Doc("Side-face taper from the sketch plane")] = None,
+    draft: Annotated[Angle | None, Doc("Side taper angle")] = None,
 ) -> ExtrudeData:
     """Extrude a sketch along its normal or a direction, as a new body or combined with bodies.
-    Through all needs combine; an open profile makes a sheet (with offset a solid).
+    Through all needs combine; an open profile makes a sheet.
     volume: result bodies' total."""
     value_field = "/end" if not isinstance(end, dict) else "/end/value"
     end_limit: dict = _as_limit(end)

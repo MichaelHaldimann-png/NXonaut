@@ -2305,7 +2305,7 @@ Emboss a target around an overlapping tool body (not text). A solid target loses
 
 **Extrude sketch** · effect `model` · NX 2406: tested; 55 checks in `acceptance/modeling/extrude.json`
 
-Extrude a sketch along its normal or a direction, as a new body or combined with bodies. Through all needs combine; an open profile makes a sheet (with offset a solid). volume: result bodies' total.
+Extrude a sketch along its normal or a direction, as a new body or combined with bodies. Through all needs combine; an open profile makes a sheet. volume: result bodies' total.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -2315,8 +2315,8 @@ Extrude a sketch along its normal or a direction, as a new body or combined with
 | `symmetric` | boolean | `false` | end distance to both sides; omit start |
 | `direction` | array[3] of number or Ref or object {principal} | optional |  |
 | `combine` | object {operation, targets} | optional |  |
-| `offset` | Length or array[2] of Length | optional | Grow profile by d (+ out), or [a, b]: wall between (symmetric if a=-b) |
-| `draft` | number or string | optional | Side-face taper from the sketch plane |
+| `offset` | Length or array[2] of Length | optional | Profile offset d, or [a, b] wall |
+| `draft` | number or string | optional | Side taper angle |
 
 ### `nx_create_face_blend`
 
