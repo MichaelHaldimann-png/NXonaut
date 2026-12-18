@@ -1,0 +1,103 @@
+{
+ "covers": {
+  "nx_save_all": []
+ },
+ "fixture": null,
+ "part": null,
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "save": "a",
+   "args": {
+    "path": "$run/sa/pf_save_all_a.prt"
+   }
+  },
+  {
+   "call": "nx_create_datum_plane",
+   "setup": true,
+   "args": {
+    "method": "point_normal",
+    "origin": [
+     0,
+     0,
+     5
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "path": "$run/sa/pf_save_all_b.prt"
+   }
+  },
+  {
+   "call": "nx_create_datum_plane",
+   "setup": true,
+   "args": {
+    "method": "point_normal",
+    "origin": [
+     0,
+     0,
+     7
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "call": "nx_save_all",
+   "args": {
+    "exclude": [
+     "pf_save_all_b.prt"
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.saved": {
+     "count": 1
+    },
+    "data.saved_files.0": {
+     "matches": "pf_save_all_a\\.prt$"
+    },
+    "data.skipped": {
+     "contains": {
+      "reason": "excluded"
+     }
+    }
+   }
+  },
+  {
+   "call": "nx_save_all",
+   "args": {},
+   "expect": {
+    "ok": true,
+    "data.saved_files.0": {
+     "matches": "pf_save_all_b\\.prt$"
+    }
+   }
+  },
+  {
+   "call": "nx_save_all",
+   "args": {},
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "not_applicable",
+    "data.saved": {
+     "count": 0
+    }
+   }
+  }
+ ]
+}

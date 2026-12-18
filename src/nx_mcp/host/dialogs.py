@@ -1,4 +1,4 @@
-"""Detect NX modal dialogs around a bridge call; never click or close anything.
+"""Detect NX modal dialogs around a bridge call; answer only harmless ones with OK.
 
 A modal NX dialog (the NX 2406 "Sheet Metal" switch-to-Modeling warning, say)
 blocks NX's UI thread, the call that opened it and every later call until a
@@ -7,6 +7,9 @@ net for the rest. The host scans before a call (an open dialog refuses the call:
 ``NX_MODAL_DIALOG_OPEN``), watches from a thread during it (NX keeps running
 Python threads while a dialog waits) and scans after it; a new dialog is
 reported in the result (warning ``NX_MODAL_DIALOG``) and in the activity log.
+In Auto mode the host answers harmless ones with OK (:func:`closable`: NX's update
+event list, or a message box the call opened whose only answer is OK) and reports
+them as ``NX_DIALOG_ANSWERED``; every other dialog waits for the engineer.
 
 A blocking dialog is a visible, enabled top-level Win32 dialog (class
 ``#32770``) of the NX process whose owner is an NX window that is disabled: a
@@ -182,22 +185,40 @@ KNOWN_DIALOGS = (
 )
 
 
-# Pure information dialogs NX MCP closes with OK by itself (the engineer chose this,
-# 2026-11-20): NX reports what an update did and waits for OK, nothing else to decide.
-# Only these titles (start, any case), and only while OK (or Close) is the only answer.
+# Dialogs NX MCP answers with OK by itself, in Auto mode only (the engineer chose this,
+# 2026-11-20 and 2026-12-13): NX reports what an update or an open found and waits.
+# NX's update event list ("Ereignisliste aktualisieren": opening a part whose
+# inter-part expressions point to a part NX cannot find, say) offers more answers, but
+# OK accepts the listed events and goes on; deleting or suppressing them are other
+# buttons NX MCP never presses. Matched on the start of the title, any case.
 INFO_DIALOGS = ("Ereignisliste aktualisieren", "Update Event List", "Update Events")
 OK_TEXTS = ("ok",)
 CLOSE_TEXTS = ("ok", "close", "schliessen", "schließen")
 CLOSE_CHECK_SECONDS = 2.0  # a closed dialog still open after this is reported as usual
 
 
-def closable(dialog: Dialog) -> bool:
-    """Whether ``dialog`` is a pure information dialog NX MCP may close with OK."""
+def _answers(dialog: Dialog) -> set[str]:
+    return {b.replace("&", "").strip().casefold() for b in dialog.buttons if b.strip()}
+
+
+def closable(dialog: Dialog, *, opened_by_agent: bool = False) -> bool:
+    """Whether NX MCP may answer ``dialog`` with OK (Auto mode only, the host decides).
+
+    - NX's update event list (:data:`INFO_DIALOGS`) whenever it has an OK button: OK
+      only accepts the listed events, whatever else the dialog offers.
+    - Any other NX message box that an agent call opened (``opened_by_agent``) and whose
+      only answer is OK (or OK and Close): there is nothing to decide. Never a dialog NX
+      MCP knows by title (:data:`KNOWN_DIALOGS`: an update error, a license alert), and
+      never one with a second choice (Yes/No, OK/Cancel, Undo/Accept)."""
     title = " ".join(str(dialog.title or "").split()).casefold()
-    if not any(title.startswith(name.casefold()) for name in INFO_DIALOGS):
+    answers = _answers(dialog)
+    if not answers & set(OK_TEXTS):
         return False
-    answers = {b.replace("&", "").strip().casefold() for b in dialog.buttons if b.strip()}
-    return bool(answers) and answers <= set(CLOSE_TEXTS) and bool(answers & set(OK_TEXTS))
+    if any(title.startswith(name.casefold()) for name in INFO_DIALOGS):
+        return True
+    if not opened_by_agent or known(dialog.title) is not None or is_alert(dialog.title):
+        return False
+    return answers <= set(CLOSE_TEXTS)
 
 
 def press_ok(dialog: Dialog) -> bool:  # pragma: no cover - needs Windows
@@ -290,6 +311,12 @@ def message(dialogs: list[Dialog], *, still_open: bool) -> str:
                 f"in NX. Ask the engineer; the agent never clicks it. {shown}{tail}")  # fmt: skip
     return ("NX showed a modal dialog during this call and someone answered it; check "
             f"the result, the answer may have changed what NX did. {shown}")  # fmt: skip
+
+
+def answered_message(answered: list[Dialog]) -> str:
+    shown = "; ".join(d.describe() for d in answered)
+    return ("NX showed a dialog during this call and NX MCP answered it with OK (Auto "
+            f"mode: nothing to decide, or OK only accepts what NX lists). {shown}")  # fmt: skip
 
 
 # ---------------------------------------------------------------------------
@@ -486,7 +513,7 @@ class Watch:
                 self._tell(self.on_new, dialog, notify)
         fresh = new_dialogs(self.before + self.seen + self.closed, now)
         for dialog in list(fresh):
-            if self.closer is not None and closable(dialog):
+            if self.closer is not None and closable(dialog, opened_by_agent=True):
                 with contextlib.suppress(Exception):
                     if self.closer(dialog):
                         self.closed.append(dialog)

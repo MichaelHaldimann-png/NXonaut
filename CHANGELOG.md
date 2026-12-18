@@ -1,11 +1,117 @@
 # Changelog
 
-## Unreleased
+## Unreleased (1.3.0)
+
+**Added**
+- `nx_create_extrude`: `offset` (one distance grows or shrinks the profile; `[a, b]` makes
+  a wall between two offsets, symmetric when `a = -b`) and `draft` (side-face taper from
+  the sketch plane), also in `nx_run_batch` steps. A V-groove engraving is one extrude:
+  open path, `offset [-w/2, w/2]`, `draft`, subtract. Not yet run on live NX
+  (`acceptance/modeling/extrude_offset_draft.json`).
+- `nx_create_features_from_body` (reverse engineering): an imported solid without history
+  (STEP, Parasolid) is rebuilt as native features beside it. A turned part becomes one
+  fully constrained half-profile revolved once, a prismatic part one fully constrained
+  profile (outline, cut-outs, holes) extruded; the volumes are compared. Fillets come
+  back as sharp corners and are listed with radius and corner for `nx_create_blend`;
+  other shapes (cross holes, pockets, steps, freeform) are refused with the faces that
+  do not fit. `build: false` returns the plan (`nx_run_batch` steps). Hidden until its
+  acceptance scenario has run on live NX.
+
+**Changed**
+- Layers: every new sketch (with its curves) goes on layer 21 and every datum plane,
+  axis, point and coordinate system on layer 61, apart from the bodies on layer 1
+  (design-rule topic `layers`; the engineer sets other numbers or `off`). Drawing views
+  first move the part's sketches, curves (41) and datums off the body layer, then hide
+  those layers per view, so drawings show no sketches, datums or coordinate systems
+  (also components' datums on those layers). Not yet run on live NX.
 
 **Fixed**
 - Assembly: a touch between a planar and a cylindrical face (a seat on round tubes,
   NX 2512) or a touch with `alignment="same"` is no longer rolled back. NX reads a
   co-aligned touch as align, and the read-back refused it as the wrong type.
+
+## 1.1.0 (2026-12-14)
+
+From the improvement list collected while building a six-part sheet-metal housing with
+about 130 holes on NX 2512.
+
+**Added**
+- `nx_run_journal` (custom NX Open scripts, on by default; off with
+  `NXONAUT_ALLOW_SCRIPTS=0`), saved snippets, `nx_save_all`.
+- `nx_create_hole`: several faces in one feature (`faces`), or no face ids at all
+  (`face_normal`: each `[x, y, z]` position finds its planar face); depth `until_next` /
+  `through_thickness` drills one wall of a hollow or sheet-metal part without a
+  break-through warning.
+- `nx_measure_mesh`: planes (normal, offset, area) and round holes (centre, axis,
+  diameter, depth) of a workspace STL, measured without NX.
+- `nx_open_part`: `on_update_error` (default `accept`, so NX's update failure dialog does
+  not block an unattended NX) and `search_folders` for moved assemblies.
+- Sheet metal: `material_direction` for tab and contour flange (the side is verified);
+  `flat_pattern` without face and edge takes the largest planar face and its longest
+  straight edge.
+- Sketch polylines with corner `radius` / `radii` (tangent arcs in one call).
+- `nx_list_objects` / `nx_find_geometry`: `owner` also takes a feature, body or component
+  name such as `EXTRUDE(2)`.
+- The new tools `nx_run_journal`, `nx_save_snippet`, `nx_save_all` and `nx_measure_mesh` stay
+  hidden until their acceptance scenarios have run on live NX; the new options of
+  existing tools are available now (not yet run on live NX either).
+
+**Changed**
+- Saves name other parts that only NX's update on load modified (`modified_by_load`);
+  `nx_save_all` leaves them unsaved.
+- `nx_capture_view` also hides the components' datums and datum CSYS in assemblies.
+- Clear errors: a sketch outside the work part, a component whose name is already loaded
+  from another folder (`loaded_from`, `NX_NAME_CONFLICT` instead of NX status 3520001 or
+  640006), why a reused part is not the work part.
+- Notes on nearly straight arcs and polyline vertices (flanges need straight edges) and
+  on DXF exports clearing NX's undo marks.
+
+**Also in 1.1.0 (#69): faster, cheaper co-modelling**
+
+Faster, cheaper co-modelling: fewer calls per step and less lost work. Passes the fake-NX
+tests and CI; items marked *live* still need a run on real NX.
+
+*Faster on parts with drawings* (measured on the 763 calls of a real assembly session,
+2026-12-13): after every model step NXonaut updated all drawing views of the part. On an
+assembly with 8 views that took 61-87 s per call, 63 % of all NX time that day: 54 rivets
+cost about an hour. Model steps now leave views, parts lists and callouts to the part's
+next drawing call, batch, save or export (an `NX_NOTE` says so once), so such a step takes
+2-4 s. `NX_MCP_DRAWING_REFRESH=each` brings back the old update after every step. A
+capture of a sheet whose views wait says so. *live*
+
+- The agent is told to send repeated steps (components, holes, constraints) as one
+  `nx_run_batch` instead of many single calls (one of the 763 calls was a batch), and to
+  capture without `width`/`height` (Studio re-render: 30-200 s instead of 1-3 s). New
+  `workflow` rules: `repeated_steps`, `drawing_last`, `captures`.
+
+*Added in #69*
+- Autosave: the parts NXonaut made itself are saved after model steps, at most every
+  `NX_MCP_AUTOSAVE` minutes (default 2, `0` or `off`: never), so a dropped connection or
+  a crashed NX loses at most the last minutes. Parts the engineer made or only allowed on
+  the panel are never saved automatically. Undo goes back to the last autosave. *live*
+- `nx_run_batch` also runs extrude, revolve, hole, blend, chamfer, tube, sweep, pattern,
+  mirror, boolean, spline, datums, materials, component patterns and assembly constraints:
+  a sketch and its features, or all constraints of an assembly, are one call. *live* (not yet run in a batch on real NX)
+- Design rule topic `workflow`: how to work in few calls, recipes for shafts, plates,
+  brackets, assemblies and frame-and-wheel products (real key dimensions, bent tubes,
+  detailed wheels, colours), a fast mode (purchased parts as STEP, built in parallel outside
+  NX, own parts always native), and one final check before a part counts as done.
+- `nx_find_tools` takes `schemas` (1-3): the top hits' schemas come in the same answer,
+  one call less per new tool.
+
+## 1.0.5 (2026-12-13)
+
+**Changed**
+- Auto mode answers harmless NX dialogs with OK by itself instead of waiting for the
+  engineer: NX's update event list ("Ereignisliste aktualisieren", for example when an
+  opened part's inter-part expressions point to a part NX cannot find) whatever else it
+  offers (OK only accepts the listed events; Delete and Suppress are never pressed), and
+  any message box an agent step opened whose only button is OK. The result names each
+  answered dialog (`NX_DIALOG_ANSWERED`) and the panel history logs it. Dialogs with a
+  real choice, dialogs NXonaut knows (update errors, licence alerts) and everything in
+  Ask me first still wait for the engineer.
+- The NX panel no longer shows an "untested NX build" badge; it only says so when the
+  agent may only read.
 
 ## 1.0.3 (2026-11-23)
 

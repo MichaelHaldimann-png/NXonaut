@@ -1,0 +1,214 @@
+"""nx_run_journal and nx_save_snippet on the shared fake, real kernel; the script guard."""
+
+import json
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from nx_mcp.core import catalogue, kernel
+from nx_mcp.domains.session import scripts as tools
+from nx_mcp.kit import scripting
+from tests.kit import run
+from tests.kit.kernel import Result, services
+from tests.unit.modeling.fakes import feature, modeling_nx, new_body
+from tests.unit.parts_files.support import side
+
+BLOCK = """
+b = work_part.Features.CreateBlockFeatureBuilder(None)
+f = b.CommitFeature()
+b.Destroy()
+result["feature"] = f.JournalIdentifier
+result["size"] = ARGS["size"]
+print("made", f.JournalIdentifier)
+"""
+
+
+@pytest.fixture
+def nx(monkeypatch):
+    monkeypatch.delenv(scripting.ENV, raising=False)
+    fake = modeling_nx()
+    fake.on_commit(
+        "BlockFeatureBuilder",
+        lambda b: feature(fake, "BLOCK", [new_body(fake, [0, 0, 0, 20, 20, 20])]),
+    )
+    return fake
+
+
+def run_with_intent(nx, intent, **args) -> Result:
+    spec = catalogue.load()["nx_run_journal"]
+    return Result(kernel.run(spec, args, kernel.Context(services(nx), intent=intent)))
+
+
+def root(nx) -> Path:
+    return Path(services(nx).root)
+
+
+def test_a_script_makes_a_block_and_returns_result_and_changes(nx):
+    ok = run(nx, "nx_run_journal", code=BLOCK, args={"size": 20})
+    assert ok.ok and ok.mutation_outcome == "committed", ok
+    assert ok.data["result"]["size"] == 20 and ok.data["result"]["feature"]
+    assert "made" in ok.data["stdout"] and ok.data["source"] == "code"
+    created = ok.changes["created"]
+    assert any(row.get("kind") == "feature" for row in created), ok.changes
+    assert any(row.get("kind") == "body" for row in created), ok.changes
+    log = (root(nx) / scripting.LOG).read_text(encoding="utf-8").splitlines()
+    entry = json.loads(log[-1])
+    assert entry["outcome"] == "committed" and entry["code"] == BLOCK
+
+
+def test_a_raising_script_rolls_back_and_returns_its_traceback(nx):
+    code = BLOCK + "\nraise ValueError('wrong size')\n"
+    bad = run_with_intent(nx, "try a block", code=code, args={"size": 1})
+    assert not bad.ok and bad.mutation_outcome == "rolled_back"
+    assert bad.error["category"] == "script" and bad.error["code"] == "NX_SCRIPT_FAILED"
+    assert "ValueError: wrong size" in bad.error["details"]["traceback"]
+    assert bad.error["details"]["line"] == 9
+    assert list(nx.part.Bodies) == [] and list(nx.part.Features) == []  # part unchanged
+    entry = json.loads((root(nx) / scripting.LOG).read_text(encoding="utf-8").splitlines()[-1])
+    assert entry["outcome"] == "rolled_back" and entry["intent"] == "try a block"
+
+
+def test_scripts_can_be_turned_off_by_environment_or_config(nx, monkeypatch):
+    monkeypatch.setenv(scripting.ENV, "0")
+    off = run(nx, "nx_run_journal", code="result['x'] = 1")
+    assert off.error["code"] == "NX_SCRIPTS_DISABLED" and off.mutation_outcome == "not_started"
+    monkeypatch.delenv(scripting.ENV)
+    config = root(nx) / scripting.CONFIG
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('{"allow_scripts": false}', encoding="utf-8")
+    off = run(nx, "nx_run_journal", code="result['x'] = 1")
+    assert off.error["code"] == "NX_SCRIPTS_DISABLED"
+    config.write_text('{"allow_scripts": true}', encoding="utf-8")
+    assert run(nx, "nx_run_journal", code="result['x'] = 1").ok
+
+
+def test_scripts_are_on_by_default():
+    assert scripting.allowed(None) == (True, "")
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import subprocess",
+        "import socket",
+        "from urllib import request",
+        "import os\nos.system('echo hi')",
+        "import os\ntry:\n    os.system('echo hi')\nexcept Exception:\n    pass",  # swallowed
+        "open(r'{outside}', 'w').write('x')",
+        "open(r'{outside_read}').read()",
+        "import os\nos.remove(r'{outside_read}')",
+    ],
+)
+def test_the_guard_refuses_processes_network_and_files_outside(nx, code):
+    # Outside the repository (pytest's basetemp may sit inside it, on sys.path: readable).
+    tmp_path = Path(tempfile.mkdtemp(prefix="nxonaut-guard-"))
+    outside = tmp_path / "outside" / "x.txt"
+    outside.parent.mkdir()
+    secret = tmp_path / "outside" / "secret.txt"
+    secret.write_text("secret")
+    code = code.format(outside=outside, outside_read=secret)
+    bad = run(nx, "nx_run_journal", code=code)
+    assert not bad.ok and bad.error["category"] == "script", bad.error
+    assert bad.error["code"] == "NX_SCRIPT_BLOCKED"
+    assert not outside.exists() and secret.exists()
+
+
+def test_files_inside_the_workspace_are_fine(nx):
+    code = (
+        "p = workspace / 'out' / 'note.txt'\n"
+        "p.parent.mkdir(exist_ok=True)\n"
+        "p.write_text('hi')\n"
+        "result['read'] = p.read_text()\n"
+        "import json, math\n"
+        "result['pi'] = round(math.pi, 2)\n"
+    )
+    ok = run(nx, "nx_run_journal", code=code)
+    assert ok.ok, ok.error
+    assert ok.data["result"] == {"read": "hi", "pi": 3.14}
+    assert (root(nx) / "out" / "note.txt").read_text() == "hi"
+
+
+def test_the_guard_is_off_outside_a_script(tmp_path):
+    with scripting.guard(tmp_path / "ws"):
+        pass
+    target = tmp_path / "free.txt"
+    target.write_text("ok")  # not refused after the block
+    assert target.read_text() == "ok"
+
+
+def test_a_script_past_its_time_limit_is_stopped_and_rolled_back(nx):
+    code = BLOCK + "\nwhile True:\n    pass\n"
+    bad = run(nx, "nx_run_journal", code=code, args={"size": 1}, timeout=1)
+    assert bad.error["code"] == "NX_CANCELLED" and bad.mutation_outcome == "rolled_back"
+    assert list(nx.part.Bodies) == []
+
+
+def test_syntax_errors_and_argument_mixes_are_refused_before_running(nx):
+    bad = run(nx, "nx_run_journal", code="def (:")
+    assert bad.error["code"] == "NX_SCRIPT_FAILED" and bad.mutation_outcome == "not_started"
+    assert bad.error["details"]["line"] == 1
+    both = run(nx, "nx_run_journal", code="x = 1", snippet="a")
+    assert both.error["code"] == "NX_INVALID_ARGUMENT" and both.error["field"] == "/snippet"
+    none = run(nx, "nx_run_journal")
+    assert none.error["code"] == "NX_INVALID_ARGUMENT"
+    too_long = run(nx, "nx_run_journal", timeout=601, code="x = 1")
+    assert not too_long.ok and too_long.error["field"] == "/timeout"
+
+
+def test_non_json_results_come_back_as_repr(nx):
+    ok = run(nx, "nx_run_journal", code="result['obj'] = object()\nresult['t'] = (1, 2)")
+    assert ok.ok and ok.data["result"]["t"] == [1, 2]
+    assert ok.data["result"]["obj"].startswith("<object")
+    assert any("repr" in w["message"] for w in ok.warnings)
+
+
+def test_a_saved_snippet_runs_by_name_and_is_found(nx):
+    ws = root(nx)
+    saved = side(ws, tools.nx_save_snippet, name="make_block", code=BLOCK,
+                 description="Make a 20 mm test block", args_schema={"size": "mm"})  # fmt: skip
+    assert saved.ok, saved.error
+    assert saved.data["path"] == ".nxonaut/snippets/make_block.py"
+    text = (ws / ".nxonaut/snippets/make_block.py").read_text(encoding="utf-8")
+    assert text.startswith("# name: make_block\n# description: Make a 20 mm test block")
+    again = side(ws, tools.nx_save_snippet, name="make_block", code="x = 1", description="d")
+    assert again.error["code"] == "NX_ALREADY_EXISTS"
+    rows = scripting.find_snippets(ws, "test block")
+    assert rows == [
+        {"name": "make_block", "description": "Make a 20 mm test block", "args": {"size": "mm"}}
+    ]
+    assert scripting.find_snippets(ws, "gear") == []
+    ok = run(nx, "nx_run_journal", snippet="make_block", args={"size": 20})
+    assert ok.ok and ok.data["source"] == "snippet:make_block", ok.error
+    missing = run(nx, "nx_run_journal", snippet="nope")
+    assert missing.error["code"] == "NX_NOT_FOUND" and missing.error["details"]["snippets"] == [
+        "make_block"
+    ]
+
+
+def test_a_snippet_must_compile(nx):
+    bad = side(root(nx), tools.nx_save_snippet, name="bad", code="def (:", description="x")
+    assert bad.error["code"] == "NX_INVALID_ARGUMENT" and bad.error["field"] == "/code"
+
+
+def test_a_script_file_in_the_workspace_runs(nx):
+    script = root(nx) / "scripts" / "one.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("result['n'] = ARGS.get('n', 0) + 1\n", encoding="utf-8")
+    ok = run(nx, "nx_run_journal", path=str(script), args={"n": 2})
+    assert ok.ok and ok.data["result"] == {"n": 3} and ok.data["source"] == "path:one.py"
+
+
+def test_the_undo_mark_names_the_intent(nx, monkeypatch):
+    svc = services(nx)
+    names = []
+    original = svc.set_mark
+
+    def set_mark(name, visible=True):
+        names.append(name)
+        return original(name, visible)
+
+    monkeypatch.setattr(svc, "set_mark", set_mark)
+    ok = run_with_intent(nx, "Fix the fillet", code="result['x'] = 1")
+    assert ok.ok
+    assert names[0] == "NX MCP: Custom Script: Fix the fillet"

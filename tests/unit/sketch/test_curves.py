@@ -512,3 +512,35 @@ def test_a_batch_step_lists_only_the_loops_of_its_own_curves():
     assert loops == [[{"closed": True, "curves": 1}]] * 3  # not 1, 2, 3 loops
     alone = run(nx, "nx_create_sketch_curves", sketch=sk, curves=[circle(60)])
     assert len(alone.data["loops"]) == 4  # a call of its own: every loop of the sketch
+
+
+def test_polyline_with_corner_radii_makes_tangent_arcs_and_one_loop():
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    square = [[0, 0], [40, 0], [40, 20], [0, 20]]
+    ok = _curves(nx, sk, {"type": "polyline", "points": square, "closed": True, "radius": 5})
+    assert ok.ok, ok
+    rows = ok.data["curves"]
+    assert [r["type"] for r in rows] == ["line", "arc"] * 4
+    assert rows[1]["center"] == pytest.approx([35, 5]) and rows[1]["radius"] == pytest.approx(5)
+    assert len([c for c in sk.constraints if c.ConstraintType == CT.Coincident]) == 8
+    assert ok.data["loops"] == [{"closed": True, "curves": 8}]
+
+
+def test_open_polyline_radii_per_point_round_inner_corners_both_ways():
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    zigzag = [[0, 0], [40, 0], [40, 20], [80, 20]]
+    ok = _curves(nx, sk, {"type": "polyline", "points": zigzag, "radii": [0, 5, 3, 0]})
+    assert ok.ok, ok
+    assert [r["type"] for r in ok.data["curves"]] == ["line", "arc", "line", "arc", "line"]
+    assert ok.data["loops"] == [{"closed": False, "curves": 5, "open_ends": 2}]
+
+
+def test_polyline_radii_that_do_not_fit_are_refused_and_near_straight_is_noted():
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    bad = _curves(nx, sk, {"type": "polyline", "points": [[0, 0], [4, 0], [4, 4]], "radius": 10})
+    assert bad.error["code"] == "NX_INVALID_ARGUMENT", bad
+    flat = _curves(nx, sk, {"type": "polyline", "points": [[0, 0], [50, 0], [100, 0.5]]})
+    assert flat.ok and any("nearly straight" in w["message"] for w in flat.warnings), flat

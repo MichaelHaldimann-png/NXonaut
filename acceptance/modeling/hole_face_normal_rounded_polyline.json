@@ -1,0 +1,175 @@
+{
+ "covers": {
+  "nx_create_hole": [
+   "simple"
+  ],
+  "nx_create_sketch_curves": [
+   "polyline"
+  ],
+  "nx_list_objects": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "sk",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "args": {
+    "sketch": "$sk.data.sketch.id",
+    "curves": [
+     {
+      "type": "polyline",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        60,
+        0
+       ],
+       [
+        60,
+        40
+       ],
+       [
+        0,
+        40
+       ]
+      ],
+      "closed": true,
+      "radius": 5
+     }
+    ]
+   },
+   "intent": "Acceptance: a closed polyline with corner radius: 4 lines and 4 tangent arcs in one loop",
+   "expect": {
+    "ok": true,
+    "data.curves": {
+     "count": 8
+    },
+    "data.loops.0.closed": true,
+    "data.loops.0.curves": 8
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$sk.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "save": "blk",
+   "args": {
+    "sketch": "$sk.data.sketch.id",
+    "end": {
+     "type": "distance",
+     "value": 20
+    }
+   }
+  },
+  {
+   "call": "nx_list_objects",
+   "args": {
+    "kind": "face",
+    "owner": "EXTRUDE(2)",
+    "type": "plane"
+   },
+   "intent": "Acceptance: owner by feature name instead of a ref or anchor",
+   "expect": {
+    "ok": true,
+    "page.total": 6
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "args": {
+    "face_normal": "z",
+    "positions": [
+     [
+      10,
+      10,
+      20
+     ],
+     [
+      50,
+      30,
+      20
+     ]
+    ],
+    "diameter": 4,
+    "depth": 5
+   },
+   "intent": "Acceptance: positions with a face normal find their face (no face ref)",
+   "expect": {
+    "ok": true,
+    "data.positions": {
+     "count": 2
+    },
+    "data.directions": {
+     "close": [
+      [
+       0,
+       0,
+       -1
+      ],
+      [
+       0,
+       0,
+       -1
+      ]
+     ],
+     "tol": 1e-09
+    }
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "args": {
+    "face_normal": "-x",
+    "positions": [
+     [
+      0,
+      20,
+      10
+     ]
+    ],
+    "diameter": 4,
+    "depth": 5
+   },
+   "expect": {
+    "ok": true,
+    "data.directions": {
+     "close": [
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "tol": 1e-09
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,228 @@
+{
+ "covers": {
+  "nx_create_sheet_metal_feature": [
+   "tab",
+   "flat_pattern",
+   "contour_flange"
+  ]
+ },
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_activate_application",
+   "setup": true,
+   "args": {
+    "application": "sheet_metal"
+   }
+  },
+  {
+   "call": "nx_set_sheet_metal_defaults",
+   "setup": true,
+   "args": {
+    "thickness": 2,
+    "bend_radius": 3,
+    "neutral_factor": 0.33
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   },
+   "save": "s"
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$s.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       0
+      ],
+      "corner2": [
+       100,
+       80
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$s.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_sheet_metal_feature",
+   "save": "tab",
+   "args": {
+    "operation": "tab",
+    "parameters": {
+     "section": "$s.data.sketch.id",
+     "material_direction": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "intent": "Acceptance: a tab with an explicit material side goes to the sketch normal's side",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 16000,
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$tab.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min": {
+     "close": [
+      0,
+      0,
+      0
+     ],
+     "tol": 1e-06
+    },
+    "data.max": {
+     "close": [
+      100,
+      80,
+      2
+     ],
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_create_sheet_metal_feature",
+   "save": "fp",
+   "args": {
+    "operation": "flat_pattern",
+    "parameters": {}
+   },
+   "intent": "Acceptance: a flat pattern without face and edge takes the largest planar face and its longest straight edge",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.upward_face.kind": "face",
+    "data.x_edge.kind": "edge",
+    "data.flat_extents": {
+     "close": [
+      100,
+      80
+     ],
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "args": {
+    "placement": {
+     "principal": "xz"
+    }
+   },
+   "save": "p"
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$p.data.sketch.id",
+    "curves": [
+     {
+      "type": "line",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       30,
+       0
+      ]
+     },
+     {
+      "type": "line",
+      "start": [
+       30,
+       0
+      ],
+      "end": [
+       30,
+       20
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$p.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_sheet_metal_feature",
+   "save": "cf",
+   "args": {
+    "operation": "contour_flange",
+    "parameters": {
+     "section": "$p.data.sketch.id",
+     "length": 40,
+     "material_direction": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "intent": "Acceptance: a contour flange with an explicit material side (trial build, then the side asked for)",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.bend_count": 1
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$cf.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min.2": {
+     "close": 0,
+     "tol": 1e-06
+    }
+   }
+  }
+ ]
+}

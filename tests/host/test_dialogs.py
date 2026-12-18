@@ -515,15 +515,29 @@ def test_only_nx_alerts_skip_the_busy_wait():
     assert all(dialogs.known(name) for name in dialogs.ALERTS)
 
 
-def test_only_listed_information_dialogs_with_ok_alone_are_closable():
+def test_update_event_list_is_answered_with_ok_whatever_else_it_offers():
     info = dialogs.Dialog(1, "Ereignisliste aktualisieren", "3 Ansichten", ("OK",))
     assert dialogs.closable(info)
     assert dialogs.closable(dialogs.Dialog(1, "update event list", "", ("&OK", "Close")))
-    assert not dialogs.closable(
-        dialogs.Dialog(1, "Ereignisliste aktualisieren", "", ("OK", "Cancel"))
-    )
-    assert not dialogs.closable(dialogs.Dialog(1, "Error During Update", "", ("OK",)))
+    # Live NX 2512 (opening a part whose inter-part expressions miss their part): OK
+    # accepts the events; Delete and Suppress are buttons NX MCP never presses.
+    missing = dialogs.Dialog(1, "Ereignisliste aktualisieren", "Teil kann nicht gefunden werden",
+                             ("Detaillierte Beschreibung...", "Ignorieren", "Unterdrücken",
+                              "Löschen", "OK", "Zurück", "Abbrechen"))  # fmt: skip
+    assert dialogs.closable(missing)
     assert not dialogs.closable(dialogs.Dialog(1, "Ereignisliste aktualisieren", "", ()))
+    assert not dialogs.closable(dialogs.Dialog(1, "Update Event List", "", ("Cancel",)))
+
+
+def test_a_plain_ok_message_box_is_answered_only_when_the_agent_opened_it():
+    box = dialogs.Dialog(1, "Information", "Die Kurve wurde gelöscht.", ("OK",))
+    assert dialogs.closable(box, opened_by_agent=True)
+    assert not dialogs.closable(box)  # the engineer's own box: theirs to read
+    for buttons in (("OK", "Abbrechen"), ("Ja", "Nein"), ("Undo", "Accept"), ()):
+        choice = dialogs.Dialog(1, "Warnung", "", buttons)
+        assert not dialogs.closable(choice, opened_by_agent=True)
+    for title in ("Error During Update", "Heartbeat Failure", "Sheet Metal"):
+        assert not dialogs.closable(dialogs.Dialog(1, title, "", ("OK",)), opened_by_agent=True)
 
 
 def test_watch_closes_an_information_dialog_and_reports_one_that_stays_open():
@@ -546,5 +560,42 @@ def test_watch_closes_an_information_dialog_and_reports_one_that_stays_open():
 
 def test_closed_dialog_is_noted_in_the_panel_history():
     activity = Activity(None)
-    activity.dialog_closed("Ereignisliste aktualisieren")
-    assert "Closed NX information “Ereignisliste aktualisieren” with OK" in activity.recent(1)[0]
+    activity.dialog_closed("Ereignisliste aktualisieren", "Teil kann nicht gefunden werden")
+    assert (
+        "Answered NX dialog “Ereignisliste aktualisieren” with OK: Teil kann"
+        in activity.recent(1)[0]
+    )
+
+
+def test_only_auto_mode_answers_dialogs(tmp_path, monkeypatch):
+    event_list = dialogs.Dialog(5, "Ereignisliste aktualisieren", "", ("Löschen", "OK"))
+    monkeypatch.setattr(dialogs, "scan", lambda *a, **k: [event_list])
+    pressed = []
+    monkeypatch.setattr(dialogs, "press_ok", lambda d: pressed.append(d) or True)
+    ask = host(tmp_path)
+    ask.mode = "ask"
+    with pytest.raises(NXError) as raised:
+        interactive.InteractiveHost._watch_dialogs(ask, refuse=True)
+    assert pressed == [] and "closed" not in raised.value.hint  # the engineer answers
+    auto = host(tmp_path)
+    auto.mode = "auto"
+    with pytest.raises(NXError) as raised:
+        interactive.InteractiveHost._watch_dialogs(auto, refuse=True)
+    assert pressed == [event_list] and "retry" in raised.value.hint
+    monkeypatch.setattr(dialogs, "scan", lambda *a, **k: [])
+    watch = interactive.InteractiveHost._watch_dialogs(ask, refuse=True)
+    assert watch.closer is None
+    watch.stop()
+    watch = interactive.InteractiveHost._watch_dialogs(auto, refuse=True)
+    assert watch.closer is dialogs.press_ok
+    watch.stop()
+
+
+def test_an_answered_dialog_is_named_in_the_result(tmp_path):
+    stub = host(tmp_path)
+    result = {"ok": True}
+    answered = dialogs.Dialog(5, "Ereignisliste aktualisieren", "Teil kann nicht gefunden werden")
+    interactive.InteractiveHost._report_dialogs(stub, result, [], answered=[answered])
+    (warning,) = result["warnings"]
+    assert warning["code"] == "NX_DIALOG_ANSWERED"
+    assert "Teil kann nicht gefunden werden" in warning["message"]

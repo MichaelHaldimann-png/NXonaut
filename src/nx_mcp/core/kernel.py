@@ -1220,15 +1220,21 @@ def _extra_unchanged(services: Services, tx: Tx | None) -> bool:
 
 def _refresh(spec, services: Services, tx: Tx, bound=None) -> list:  # gate 13
     """Managed annotations after a commit, inside the call's undo mark: every
-    ``@refresher`` hook of every domain. On a switched target that is not displayed the
+    ``@refresher`` hook of every domain. A geometry call on a part with drawing sheets
+    leaves the display-bound ones (views, tables, callouts) to the part's next drawing call,
+    batch, save or export (``switching.lazy_drawing``: NX updated every view after every
+    call, about a minute per call on an assembly drawing). On a switched target that is not displayed the
     display-bound ones wait (gate 4s, ``Bound.defers``) and an ``NX_NOTE`` says so; a
     displayed part they waited for gets them on its next model call, drawing calls too."""
     key = tx.target.key if tx.target is not None else None
     waiting = switching.deferred(services)
     if not spec.refresh_annotations and (
-        key not in waiting or not switching.displayed(services, tx.target.part)
+        key not in waiting
+        or not switching.catches_up(spec)
+        or not switching.displayed(services, tx.target.part)
     ):
         return []
+    lazy = switching.lazy_drawing(spec, tx)
     rows: list = []
     skipped = False
     for kind, refresh in sorted(services.refreshers().items()):
@@ -1237,8 +1243,15 @@ def _refresh(spec, services: Services, tx: Tx, bound=None) -> list:  # gate 13
             continue
         if not spec.refresh_annotations and kind not in switching.DISPLAY_REFRESHERS:
             continue
+        if lazy and kind in switching.DISPLAY_REFRESHERS:
+            continue
         tx.checkpoint()
         rows.extend(refresh(tx, None) or [])
+    if lazy and not skipped:
+        if key is not None and key not in waiting:
+            waiting.add(key)
+            tx.warn("NX_NOTE", switching.LAZY_NOTE.format(file=tx.target.file))
+        return rows
     if skipped:
         part = tx.target.part if tx.target is not None else None
         if part is not None and switching.has_drafting(part):
@@ -1351,7 +1364,9 @@ def run(spec, args, ctx: Context) -> dict:
             if alerts is None and part is not None:
                 unanswered.append("Features")
             floor = _ref_floor(services)
-            mark = services.set_mark("NX MCP: " + spec.label)
+            # The engineer's undo list names the call and, when given, the agent's intent.
+            intent = " ".join(str(ctx.intent or "").split())[:80]
+            mark = services.set_mark("NX MCP: " + spec.label + (f": {intent}" if intent else ""))
             phases.lap("snapshot")
         tx = Tx(
             services,
@@ -1365,6 +1380,7 @@ def run(spec, args, ctx: Context) -> dict:
         tx.target = target
         tx.bound = bound
         tx.caller = caller
+        tx.intent = ctx.intent  # the agent's note (nx_run_journal logs it)
         if spec.effect == "model":
             tx.snapshot_part = part  # the part ``before`` is of (``tx.touch_part``)
         for code, message in bound.notes:

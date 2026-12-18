@@ -130,7 +130,11 @@ def test_sheet_metal_features_need_the_sheet_metal_application():
             {"faces": "FACES2", "face": "FACE", "angle": 80},
             "/parameters/faces",
         ),
-        ("flat_pattern", {"face": "FACE"}, "/parameters/edge"),
+        (
+            "tab",
+            {"thickness": 2, "material_direction": [1, 0, 0]},
+            "/parameters/material_direction",
+        ),
     ],
 )
 def test_parameters_are_checked_per_operation_before_nx(operation, extra, field):
@@ -502,3 +506,91 @@ def test_every_operation_has_a_panel_line_within_budget():
             strict=True,
         )  # fmt: skip
         assert line and line != spec.label and len(line) <= 60, (operation, line)
+
+
+def test_flat_pattern_without_face_and_edge_takes_the_largest_face_and_its_longest_edge():
+    nx = sm_nx()
+    body, up, edge = flat_setup(nx)
+    short = nx.edge((0, 0, 2), (0, 30, 2), body=body)
+    up.GetEdges = lambda: [short, edge]
+    for face in body.faces:  # only the top face is planar here
+        if face is not up:
+            nx.face_data[face.Tag] = ("cylinder", (0, 0, 0), (1, 0, 0))
+
+    def commit(b):
+        feature = nx.made("FLAT_PATTERN", body, feature_type="FLAT_PATTERN")
+        feature.GetCurves = lambda: [Line(a, b) for a, b in OUTLINE]
+        return feature
+
+    nx.on_commit("FlatPatternBuilder", commit)
+    ok = create(nx, "flat_pattern")
+    assert ok.ok, ok
+    b = nx.last("FlatPatternBuilder")
+    assert b.UpwardFace.Value is up and b.XAxisEdge.Value is edge
+    assert ok.data["upward_face"]["id"] == up.ref and ok.data["x_edge"]["id"] == edge.ref
+
+
+def test_flat_pattern_without_body_needs_exactly_one_sheet_metal_body():
+    nx = sm_nx()
+    nx.tab()
+    nx.tab()
+    bad = create(nx, "flat_pattern")
+    assert bad.error["code"] == "NX_TARGET_REQUIRED" and bad.error["field"] == "/parameters/body"
+    assert nx.builders == []
+
+
+def _tab_hook(nx, z0):
+    """A 2 mm tab whose sheet spans z0..z0+2 (its top or bottom face on the sketch)."""
+
+    def hook(b):
+        body = nx.tab(100, 80, 2)
+        for face in body.faces:
+            kind, origin, normal = nx.face_data[face.Tag]
+            if abs(normal[2]) == 1:
+                z = z0 + (2 if normal[2] > 0 else 0)
+                nx.face_data[face.Tag] = (kind, (0, 0, z), normal)
+        return nx.made("SB_TAB", body)
+
+    return hook
+
+
+def test_tab_material_direction_sets_the_side_and_reads_it_back():
+    nx = sm_nx()
+    sk = nx.sketch()  # XY: normal +Z
+    nx.on_commit("TabFeatureBuilder", _tab_hook(nx, 0))  # sheet z 0..2: the normal's side
+    ok = create(nx, "tab", section=sk.ref, thickness=2, material_direction=[0, 0, 1])
+    assert ok.ok, ok
+    b = nx.last("TabFeatureBuilder")
+    assert b.ThicknessSide == "TabBuilderThicknessSideOptions.SectionReverseNormalSide"
+    nx.on_commit("TabFeatureBuilder", _tab_hook(nx, 0))  # NX ignored the flip
+    bad = create(nx, "tab", section=sk.ref, thickness=2, material_direction=[0, 0, -1])
+    assert bad.error["code"] == "NX_VERIFICATION_FAILED", bad
+    assert bad.error["details"]["check"] == "material_direction"
+    assert bad.mutation_outcome == "rolled_back"
+
+
+def test_contour_flange_material_direction_flips_after_a_trial_build():
+    """NX's default side of a contour flange depends on the profile's direction: a trial
+    build under a scratch mark finds it; the real build flips when it is the wrong one."""
+    nx = sm_nx()
+    sk = nx.sketch()  # XY
+    sk.geometry.append(Line((0, 0, 0), (50, 0, 0)))  # profile along X: across is +-Y
+    built = []
+
+    def hook(b):
+        flipped = b.ThicknessSide == "ContourFlangeBuilderSectionSideOptions.Right"
+        built.append(flipped)
+        body = nx.tab(50, 2, 2)
+        y0 = 0 if flipped else -2  # default: material on -Y of the profile line
+        for face in body.faces:
+            kind, origin, normal = nx.face_data[face.Tag]
+            if abs(normal[1]) == 1:
+                nx.face_data[face.Tag] = (kind, (0, y0 + (2 if normal[1] > 0 else 0), 0), normal)
+        return nx.made("SB_CF", body)
+
+    nx.on_commit("ContourFlangeFeatureBuilder", hook)
+    ok = create(
+        nx, "contour_flange", section=sk.ref, length=3, thickness=2, material_direction=[0, 1, 0]
+    )
+    assert ok.ok, ok
+    assert built == [False, True]  # trial with NX's default side, then flipped

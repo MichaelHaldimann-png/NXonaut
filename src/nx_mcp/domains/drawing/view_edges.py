@@ -128,6 +128,40 @@ def clip(row, circle, view_scale, part_per_sheet):
     return row
 
 
+def shown_edges(tx, shown, sheet, *, hidden=False):
+    """``(edge, facts)`` of the model edges ``shown`` draws (sheet units), clipped to a
+    detail boundary; lines seen end-on left out. ``hidden`` also keeps edges behind
+    material (flagged)."""
+    sh = drawing.Sheet(tx, sheet)
+    settings = view_style.read_style(tx, shown)
+    found = drawing.visible_edges(
+        tx,
+        shown,
+        smooth_edges=bool(settings.get("smooth_edges", True)),
+        # A section view removes the material in front of its cut: a ray toward the viewer
+        # would meet it, so only NX's drafting tells there.
+        hidden_removal=bool(settings.get("hidden_lines", True)) and not cut_away(shown),
+        keep_hidden=hidden,
+    )
+    tx.scale_budget(len(found))
+    circle = boundary(tx, shown)
+    view_scale = drawing.scale(tx, shown)
+    rows = []
+    for edge, drawn, state in found:
+        tx.checkpoint()
+        facts = drawing.edge_in_view(tx, shown, edge, drawn, sh.scale)
+        if state in ("partial", "hidden"):
+            facts[state] = True
+        if circle is not None:
+            facts = clip(facts, circle, view_scale, sh.scale)
+            if facts is None:
+                continue
+        if facts["type"] == "line" and facts["orientation"] is None:
+            continue  # seen end-on: a point in this view
+        rows.append((edge, facts))
+    return rows
+
+
 @tool(
     effect="read",
     label="List view edges",
@@ -162,45 +196,20 @@ def nx_list_view_edges(
     a circle seen edge-on is a line. Pick dimension and centerline edges here:
     nx_find_geometry does not search drawing views."""
     shown, sheet = view_of(tx, view)
-    sh = drawing.Sheet(tx, sheet)
     lagging = drawing.stale_note(tx, [shown])
-    settings = view_style.read_style(tx, shown)
-    found = drawing.visible_edges(
-        tx,
-        shown,
-        smooth_edges=bool(settings.get("smooth_edges", True)),
-        # A section view removes the material in front of its cut: a ray toward the viewer
-        # would meet it, so only NX's drafting tells there.
-        hidden_removal=bool(settings.get("hidden_lines", True)) and not cut_away(shown),
-        keep_hidden=hidden,
-    )
-    tx.scale_budget(len(found))
-    circle = boundary(tx, shown)
-    view_scale = drawing.scale(tx, shown)
-    rows = []
-    for edge, drawn, state in found:
-        tx.checkpoint()
-        facts = drawing.edge_in_view(tx, shown, edge, drawn, sh.scale)
-        if state in ("partial", "hidden"):
-            facts[state] = True
-        if circle is not None:
-            facts = clip(facts, circle, view_scale, sh.scale)
-            if facts is None:
-                continue
-        if geometry_type != "any" and facts["type"] != geometry_type:
-            continue
-        if orientation != "any" and facts.get("orientation") != orientation:
-            continue
-        if facts["type"] == "line" and facts["orientation"] is None:
-            continue  # seen end-on: a point in this view
-        rows.append((edge, facts))
+    rows = [
+        (edge, found)
+        for edge, found in shown_edges(tx, shown, sheet, hidden=hidden)
+        if (geometry_type == "any" or found["type"] == geometry_type)
+        and (orientation == "any" or found.get("orientation") == orientation)
+    ]
     rows.sort(key=lambda item: (_rank(item[1]), int(item[0].Tag)))
     selected, page = result.page(rows, offset, limit)
     items = [{**tx.ref(edge, "edge"), **facts} for edge, facts in selected]
     out: ViewEdgesData = {
         "view": tx.ref(shown, "drawing_view"),
-        "scale": view_scale,
-        "units": sh.units,
+        "scale": drawing.scale(tx, shown),
+        "units": drawing.Sheet(tx, sheet).units,
         "items": items,  # type: ignore[typeddict-item]  # a row plus the edge facts
         "page": page,
     }

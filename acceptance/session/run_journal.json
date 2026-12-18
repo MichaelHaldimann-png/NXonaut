@@ -1,0 +1,125 @@
+{
+ "covers": {
+  "nx_run_journal": [],
+  "nx_save_snippet": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "save": "made",
+   "intent": "Acceptance: a script makes a 20 mm block",
+   "args": {
+    "code": "b = work_part.Features.CreateBlockFeatureBuilder(None)\nb.BooleanOption.Type = NXOpen.GeometricUtilities.BooleanOperation.BooleanType.Create\ns = str(ARGS['size'])\nb.SetOriginAndLengths(NXOpen.Point3d(0.0, 0.0, 0.0), s, s, s)\nf = b.CommitFeature()\nb.Destroy()\nresult['feature'] = f.JournalIdentifier\nresult['bodies'] = len(list(work_part.Bodies))\n",
+    "args": {
+     "size": 20
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.result.bodies": 1,
+    "data.result.feature": {
+     "matches": "BLOCK"
+    },
+    "changes.created": {
+     "count_kind": {
+      "feature": 1,
+      "body": 1
+     }
+    }
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: a failing script rolls back",
+   "args": {
+    "code": "b = work_part.Features.CreateBlockFeatureBuilder(None)\nb.BooleanOption.Type = NXOpen.GeometricUtilities.BooleanOperation.BooleanType.Create\ns = str(ARGS['size'])\nb.SetOriginAndLengths(NXOpen.Point3d(0.0, 0.0, 0.0), s, s, s)\nf = b.CommitFeature()\nb.Destroy()\nresult['feature'] = f.JournalIdentifier\nresult['bodies'] = len(list(work_part.Bodies))\nraise ValueError('acceptance: wrong size')\n",
+    "args": {
+     "size": 5
+    }
+   },
+   "expect": {
+    "ok": false,
+    "mutation_outcome": "rolled_back",
+    "error.category": "script",
+    "error.code": "NX_SCRIPT_FAILED",
+    "error.details.traceback": {
+     "matches": "ValueError: acceptance"
+    }
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "args": {
+    "code": "result['bodies'] = len(list(work_part.Bodies))\nresult['features'] = len(list(work_part.Features))\n"
+   },
+   "expect": {
+    "ok": true,
+    "data.result.bodies": 1,
+    "data.result.features": 1
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "args": {
+    "code": "import subprocess\n"
+   },
+   "expect": {
+    "ok": false,
+    "error.code": "NX_SCRIPT_BLOCKED",
+    "mutation_outcome": "rolled_back"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "args": {
+    "code": "while True:\n    x = 1\n",
+    "timeout": 2
+   },
+   "expect": {
+    "ok": false,
+    "error.code": "NX_CANCELLED"
+   }
+  },
+  {
+   "call": "nx_save_snippet",
+   "args": {
+    "name": "acceptance_block",
+    "description": "Acceptance: a cube of ARGS size",
+    "code": "b = work_part.Features.CreateBlockFeatureBuilder(None)\nb.BooleanOption.Type = NXOpen.GeometricUtilities.BooleanOperation.BooleanType.Create\ns = str(ARGS['size'])\nb.SetOriginAndLengths(NXOpen.Point3d(0.0, 0.0, 0.0), s, s, s)\nf = b.CommitFeature()\nb.Destroy()\nresult['feature'] = f.JournalIdentifier\nresult['bodies'] = len(list(work_part.Bodies))\n",
+    "args_schema": {
+     "size": "mm"
+    },
+    "replace": true
+   },
+   "expect": {
+    "ok": true,
+    "data.path": ".nxonaut/snippets/acceptance_block.py"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "args": {
+    "snippet": "acceptance_block",
+    "args": {
+     "size": 10
+    }
+   },
+   "expect": {
+    "ok": true,
+    "data.source": "snippet:acceptance_block",
+    "data.result.bodies": 2
+   }
+  }
+ ]
+}

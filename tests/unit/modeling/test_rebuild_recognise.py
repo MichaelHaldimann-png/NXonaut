@@ -1,0 +1,192 @@
+"""kit.recognize: turned and prismatic bodies from face records, and their rebuild plans."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from nx_mcp.kit import recognize as rz
+
+Z = [0.0, 0.0, 1.0]
+
+
+def ring(z, r, axis=Z, at=(0.0, 0.0, 0.0)):
+    centre = [at[i] + axis[i] * z for i in range(3)]
+    start = (
+        [centre[0] + r, centre[1], centre[2]]
+        if axis == Z
+        else [centre[0], centre[1] + r, centre[2]]
+    )  # noqa: E501
+    return {"kind": "arc", "start": start, "end": start, "center": centre, "radius": r,
+            "normal": list(axis), "closed": True}  # fmt: skip
+
+
+def face(kind, point, direction, edges, radius=0.0, minor=0.0):
+    return {"type": kind, "point": list(point), "dir": list(direction), "radius": radius,
+            "minor": minor, "edges": edges}  # fmt: skip
+
+
+def line(a, b):
+    return {"kind": "line", "start": list(a), "end": list(b)}
+
+
+def arc(a, b, centre, radius):
+    return {"kind": "arc", "start": list(a), "end": list(b), "center": list(centre),
+            "radius": radius, "normal": Z, "closed": False}  # fmt: skip
+
+
+def stepped_shaft():
+    """D20 x 30 long, then D12 x 20, chamfer-free: z 0..50."""
+    return [
+        face(rz.PLANE, (0, 0, 0), (0, 0, -1), [ring(0, 10)]),
+        face(rz.CYLINDER, (0, 0, 0), Z, [ring(0, 10), ring(30, 10)], radius=10),
+        face(rz.PLANE, (0, 0, 30), Z, [ring(30, 10), ring(30, 6)]),
+        face(rz.CYLINDER, (0, 0, 5), Z, [ring(30, 6), ring(50, 6)], radius=6),
+        face(rz.PLANE, (0, 0, 50), Z, [ring(50, 6)]),
+    ]
+
+
+def test_stepped_shaft_is_one_revolved_half_profile():
+    shape = rz.recognise(stepped_shaft())
+    assert shape["kind"] == "turned"
+    assert shape["plane"] in ("xz", "yz")
+    (pts,) = shape["loops"]
+    assert sorted(map(tuple, pts)) == sorted(
+        [(0.0, 0.0), (0.0, 10.0), (30.0, 10.0), (30.0, 6.0), (50.0, 6.0), (50.0, 0.0)]
+    )
+    assert pts[0] == [0.0, 0.0]  # the fixed vertex is on the axis
+    steps = rz.plan(shape)
+    tools = [s["tool"] for s in steps]
+    assert tools == ["nx_create_sketch", "nx_create_sketch_constraints",
+                     "nx_create_sketch_dimensions", "nx_finish_sketch", "nx_create_revolve"]  # fmt: skip
+    cons = steps[1]["arguments"]["constraints"]
+    dims = steps[2]["arguments"]["dimensions"]
+    # 6 vertices = 12 DOF: fixed (2) + 6 horizontal/vertical lines + x at 30, 50 and
+    # radius 10, 6 (4 dimensions)
+    assert cons[0]["type"] == "fixed"
+    assert sum(c["type"] in ("horizontal", "vertical") for c in cons) == 6
+    assert sorted(d["value"] for d in dims) == [6.0, 10.0, 30.0, 50.0]
+    assert steps[-1]["arguments"]["axis"]["direction"] == Z
+
+
+def test_split_cylinder_halves_and_seams_give_one_segment():
+    faces = stepped_shaft()
+    half = dict(faces[1])
+    seam = line((10, 0, 0), (10, 0, 30))
+    faces[1] = {**half, "edges": [*half["edges"], seam]}
+    faces.append({**half, "edges": [*half["edges"], seam]})
+    shape = rz.recognise(faces)
+    assert len(shape["loops"][0]) == 6
+
+
+def test_torus_fillet_is_rebuilt_sharp_and_listed():
+    faces = stepped_shaft()
+    # a R2 fillet at the shoulder's outer corner: cylinder now ends at z=28, plane at r=8
+    faces[1] = face(rz.CYLINDER, (0, 0, 0), Z, [ring(0, 10), ring(28, 10)], radius=10)
+    faces[2] = face(rz.PLANE, (0, 0, 30), Z, [ring(30, 8), ring(30, 6)])
+    faces.append(face(rz.TORUS, (0, 0, 28), Z, [ring(28, 10), ring(30, 8)], radius=8,
+                      minor=2))  # fmt: skip
+    shape = rz.recognise(faces)
+    assert [b["radius"] for b in shape["blends"]] == [2]
+    assert [30.0, 10.0] in [[round(v, 6) for v in p] for p in shape["loops"][0]]
+
+
+def test_cross_hole_is_refused_with_its_face():
+    faces = stepped_shaft()
+    faces.append(face(rz.CYLINDER, (0, 0, 15), (1, 0, 0), [], radius=2))
+    with pytest.raises(rz.Unsupported) as caught:
+        rz.recognise(faces)
+    assert 5 in caught.value.faces
+
+
+def plate(with_hole=True, rounded=False):
+    """A 40 x 20 x 5 plate on z 0..5 with a D6 hole at (10, 10)."""
+    corners = [(0, 0), (40, 0), (40, 20), (0, 20)]
+    bottom = []
+    for i, (x, y) in enumerate(corners):
+        nx_, ny = corners[(i + 1) % 4]
+        bottom.append(line((x, y, 0), (nx_, ny, 0)))
+    faces = [face(rz.PLANE, (0, 0, 0), (0, 0, -1), bottom),
+             face(rz.PLANE, (0, 0, 5), Z, [line((0, 0, 5), (40, 0, 5))])]  # fmt: skip
+    for (x, y), (nx_, ny) in zip(corners, corners[1:] + corners[:1], strict=True):
+        normal = [ny - y, -(nx_ - x), 0]
+        walls = [line((x, y, 0), (nx_, ny, 0)), line((nx_, ny, 0), (nx_, ny, 5)),
+                 line((nx_, ny, 5), (x, y, 5)), line((x, y, 5), (x, y, 0))]  # fmt: skip
+        faces.append(face(rz.PLANE, (x, y, 0), normal, walls))
+    if with_hole:
+        hole = ring(0, 3, at=(10, 10, 0))
+        faces[0]["edges"].append(hole)
+        faces.append(face(rz.CYLINDER, (10, 10, 0), Z, [hole], radius=3))
+    if rounded:  # round the (40, 20) corner with R4
+        edges = faces[0]["edges"]
+        edges[1] = line((40, 0, 0), (40, 16, 0))
+        edges[2] = line((36, 20, 0), (0, 20, 0))
+        edges.insert(2, arc((40, 16, 0), (36, 20, 0), (36, 16, 0), 4))
+        faces.append(face(rz.CYLINDER, (36, 16, 0), Z, [], radius=4))
+    return faces
+
+
+def test_plate_with_hole_is_one_extrude():
+    shape = rz.recognise(plate())
+    assert shape["kind"] == "prismatic"
+    assert shape["plane"] == "xy" and math.isclose(shape["length"], 5)
+    assert shape["circles"] == [{"center": [10.0, 10.0], "radius": 3.0}]
+    steps = rz.plan(shape)
+    assert steps[-1]["tool"] == "nx_create_extrude"
+    assert steps[-1]["arguments"]["end"] == 5.0
+    dims = steps[2]["arguments"]["dimensions"]
+    # diameter, centre x/y, width 40, height 20
+    assert sorted((d["kind"], d["value"]) for d in dims) == [
+        ("diameter", 6.0), ("horizontal", 10.0), ("horizontal", 40.0),
+        ("vertical", 10.0), ("vertical", 20.0)]  # fmt: skip
+    curves = steps[0]["arguments"]["curves"]
+    assert [c["type"] for c in curves] == ["polyline", "circle"]
+
+
+def test_rounded_corner_comes_back_sharp():
+    shape = rz.recognise(plate(with_hole=False, rounded=True))
+    assert shape["kind"] == "prismatic"
+    assert len(shape["loops"][0]) == 4
+    assert shape["blends"][0]["radius"] == 4
+    assert shape["blends"][0]["corner"] == [40.0, 20.0, 0.0]
+
+
+def test_three_cap_levels_are_refused():
+    faces = plate()  # the hole fixes the direction to z
+    faces.append(face(rz.PLANE, (0, 0, 3), Z, []))
+    with pytest.raises(rz.Unsupported, match="levels"):
+        rz.recognise(faces)
+
+
+# ---------------------------------------------------------------------------
+# The tool through the real kernel (face reading stubbed: the fake has no face data)
+
+
+def test_tool_returns_the_plan_without_building(monkeypatch):
+    from tests.kit import run
+    from tests.unit.modeling.fakes import modeling_nx
+
+    nx = modeling_nx()
+    body = nx.block(40, 20, 5)
+    monkeypatch.setattr(rz, "read_faces", lambda tx, b: plate())
+    ok = run(nx, "nx_create_features_from_body", body=body.ref, build=False, name="PLATE")
+    assert ok.ok, ok
+    assert ok.data["kind"] == "prismatic"
+    steps = ok.data["steps"]
+    assert steps[0]["arguments"]["name"] == "PLATE"
+    assert steps[-1]["tool"] == "nx_create_extrude"
+
+
+def test_tool_refuses_other_shapes_and_names_the_faces(monkeypatch):
+    from tests.kit import run
+    from tests.unit.modeling.fakes import modeling_nx
+
+    nx = modeling_nx()
+    body = nx.block(40, 20, 5)
+    faces = stepped_shaft()
+    faces.append(face(rz.CYLINDER, (0, 0, 15), (1, 0, 0), [], radius=2))
+    monkeypatch.setattr(rz, "read_faces", lambda tx, b: faces)
+    bad = run(nx, "nx_create_features_from_body", body=body.ref)
+    assert bad.error["code"] == "NX_UNSUPPORTED_GEOMETRY"
+    assert bad.mutation_outcome == "not_started"

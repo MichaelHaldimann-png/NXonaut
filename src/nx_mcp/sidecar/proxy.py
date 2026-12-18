@@ -38,6 +38,7 @@ from nx_mcp.core.errors import NXError
 from nx_mcp.core.receipts import OPERATION_ID_HINT, new_operation_id, operation_id_problem
 from nx_mcp.core.types import REF_PATTERN, RefKind
 from nx_mcp.core.validate import child_problems, combine, is_union, unknown_field, unwrap
+from nx_mcp.kit import scripting
 from nx_mcp.kit.result import tidy
 from nx_mcp.kit.snapshots import claim
 from nx_mcp.sidecar import schema
@@ -45,6 +46,8 @@ from nx_mcp.workspace import WorkspaceViolation, kinds, relative, scrub, suffix_
 
 if TYPE_CHECKING:
     from nx_mcp.sidecar.local import SidecarServices
+
+SCRIPT_TOOL = "nx_run_journal"  # refused here too when scripts are off
 
 COMPACT_ITEMS = 20
 # A compact list of more references (changes rows, a mutation's data bodies) shows only
@@ -1027,6 +1030,14 @@ class CatalogueProxy:
             build = self.build()
             if build is not None:
                 problem = evidence.check(spec, build, args, read_only=self.read_only())
+        if problem is None and spec.name == SCRIPT_TOOL:  # the engineer's switch (kit/scripting)
+            on, why = scripting.allowed(getattr(self.workspace, "root", None))
+            if not on:
+                problem = NXError(
+                    "NX_SCRIPTS_DISABLED",
+                    f"Custom scripts are turned off by {why}",
+                    hint="Ask the engineer; they turn scripts on again there. Use catalogue tools",
+                )
         if problem is None:  # 3: what NX remembers failing this session
             entry = self.remembered(spec, spec.variant_of(args))
             if entry is not None:

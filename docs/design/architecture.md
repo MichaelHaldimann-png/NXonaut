@@ -210,7 +210,7 @@ start, and `dev_reload.py` prints the error. The checks:
 
 | Module | Responsibility |
 |---|---|
-| `errors.py` | Table of 22 categories and 72 codes (surface 1.8), each with `retry` and a default `hint`. `fail(code, message, *, field=None, hint=None, details=None, nx_code=None, retry=None)` raises `NXError` (a subclass of `NXToolError`). `native(codes=None, default="NX_ERROR")` context manager (below) |
+| `errors.py` | Table of 23 categories and 76 codes (surface 1.8), each with `retry` and a default `hint`. `fail(code, message, *, field=None, hint=None, details=None, nx_code=None, retry=None)` raises `NXError` (a subclass of `NXToolError`). `native(codes=None, default="NX_ERROR")` context manager (below) |
 | `kernel.py` | `run(spec, args, ctx)` and `run_child(spec, args, parent_tx)`, the gate order of section 3. Nothing else applies gates |
 | `target.py` | Gate 3t (pure): the call keys (`split_call_keys`, `check_call_keys`, the ghost guard `check_expiry`), `part_from_text`, `agent_parts`, the two-parts note (`census`, `load_note`), `roots`, `resolve` and `refuse_other_part`; for `target` resolvers of tools that carry refs inside other arguments, `part_named_by` (the part a ref or anchor string pins, as gate 3t pins a ref argument) and `part_at_path` (3.4) |
 | `switching.py` | Gate 4s: `enter(...)` returns the call's `Bound` (`check`, `defers`, `leave`), `repair`, `deferred`; drives `kit.switching.Switch` through `Services.switch` (3.4) |
@@ -1296,15 +1296,15 @@ caps in the test, never the table:
 
 | Item (characters of compact JSON) | Cap | Measured |
 |---|---|---|
-| `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 17,650 + 15 per domain = 17,830 (12 domains) | 17,378 (about 4.6K tokens) |
-| `agent` server instructions (once per session) | 1,800 | 1,793 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,190.7 over 289 tools (344,114, about 90.6K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (194 plain tools), 2,999 (89 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,042.8, union 1,826 |
-| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 251, 90th percentile 1,463.5 (max 1,669) |
+| `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 17,650 + 15 per domain = 17,830 (12 domains) | 17,829 (about 4.7K tokens) |
+| `agent` server instructions (once per session) | 1,800 | 1,797 |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,190.7 over 296 tools (352,434, about 92.7K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (201 plain tools), 2,999 (89 unions) |
+| Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,044, union 1,828 |
+| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,463.5 (max 1,791) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 56.5 |
-| Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,650 | 13,108 (about 3.4K tokens) |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.4 |
+| Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,650 | 13,531 (about 3.6K tokens) |
 
 <!-- END budget table -->
 

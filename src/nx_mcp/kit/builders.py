@@ -29,7 +29,7 @@ import contextlib
 import types
 
 from nx_mcp.core.errors import NXError, fail, native
-from nx_mcp.kit import facts, geom, units
+from nx_mcp.kit import facts, geom, layers, units
 
 _OWN = ("native", "committed", "_codes", "_tx")
 
@@ -88,6 +88,8 @@ class Builder:
                     self._tx.built = True
             result = commit()
         object.__setattr__(self, "committed", result)
+        if self._tx is not None and "Drafting" not in type(b).__name__:
+            layers.place(self._tx, result)  # sketches and datums on their own layers
         return result
 
 

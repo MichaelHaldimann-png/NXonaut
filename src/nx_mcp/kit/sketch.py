@@ -37,10 +37,11 @@ from __future__ import annotations
 import contextlib
 import math
 import re
+from pathlib import Path
 
 from nx_mcp.core import parking
 from nx_mcp.core.errors import NXError, fail
-from nx_mcp.kit import geom
+from nx_mcp.kit import geom, layers
 from nx_mcp.kit.result import enum_name
 
 FAILED_STATUSES = frozenset({"OverConstrained", "InconsistentlyConstrained"})
@@ -227,12 +228,34 @@ def editing(tx, ref, field="/sketch", *, read=False):
         )
     activated = not active
     if activated:
-        sk.Activate(nx.Sketch.ViewReorient.FalseValue)
+        try:
+            sk.Activate(nx.Sketch.ViewReorient.FalseValue)
+        except Exception as error:
+            _not_in_work_part(tx, sk, error)
+            raise
     try:
         yield Editing(tx, sk, activated)
     finally:
         if activated and session.ActiveSketch == sk:
             sk.Deactivate(nx.Sketch.ViewReorient.FalseValue, nx.Sketch.UpdateLevel.Model)
+
+
+def _not_in_work_part(tx, sk, error) -> None:
+    """NX activates a sketch only in the work part and otherwise says only that the sketch
+    is not initialized: name the part instead (returns when the part is the work part)."""
+    owner = getattr(sk, "OwningPart", None)
+    work = tx.session.Parts.Work
+    if owner is None or work is None or int(owner.Tag) == int(work.Tag):
+        return
+    name = Path(str(getattr(owner, "FullPath", "") or getattr(owner, "Name", ""))).name
+    fail(
+        "NX_WRONG_PART_CONTEXT",
+        f"NX opens a sketch only in the work part, and {name} is not the work part "
+        f"(NX said: {error})",
+        hint=f'Make it the work part with nx_activate_part (display true) or pass "part": '
+        f'"{name}" to the call, then retry',
+        details={"part": name},
+    )
 
 
 def _sketch_of(sk):
@@ -386,6 +409,7 @@ def curve_kind(tx, curve):
 def add(tx, sk, curve):
     """Add a curve to the sketch without inferred constraints; returns the curve."""
     _sketch_of(sk).AddGeometry(curve, tx.nx.Sketch.InferConstraintsOption.InferNoConstraints)
+    layers.follow(tx, _sketch_of(sk), [curve])
     return curve
 
 

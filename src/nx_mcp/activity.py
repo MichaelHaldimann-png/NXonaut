@@ -272,9 +272,10 @@ class Activity:
             )
         )
 
-    def dialog_closed(self, title: str, at: float | None = None) -> Entry:
-        """NX MCP closed a pure information dialog of NX with OK (``dialogs.closable``)."""
-        text = f"Closed NX information “{title}” with OK"
+    def dialog_closed(self, title: str, detail: str = "", at: float | None = None) -> Entry:
+        """NX MCP answered a harmless NX dialog with OK (``dialogs.closable``)."""
+        detail = " ".join(str(detail or "").split())
+        text = f"Answered NX dialog “{title}” with OK" + (f": {detail}" if detail else "")
         return self._note(
             Entry(
                 started=time.time() if at is None else at,

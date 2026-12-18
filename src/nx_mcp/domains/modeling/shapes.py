@@ -358,6 +358,7 @@ def _path(tx, refs):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create tube",
     summary=lambda a, say: f"Tube {say('outer_diameter')} along {say('path')}",
     keywords=("tube", "pipe", "wire", "hose", "cable", "tubing", "hollow pipe", "pipe routing"),

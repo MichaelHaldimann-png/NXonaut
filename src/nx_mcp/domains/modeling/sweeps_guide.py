@@ -141,6 +141,7 @@ def _guide(tx, refs):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Sweep along guide",
     summary="Sweep {section} along guide {guide}",
     keywords=(

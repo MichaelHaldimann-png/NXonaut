@@ -113,6 +113,12 @@ class _Polyline(TypedDict):
 
 class PolylineCurve(_Polyline, total=False):
     closed: Annotated[bool, Doc("Join the last point to the first (default: when it repeats it)")]
+    radius: Annotated[float, Range(ge=0), Doc("Corner radius at every vertex (tangent arcs)")]
+    radii: Annotated[
+        list[Annotated[float, Range(ge=0)]],
+        Items(1, 100),
+        Doc("Corner radius per point (0: sharp); overrides radius"),
+    ]
 
 
 class _Spline(TypedDict):
@@ -187,6 +193,7 @@ class CurveSpec(_CurveType, total=False):
     inscribed: bool
     points: Annotated[list[XY], Items(2, 100)]
     closed: bool
+    radii: Annotated[list[float], Items(1, 100), Doc("Polyline: corner radius per point")]
     start_tangent: XY
     end_tangent: XY
 
@@ -235,7 +242,93 @@ def _polyline(item, field):
                 field=f"{field}/points/{k % len(points)}",
             )
     lines = _loop(points)
+    radii = _corner_radii(item, points, closed, field)
+    if any(radii):
+        return _rounded(points, radii, closed, field), "loop" if closed else "chain"
     return (lines, "loop") if closed else (lines[:-1], "chain")
+
+
+def _corner_radii(item, points, closed, field) -> list[float]:
+    """The corner radius at each point (ends of an open polyline: 0)."""
+    radii = item.get("radii")
+    if radii is not None:
+        if len(radii) not in (len(points), len(item["points"])):
+            fail("NX_INVALID_ARGUMENT", f"radii needs one value per point ({len(points)})",
+                 field=f"{field}/radii")  # fmt: skip
+        out = [float(r) for r in radii[: len(points)]]
+    else:
+        out = [float(item.get("radius") or 0.0)] * len(points)
+    if not closed:
+        out[0] = out[-1] = 0.0
+    return out
+
+
+def _unit2(a, b) -> list[float]:
+    """The unit 2D vector from ``b`` to ``a``."""
+    dx, dy = a[0] - b[0], a[1] - b[1]
+    length = math.hypot(dx, dy)
+    return [dx / length, dy / length]
+
+
+def _rounded(points, radii, closed, field):
+    """Lines and tangent arcs of a polyline with rounded corners, in order along it.
+
+    At a corner B between A and C with radius r and corner angle 2a, the tangent points
+    lie r / tan(a) from B along both sides and the centre r / sin(a) from B along the
+    bisector. Each arc runs counter-clockwise from its first to its second tangent point
+    of the pair, so its start or its end comes first along the polyline (``_join``
+    matches the ends that coincide)."""
+    n = len(points)
+    cut = [0.0] * n  # tangent distance at each corner
+    arcs: dict[int, tuple] = {}
+    for k in range(n):
+        r = radii[k]
+        if r <= 0 or (not closed and k in (0, n - 1)):
+            continue
+        b = points[k]
+        u = _unit2(points[k - 1], b)
+        v = _unit2(points[(k + 1) % n], b)
+        cos = max(-1.0, min(1.0, u[0] * v[0] + u[1] * v[1]))
+        half = math.acos(cos) / 2
+        if half > math.pi / 2 - 1e-9:  # collinear: no corner to round
+            continue
+        t = r / math.tan(half)
+        bis = _unit2([u[0] + v[0], u[1] + v[1]], [0.0, 0.0])
+        centre = [b[0] + bis[0] * r / math.sin(half), b[1] + bis[1] * r / math.sin(half)]
+        t1 = [b[0] + u[0] * t, b[1] + u[1] * t]
+        t2 = [b[0] + v[0] * t, b[1] + v[1] * t]
+        a1 = math.degrees(math.atan2(t1[1] - centre[1], t1[0] - centre[0]))
+        a2 = math.degrees(math.atan2(t2[1] - centre[1], t2[0] - centre[0]))
+        sweep = (a2 - a1) % 360.0
+        start, end = (a1, a1 + sweep) if sweep <= 180.0 else (a2, a2 + (a1 - a2) % 360.0)
+        if start < 0:
+            start, end = start + 360.0, end + 360.0
+        cut[k] = t
+        arcs[k] = ("arc", centre, r, start, end)
+    segments = range(n) if closed else range(n - 1)
+    out = []
+    for k in segments:
+        a, b = points[k], points[(k + 1) % n]
+        length = geom.dist(a, b)
+        if cut[k] + cut[(k + 1) % n] > length * (1 + 1e-9):
+            fail("NX_INVALID_ARGUMENT", f"The corner radii at points {k} and {(k + 1) % n} "
+                 f"do not fit on the {length:.6g} long side between them",
+                 field=f"{field}/radii" if len(set(cut)) > 1 else f"{field}/radius")  # fmt: skip
+        d = _unit2(b, a)
+        p, q = (
+            [a[0] + d[0] * cut[k], a[1] + d[1] * cut[k]],
+            [
+                b[0] - d[0] * cut[(k + 1) % n],
+                b[1] - d[1] * cut[(k + 1) % n],
+            ],
+        )
+        if k in arcs and (closed or k > 0):
+            out.append(arcs[k])
+        if geom.dist(p, q) > geom.tol(p, q):
+            out.append(("line", p, q))
+    if closed and 0 in arcs:  # the first corner's arc closes the loop
+        out.append(out.pop(0))
+    return out
 
 
 def _spline(item, field):
@@ -512,15 +605,39 @@ def _check(prim, row, check):
         readback.expect_close(row["length"], perimeter, check + "/perimeter", 1e-6 * perimeter)
 
 
-def _join(tx, sk, curves, join):
+def _ends(prim) -> dict:
+    """Sketch-local end points of a line or arc primitive."""
+    if prim[0] == "line":
+        return {"start": prim[1], "end": prim[2]}
+    if prim[0] == "arc":
+        _, c, r, s, e = prim
+        return {"start": _arc_end(c, r, s), "end": _arc_end(c, r, e)}
+    return {}
+
+
+def _meeting(a, b) -> tuple[str, str]:
+    """The ends of primitives ``a`` and ``b`` that meet: ``("end", "start")`` unless an
+    arc runs against the order (a rounded polyline's clockwise corner)."""
+    ea, eb = _ends(a), _ends(b)
+    if not ea or not eb:
+        return "end", "start"
+    return min(
+        ((wa, wb) for wa in ("end", "start") for wb in ("start", "end")),
+        key=lambda pair: geom.dist(ea[pair[0]], eb[pair[1]]),
+    )
+
+
+def _join(tx, sk, curves, join, prims=None):
     """Coincident constraints between consecutive curves of a closed shape (``loop``) or of
     an open polyline (``chain``)."""
     with native(default="NX_BUILD_FAILED"):
         for k, curve in enumerate(curves if join == "loop" else curves[:-1]):
-            nxt = curves[(k + 1) % len(curves)]
+            j = (k + 1) % len(curves)
+            nxt = curves[j]
+            wa, wb = _meeting(prims[k], prims[j]) if prims else ("end", "start")
             sk.sketch.CreateCoincidentConstraint(
-                ksketch.constraint_geometry(tx, curve, "end"),
-                ksketch.constraint_geometry(tx, nxt, "start"),
+                ksketch.constraint_geometry(tx, curve, wa),
+                ksketch.constraint_geometry(tx, nxt, wb),
             )
 
 
@@ -565,6 +682,34 @@ def check_curves(curves, field="/curves"):
     plans = [plan(item, f"{field}/{i}") for i, item in enumerate(items)]
     ksketch.require_room(None, None, plan_size(plans), field)
     return plans
+
+
+STRAIGHT_DEGREES = 2.0  # an arc sweeping less, or a polyline bending less, is nearly straight
+
+
+def nearly_straight(plans) -> list[str]:
+    """Notes on curves that are almost straight: an arc sweeping under 2 degrees, a
+    polyline vertex bending under 2 degrees. Extruded or turned into sheet metal they give
+    faintly curved faces and edges that are not straight (NX type other), where a flange or
+    a straight-edge selection then fails."""
+    notes = []
+    for i, (prims, _join) in enumerate(plans):
+        lines = [p for p in prims if p[0] == "line"]
+        for k, prim in enumerate(prims):
+            if prim[0] == "arc" and prim[4] - prim[3] < STRAIGHT_DEGREES:
+                notes.append(f"curves/{i}: arc {k} sweeps only {prim[4] - prim[3]:.3g} deg "
+                             f"(radius {prim[2]:.6g}): nearly straight; use a line, or "
+                             "polyline radius for rounded corners")  # fmt: skip
+        for a, b in zip(lines, lines[1:], strict=False):
+            if geom.dist(a[2], b[1]) > geom.tol(a[2], b[1]):
+                continue
+            u, v = _unit2(a[2], a[1]), _unit2(b[2], b[1])
+            bend = math.degrees(math.acos(max(-1.0, min(1.0, u[0] * v[0] + u[1] * v[1]))))
+            if 0 < bend < STRAIGHT_DEGREES:
+                notes.append(f"curves/{i}: the polyline bends only {bend:.3g} deg at "
+                             f"{[round(c, 6) for c in a[2]]}: nearly straight; drop the point "
+                             "(sheet-metal flanges need straight edges)")  # fmt: skip
+    return notes[:5]
 
 
 def plan_size(plans) -> int:
@@ -632,7 +777,7 @@ def add_curves(tx, sketch, plans, construction=False, connect=False, keep=False)
             tx.checkpoint(done=i, total=len(plans))
             group = [_make(tx, sk, prim) for prim in prims]
             if join and len(group) > 1:
-                _join(tx, sk, group, join)
+                _join(tx, sk, group, join, prims)
             made.append(group)
         connected = _connect(tx, sk, plans, made) if connect else None
         with native(default="NX_UPDATE_FAILED"):
@@ -706,12 +851,14 @@ def nx_create_sketch_curves(
     ] = False,
 ) -> CurvesData:
     """Add 1-100 curves to a sketch (sketch-local; part units, degrees), at most 500 per
-    sketch. Fields: line start, end; polyline points, closed; spline points, closed,
-    start/end_tangent; arc center, radius, start_angle, end_angle (CCW); circle center,
-    radius; ellipse center, major/minor_radius; rectangle corner1, corner2; polygon center,
+    sketch. Fields: line start, end; polyline points, closed, radius/radii (corners);
+    spline points, closed, start/end_tangent; arc center, radius, start/end_angle (CCW);
+    circle center, radius; ellipse center, major/minor_radius; rectangle corner1, corner2; polygon center,
     sides, radius; slot center, width, height; rounded_rectangle center, width, height,
     radius. Items are not joined to each other unless connect."""
     plans = check_curves(curves)
+    for note in nearly_straight(plans):
+        tx.warn("NX_NOTE", note)
     with tx.checks():  # a sketch NX would answer with its blocking large-sketch dialog
         ksketch.require_room(tx, ksketch.resolve(tx, sketch), plan_size(plans))
     tx.frame = "sketch_local"
