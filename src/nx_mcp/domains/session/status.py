@@ -191,6 +191,7 @@ class WorkspaceInfo(TypedDict):
     absolute_paths: str
     reserved: str
     current_directory: str
+    update: str | None  # a newer NXonaut release and where to get it, else None
 
 
 class RunningInfo(TypedDict):
@@ -249,7 +250,17 @@ class CancelData(TypedDict):
 
 
 def workspace_info(root) -> WorkspaceInfo:
-    return {"root": str(root), **RULES}  # type: ignore[typeddict-item]  # RULES holds the other fields
+    return {"root": str(root), **RULES, "update": _update_notice(root)}  # type: ignore[typeddict-item]  # RULES holds the other fields
+
+
+def _update_notice(root) -> str | None:
+    """The panel's line on a newer NXonaut release (cached daily check), else None."""
+    try:
+        from nx_mcp.kit import updates
+
+        return updates.notice(Path(root))
+    except Exception:  # a status read never fails on this detail
+        return None
 
 
 def _part(session_part, root, row=None, units=None) -> PartInfo | None:

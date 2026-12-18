@@ -46,7 +46,8 @@ async def async_main() -> None:
         stream=sys.stderr,
     )
 
-    from nx_mcp import nx_setup, updates
+    from nx_mcp import nx_setup
+    from nx_mcp.kit import updates
 
     nx_setup.prepare(default_workspace())
     updates.start(default_workspace())
