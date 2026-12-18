@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased (1.3.0)
+
+**Added**
+- `nx_create_features_from_body` (reverse engineering): an imported solid without history
+  (STEP, Parasolid) is rebuilt as native features beside it. A turned part becomes one
+  fully constrained half-profile revolved once, a prismatic part one fully constrained
+  profile (outline, cut-outs, holes) extruded; the volumes are compared. Fillets come
+  back as sharp corners and are listed with radius and corner for `nx_create_blend`;
+  other shapes (cross holes, pockets, steps, freeform) are refused with the faces that
+  do not fit. `build: false` returns the plan (`nx_run_batch` steps). Hidden until its
+  acceptance scenario has run on live NX.
+
+**Changed**
+- Layers: every new sketch (with its curves) goes on layer 21 and every datum plane,
+  axis, point and coordinate system on layer 61, apart from the bodies on layer 1
+  (design-rule topic `layers`; the engineer sets other numbers or `off`). Drawing views
+  first move the part's sketches, curves (41) and datums off the body layer, then hide
+  those layers per view, so drawings show no sketches, datums or coordinate systems
+  (also components' datums on those layers). Not yet run on live NX.
+
 ## 1.1.0 (2026-12-14)
 
 From the improvement list collected while building a six-part sheet-metal housing with

@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `bfdc0aa09795716e5046c53bab957c18739f0f2dc2b9caae9dc102a16dc4146b`.
+Canonical SHA-256 (catalogue evidence): `2779abb2fade4caac3ec52df7f923359f3e812aa56c2667cc300563d332c6b88`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 19 |
+| Experimental | 20 |
 
 ## Catalogue tools
 
@@ -78,6 +78,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_face_copy | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
 | nx_create_face_label | Native-tested | modeling | model | v2406: all variants; 8 checks in acceptance/modeling/sync_labels.json |
 | nx_create_face_paste | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
+| nx_create_features_from_body | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_fill_hole | Native-tested | freeform | model | v2406: all variants; 29 checks in acceptance/freeform/fill_hole.json |
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
 | nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json |

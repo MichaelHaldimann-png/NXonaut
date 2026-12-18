@@ -661,7 +661,7 @@ class ControlPanel:
             gdi.SetTextColor(dc, THEME["muted"])
             sub = "AI agent for Siemens NX"
             try:
-                from nx_mcp.updates import installed_version
+                from nx_mcp.kit.updates import installed_version
 
                 version = installed_version()
                 sub += f" · v{version}" if version else ""
@@ -1517,7 +1517,7 @@ class InteractiveHost:
     def update_line(self) -> str | None:
         """The panel's line on a newer NXonaut release (``updates.notice``), else None."""
         try:
-            from nx_mcp import updates
+            from nx_mcp.kit import updates
 
             root = getattr(self, "root", None)
             return updates.notice(Path(root)) if root else None
