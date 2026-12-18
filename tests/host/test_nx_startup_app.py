@@ -7,6 +7,7 @@ nx_mcp.interactive; native window/timer calls are not exercised here.
 
 import importlib.util
 import json
+import os
 import sys
 import types
 from pathlib import Path
@@ -19,6 +20,8 @@ BOOTSTRAP = Path(__file__).resolve().parents[2] / "nx_app" / "startup" / "nx_mcp
 def load(tmp_path, monkeypatch, dev=True):
     monkeypatch.setenv("NX_MCP_WORKSPACE", str(tmp_path))
     monkeypatch.setenv("NX_MCP_DEV", "1" if dev else "0")
+    # The NX instance registry (nx_mcp.instances) of this test, not the user's.
+    monkeypatch.setenv("NX_MCP_BRIDGE_DESCRIPTOR", str(tmp_path / "registry" / "bridge.json"))
     spec = importlib.util.spec_from_file_location("nx_mcp_startup_under_test", BOOTSTRAP)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -42,17 +45,19 @@ class FakeHost:
         self.stopped = True
 
 
-def fake_interactive(started, fail=False):
+def fake_interactive(started, fail=False, instances=None):
     module = types.ModuleType("nx_mcp.interactive")
     module._host = None
     module.import_nxopen_namespaces = lambda: []
 
-    def start(workspace, descriptor, resident, *, dev, driver):
+    def start(workspace, descriptor, resident, *, dev, driver, instance=None):
         if fail:
             raise SyntaxError("bad edit")
         assert resident and driver == "startup"
         module._host = FakeHost()
         started.append(dev)
+        if instances is not None:
+            instances.append(instance)
 
     module.start = start
     return module
@@ -78,6 +83,23 @@ def test_host_starts_once_nx_has_a_window_and_ticks(tmp_path, monkeypatch):
     assert started == [True] and host.ticks == 1 and host.mode == "auto"
     state = json.loads((tmp_path / ".nx-mcp" / "dev-state.json").read_text())
     assert state["ok"] and state["driver"] == "startup" and state["generation"] == 1
+
+
+def test_a_second_nx_claims_instance_2_and_its_own_state_folder(tmp_path, monkeypatch):
+    registry = tmp_path / "registry" / "instances"
+    registry.mkdir(parents=True)
+    # NX 1 runs in another process that is alive (this test's parent).
+    (registry / "nx-1.json").write_text(json.dumps({"pid": os.getppid(), "port": 1}))
+    app = load(tmp_path, monkeypatch)
+    started, ids = [], []
+    monkeypatch.setattr(app, "purge_nx_mcp", lambda: None)
+    monkeypatch.setitem(sys.modules, "nx_mcp.interactive", fake_interactive(started, instances=ids))
+    monkeypatch.setattr(app.importlib, "import_module", lambda name: sys.modules[name])
+    monkeypatch.setattr(app, "nx_has_main_window", lambda: True)
+    app.tick()
+    assert ids == ["2"] and app.state["instance"] == "2"
+    state = json.loads((tmp_path / ".nx-mcp" / "nx-2" / "dev-state.json").read_text())
+    assert state["ok"] and not (tmp_path / ".nx-mcp" / "dev-state.json").exists()
 
 
 def test_dev_restart_starts_a_new_host_and_survives_bad_code(tmp_path, monkeypatch):
