@@ -1,0 +1,228 @@
+{
+ "covers": {
+  "nx_create_hole": [
+   "simple"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "blk_sk",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$blk_sk.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       0
+      ],
+      "corner2": [
+       60,
+       40
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$blk_sk.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "save": "blk",
+   "args": {
+    "sketch": "$blk_sk.data.sketch.id",
+    "end": {
+     "type": "distance",
+     "value": 20
+    }
+   },
+   "setup": true
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top",
+   "args": {
+    "owner": "$blk.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "side",
+   "args": {
+    "owner": "$blk.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     1,
+     0,
+     0
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "x"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "args": {
+    "faces": [
+     "$top.data.items.0.id",
+     "$side.data.items.0.id"
+    ],
+    "positions": [
+     [
+      10,
+      10,
+      20
+     ],
+     [
+      60,
+      20,
+      10
+     ]
+    ],
+    "diameter": 4,
+    "depth": 5,
+    "order": "lowest"
+   },
+   "expect": {
+    "ok": true,
+    "data.positions": {
+     "count": 2
+    },
+    "data.directions": {
+     "close": [
+      [
+       0,
+       0,
+       -1
+      ],
+      [
+       -1,
+       0,
+       0
+      ]
+     ],
+     "tol": 1e-09
+    },
+    "data.nominal": {
+     "close": 135.73122244528986,
+     "tol": 1e-06
+    },
+    "data.removed": {
+     "close": 135.73122244528986,
+     "tol": 0.001
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "bottom",
+   "args": {
+    "owner": "$blk.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     -1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_shell",
+   "setup": true,
+   "args": {
+    "body": "$blk.data.bodies.0.id",
+    "thickness": 2,
+    "remove_faces": [
+     "$bottom.data.items.0.id"
+    ]
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top2",
+   "args": {
+    "owner": "$blk.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "args": {
+    "face": "$top2.data.items.0.id",
+    "positions": [
+     [
+      40,
+      25,
+      20
+     ]
+    ],
+    "diameter": 5,
+    "depth": "until_next"
+   },
+   "expect": {
+    "ok": true,
+    "data.depth": null,
+    "data.nominal": null,
+    "data.removed": {
+     "close": 39.269908169872416,
+     "tol": 0.05
+    }
+   }
+  }
+ ]
+}

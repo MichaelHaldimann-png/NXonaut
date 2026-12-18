@@ -17,6 +17,9 @@ NX 2406 findings encoded here:
 - Align is a Touch constraint with co-alignment (the classic mate "align"). On a
   cylindrical or conical face it references the axis (``usesAxis``): on the faces
   themselves NX 2512 made two cylinders of different radius tangent, not coaxial.
+  NX reads a Touch as co-aligned when it infers that alignment (NX 2512: a planar face
+  tangent to a cylindrical one, a seat on round tubes) or when asked for ``same``; a
+  requested touch then stays a touch (it was read back as align and rolled back).
 - Align/Lock aligns two axes and locks the rotation about them: a cylindrical face
   gives its axis (``usesAxis``), an edge its own line or circle axis.
 - Fit takes two faces of equal radius; Bond welds the components (its references
@@ -516,6 +519,7 @@ def _arguments(type, given, alignment):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create assembly constraint",
     summary={
         "fix": "Fix {component}",
@@ -628,6 +632,8 @@ def nx_create_assembly_constraint(
                 requested=type,
             )  # fmt: skip
     out = record(tx, constraint)
+    if type == "touch" and out["type"] == "align":
+        out["type"] = "touch"  # co-aligned (asked, or NX's inference on a plane-cylinder pair)
     readback.expect(out["type"] == type, "type", actual=out["type"])
     if number is not None:
         readback.expect_close(out.get("value", float("nan")), number, "value")

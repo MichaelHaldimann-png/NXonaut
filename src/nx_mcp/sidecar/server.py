@@ -36,6 +36,7 @@ from pydantic import ValidationError
 from nx_mcp.core import catalogue, evidence
 from nx_mcp.core.catalogue import CatalogueError
 from nx_mcp.core.errors import NXError
+from nx_mcp.kit import scripting
 from nx_mcp.sidecar import artifacts, design_rules, gateways, proxy, schema
 from nx_mcp.sidecar.proxy import CatalogueProxy, failure, result
 
@@ -76,10 +77,10 @@ AGENT_INSTRUCTIONS = (
     "Options match in any case or spacing ('Through All'). When two or more parts are loaded, "
     "add the target part's file name to the arguments of every call without refs, the listed "
     'core tools included: {"part": "housing", ...}; nx_list_parts lists them. Before a part '
-    "or drawing read nx_get_design_rules (manufacturing, naming, then the process and drawing, "
-    "shaft or threads topic) and run its checks before done; save a convention the engineer "
-    "corrects with nx_save_design_rule once they agree. Long jobs: start intent with '[3/7] ' "
-    "for the panel's progress bar."
+    "or drawing read nx_get_design_rules (manufacturing, modelling, workflow, naming, then "
+    "process, drawing, shaft or threads) and run its checks before done; save a convention "
+    "the engineer corrects with nx_save_design_rule once they agree. Long jobs: intent "
+    "'[3/7] ...' shows the panel's progress bar."
 )
 # Every tool that can be called without references lists ``part`` in its schemas (the
 # ref-less core tools in the agent listing, every such tool in nx_get_tool_schemas and the
@@ -96,6 +97,9 @@ NOT_AVAILABLE_RANK, NOT_AVAILABLE_ROWS = 3, 3
 # words than this, or joining tasks (``,`` ``;`` ``+`` "and" "then"), earns a hint to split
 # the tasks into ``queries`` (a long single task, "assembly constraints status", does not).
 FIND_LIMIT, QUERIES_LIMIT, MAX_QUERY_WORDS = 10, 5, 5
+# nx_find_tools: saved snippets listed per query; words that list them all.
+SNIPPETS_LISTED = 10
+SCRIPT_WORDS = frozenset({"script", "snippet", "journal", "macro"})
 # nx_find_tools on an untested NX build: said once per connection or listing change, on a
 # first page (``listing.note``).
 UNTESTED_NOTE = (
@@ -466,7 +470,7 @@ class Surface:
         if spellings:
             notes["did_you_mean"] = spellings  # searched for words no tool matches
         count = len(gateways.query_words(query))
-        if count > MAX_QUERY_WORDS or (partial and count > 2 and TASK_JOINS.search(query)):
+        if count > MAX_QUERY_WORDS or (count > 2 and TASK_JOINS.search(query)):
             notes["hint"] = (
                 "One task per query: for several tasks pass queries, e.g. "
                 "['revolve profile', 'pattern circular', 'unite bodies']"
@@ -492,6 +496,11 @@ class Surface:
         if hidden and not request.offset:
             data["not_available"] = hidden
         data.update(self._notes(request.query, partial, spellings))
+        snippets = self._snippets(request.query)
+        if snippets and not request.offset:
+            data["snippets"] = snippets
+        if request.schemas and not request.offset:
+            self._inline_schemas(data, [r["name"] for r in data["tools"]][: request.schemas])
         if not hits:  # never just empty: the domains to browse instead
             data["domains"] = self._domains(request.effect)
             data["hint"] = (
@@ -531,8 +540,14 @@ class Surface:
             if hidden and not request.offset:
                 item["not_available"] = hidden
             item.update(self._notes(query, partial, spellings))
+            snippets = self._snippets(query)
+            if snippets and not request.offset:
+                item["snippets"] = snippets
             results.append(item)
         data: dict[str, Any] = {"results": results, "call_with": self.call_with()}
+        if request.schemas and not request.offset:
+            tops = [item["tools"][0]["name"] for item in results if item["tools"]]
+            self._inline_schemas(data, list(dict.fromkeys(tops))[: request.schemas])
         if any(not item["total"] for item in results):
             data["hint"] = "Some queries match no tool: try other words, or an empty query"
         listing = self.build_note(first=not request.offset)
@@ -546,6 +561,31 @@ class Surface:
                 "data": data,
             }
         )
+
+    def _inline_schemas(self, data: dict[str, Any], names: list[str]) -> None:
+        """``schemas``: the named hits' nx_get_tool_schemas entries in the same answer, so
+        an agent that will call the top hit skips one round trip."""
+        entries = [e for e in (self.describe(n, False) for n in names) if e]
+        if entries:
+            data["schemas"] = entries
+
+    def _snippets(self, query: str) -> list[dict[str, Any]]:
+        """Saved NX Open snippets (``<workspace>/.nxonaut/snippets``) matching ``query``:
+        run with nx_run_journal ``snippet``. Only for a query that names scripts or shares a
+        word with a snippet; never raises."""
+        try:
+            root = getattr(self.workspace, "root", None)
+            if root is None or not query.strip():
+                return []
+            rows = scripting.find_snippets(root, query)
+            if not rows and set(gateways.words(query)) & SCRIPT_WORDS:
+                rows = scripting.list_snippets(root)
+        except Exception:  # noqa: BLE001 - a listing never fails the search
+            return []
+        return [
+            {**row, "call_with": {"tool": "nx_run_journal", "arguments": {"snippet": row["name"]}}}
+            for row in rows[:SNIPPETS_LISTED]
+        ]
 
     def _domains(self, effect) -> list[dict[str, Any]]:
         """The domains with their tool counts and a few key tools each."""

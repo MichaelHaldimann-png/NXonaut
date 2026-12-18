@@ -114,10 +114,14 @@ def _record(services, spec, target, tx, loaded_before, now) -> None:
         spec.effect == "session" and getattr(tx, "children", None)
     )
 
+    by_load = _by_load(services)
+
     def stamp(
         key, *, worked: bool, loaded: bool = False, made: bool = False, saved: bool = False
     ) -> None:
         entry = entries.setdefault(key, {})
+        if worked and (saved or changes or made or spec.name == SAVE):
+            by_load.discard(key)  # saved or changed by a call: no longer only the load's
         if worked:
             # worked in (component_reason, RECENT_SECONDS): saves and exports too
             entry.update(at=now, tool=spec.name, operation_id=operation_id)
@@ -143,10 +147,14 @@ def _record(services, spec, target, tx, loaded_before, now) -> None:
         # keeps what it was)
         opened = spec.effect == "session" and new
         stamp(key, worked=True, made=not opened, saved=opened)
+        if opened and getattr(worked_in, "IsModified", False):
+            by_load.add(key)
     if loaded_before is not None:
         loaded = [p for p in services.parts() or [] if _tag(p) not in loaded_before]
         for part in loaded:
             stamp(services.part_key(part), worked=False, loaded=True)
+            if spec.effect == "session" and getattr(part, "IsModified", False):
+                by_load.add(services.part_key(part))
         if target is None and worked_in is None and loaded:
             stamp(services.part_key(loaded[0]), worked=True, made=True)
     for key in [k for k, e in entries.items() if now - _newest(e) > 2 * BUSY_SECONDS]:
@@ -156,6 +164,24 @@ def _record(services, spec, target, tx, loaded_before, now) -> None:
     for key in [k for k in owners if k not in live]:  # closed parts
         owners.pop(key, None)
     persist(services)
+
+
+BY_LOAD = "_modified_by_load"  # Services attribute: keys of parts only NX's load modified
+
+
+def _by_load(services) -> set:
+    return services.__dict__.setdefault(BY_LOAD, set())
+
+
+def modified_by_load(services, part) -> bool:
+    """Whether ``part`` is modified only because NX updated it while an open loaded it
+    (no call changed or saved it since): saving it is rarely wanted."""
+    try:
+        return bool(getattr(part, "IsModified", False)) and services.part_key(part) in _by_load(
+            services
+        )
+    except Exception:
+        return False
 
 
 def _newest(entry: dict) -> float:

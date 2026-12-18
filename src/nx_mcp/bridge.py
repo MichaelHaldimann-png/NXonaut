@@ -96,7 +96,7 @@ COST_RUN_SECONDS = {"heavy": 330.0, "long": 1830.0}
 READ_QUEUE_TIMEOUT = 30.0
 # A development snippet (``nx_dev_python``, development NX host only) stops itself after
 # its ``timeout`` argument (seconds of run time; 0: no limit), DEV_PYTHON_TIMEOUT when
-# omitted, at most DEV_PYTHON_TIMEOUT_MAX (``host/watchdog.py``). The bridge waits that
+# omitted, at most DEV_PYTHON_TIMEOUT_MAX (``kit/watchdog.py``). The bridge waits that
 # long plus DEV_PYTHON_MARGIN for its answer.
 DEV_PYTHON = "nx_dev_python"
 DEV_PYTHON_TIMEOUT = 120.0

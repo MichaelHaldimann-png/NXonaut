@@ -647,6 +647,30 @@ def capture_clutter(tx, part) -> list:
     return [v for v in values if not bool(getattr(v, "IsBlanked", True))]
 
 
+def is_assembly(part) -> bool:
+    """Whether ``part`` has components (a root component)."""
+    root = getattr(getattr(part, "ComponentAssembly", None), "RootComponent", None)
+    return root is not None
+
+
+def hide_component_datums(tx, part) -> bool:
+    """Hide the datums (datum CSYS, planes, axes) of every component of assembly ``part``
+    with NX's Show and Hide by type (``DisplayManager.HideByType``, scope any in
+    assembly). Runs under the caller's scratch undo mark, which shows them again. False
+    when ``part`` has no components or this NX has no such call."""
+    manager = getattr(tx.session, "DisplayManager", None)
+    hide = getattr(manager, "HideByType", None)
+    scope = getattr(getattr(getattr(tx.nx, "DisplayManager", None), "ShowHideScope", None),
+                    "AnyInAssembly", None)  # fmt: skip
+    if not is_assembly(part) or hide is None or scope is None:
+        return False
+    try:
+        hide("SHOW_HIDE_TYPE_DATUMS", scope)
+    except Exception:  # noqa: BLE001 - a capture without it still works
+        return False
+    return True
+
+
 # ---- dynamic sections -----------------------------------------------------------------------
 
 

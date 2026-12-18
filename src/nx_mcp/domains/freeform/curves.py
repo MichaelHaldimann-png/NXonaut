@@ -146,6 +146,7 @@ def _verify(tx, spline, points, method, degree, periodic) -> _Shape:
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create spline",
     summary={
         "through_points": "Spline through {points}",

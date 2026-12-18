@@ -1,0 +1,373 @@
+{
+ "covers": {
+  "nx_create_extrude": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "s1",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$s1.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       0
+      ],
+      "corner2": [
+       20,
+       10
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$s1.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "save": "single",
+   "args": {
+    "sketch": "$s1.data.sketch.id",
+    "end": 5,
+    "offset": 2
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.bodies": {
+     "count": 1
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$single.data.bodies.0.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min": {
+     "close": [
+      -2,
+      -2,
+      0
+     ],
+     "tol": 0.0001
+    },
+    "data.max": {
+     "close": [
+      22,
+      12,
+      5
+     ],
+     "tol": 0.0001
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "s2",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$s2.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       40,
+       0
+      ],
+      "corner2": [
+       60,
+       10
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$s2.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "save": "wall",
+   "args": {
+    "sketch": "$s2.data.sketch.id",
+    "end": 5,
+    "offset": [
+     1,
+     2
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.bodies": {
+     "count": 1
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$wall.data.bodies.0.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min": {
+     "close": [
+      38,
+      -2,
+      0
+     ],
+     "tol": 0.0001
+    },
+    "data.max": {
+     "close": [
+      62,
+      12,
+      5
+     ],
+     "tol": 0.0001
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "s3",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$s3.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       30
+      ],
+      "corner2": [
+       20,
+       50
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$s3.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "save": "tapered",
+   "args": {
+    "sketch": "$s3.data.sketch.id",
+    "end": 5,
+    "draft": 10
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 1828.8549,
+     "tol": 0.01
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$tapered.data.bodies.0.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min": {
+     "close": [
+      0,
+      30,
+      0
+     ],
+     "tol": 0.0001
+    },
+    "data.max": {
+     "close": [
+      20,
+      50,
+      5
+     ],
+     "tol": 0.0001
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "s4",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$s4.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       70
+      ],
+      "corner2": [
+       40,
+       90
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$s4.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "save": "blk",
+   "setup": true,
+   "args": {
+    "sketch": "$s4.data.sketch.id",
+    "end": 10
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "s5",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      0,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$s5.data.sketch.id",
+    "curves": [
+     {
+      "type": "line",
+      "start": [
+       5,
+       80
+      ],
+      "end": [
+       35,
+       80
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$s5.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "save": "groove",
+   "args": {
+    "sketch": "$s5.data.sketch.id",
+    "end": 1.4,
+    "direction": "-z",
+    "offset": [
+     -1.5,
+     1.5
+    ],
+    "draft": 45,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$blk.data.bodies.0.id"
+     ]
+    }
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 7935.0213,
+     "tol": 0.01
+    }
+   }
+  }
+ ]
+}

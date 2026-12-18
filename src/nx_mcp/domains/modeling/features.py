@@ -19,6 +19,7 @@ from nx_mcp.core.types import (
     Combine,
     Direction,
     Doc,
+    Items,
     Length,
     Limit,
     LimitDistance,
@@ -60,6 +61,10 @@ def _limit_text(limit, say) -> str:
 
 def _extrude_summary(a, say) -> str:
     text = f"Extrude {say('sketch')} {_limit_text(a['end'], say)}"
+    if a.get("offset") is not None:
+        text += " offset"
+    if a.get("draft") is not None:
+        text += f" draft {a['draft']}"
     if a.get("combine"):
         text += " " + a["combine"]["operation"]
     return text
@@ -87,6 +92,52 @@ def _sketch_direction(tx, sk, value, origin):
         return smart, want
     want = select.direction(tx, value, "/direction")
     return builders.direction(tx, want, origin, "/direction"), want
+
+
+def _offset_args(offset):
+    """``(FeatureOffset type name, start, end)`` of ``offset``, or None: one distance is a
+    single offset, ``[a, b]`` a two-sided one (symmetric when ``a == -b``)."""
+    if offset is None:
+        return None
+    if not isinstance(offset, list):
+        if float(offset) == 0:
+            fail("NX_INVALID_ARGUMENT", "offset must not be 0", field="/offset")
+        return "SingleOffset", None, offset
+    start, end = offset
+    if float(end) <= float(start):
+        fail(
+            "NX_INVALID_ARGUMENT",
+            f"offset [a, b] needs a < b: got [{float(start):.6g}, {float(end):.6g}]",
+            field="/offset",
+        )
+    if abs(float(start) + float(end)) <= 1e-9:
+        return "SymmetricOffset", None, end
+    return "TwoSidedOffset", start, end
+
+
+def _set_offset(tx, b, offset):
+    """Offset the profile (NX Extrude > Offset); refused where this build lacks it."""
+    kind, start, end = offset
+    gu = tx.nx.GeometricUtilities  # journals: NXOpen.GeometricUtilities.Type.SingleOffset
+    types = getattr(gu, "Type", None) or getattr(getattr(gu, "FeatureOffset", None), "Type", None)
+    member = getattr(types, kind, None)
+    if not b.has("Offset") or member is None:
+        fail("NX_UNSUPPORTED_OPTION", "This NX build offers no extrude offset", field="/offset")
+    b.Offset.Option = member
+    if start is not None:
+        expr.drive(b.Offset.StartOffset, start)
+    expr.drive(b.Offset.EndOffset, end)
+
+
+def _set_draft(tx, b, angle):
+    """Taper the side faces from the sketch plane (NX Extrude > Draft > From Section)."""
+    types = getattr(getattr(tx.nx.GeometricUtilities, "SimpleDraft", None), "SimpleDraftType", None)
+    member = getattr(types, "SimpleFromProfile", None)
+    if not b.has("Draft") or member is None:
+        fail("NX_UNSUPPORTED_OPTION", "This NX build offers no extrude draft", field="/draft")
+    b.Draft.DraftOption = member
+    expr.drive(b.Draft.FrontDraftAngle, angle)
+    expr.drive(b.Draft.BackDraftAngle, angle)
 
 
 class ExtrudeData(common.FeatureData, total=False):
@@ -135,6 +186,7 @@ def _principal(vector):
     requires=("work_part", "no_active_sketch"),
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_run_batch steps (decision 6, 2026-11-26)
     example={"sketch": "s:3", "end": "10 mm", "direction": "-z"},
     # NX 2406 refuses a through-all extrude in a part that is not displayed ("Incorrect
     # object for this operation", live 2026-10-12); distance and until-face limits work.
@@ -149,9 +201,15 @@ def nx_create_extrude(
     symmetric: Annotated[bool, Doc("end distance to both sides; omit start")] = False,
     direction: Direction | None = None,
     combine: Combine | None = None,
+    offset: Annotated[
+        Length | Annotated[list[Length], Items(2, 2)] | None,
+        Doc("Profile offset d, or [a, b] wall"),
+    ] = None,
+    draft: Annotated[Angle | None, Doc("Side taper angle")] = None,
 ) -> ExtrudeData:
     """Extrude a sketch along its normal or a direction, as a new body or combined with bodies.
-    Through all needs combine; an open profile makes a sheet. volume: result bodies' total."""
+    Through all needs combine; an open profile makes a sheet.
+    volume: result bodies' total."""
     value_field = "/end" if not isinstance(end, dict) else "/end/value"
     end_limit: dict = _as_limit(end)
     start_limit: dict = _as_limit(start) or dict(ZERO)
@@ -178,6 +236,9 @@ def nx_create_extrude(
         )
     if "through_all" in (start_limit["type"], end_limit["type"]) and combine is None:
         fail("NX_INVALID_ARGUMENT", "through_all needs combine targets", field="/combine")
+    offset = _offset_args(offset)
+    if draft is not None and not -89 < float(draft) < 89:
+        fail("NX_INVALID_ARGUMENT", "draft must lie between -89 and 89 deg", field="/draft")
     common.check_combine(combine)
     sk = ksketch.resolve(tx, sketch)
     origin = geom.xyz(sk.Origin)
@@ -190,6 +251,10 @@ def nx_create_extrude(
             b.Direction, want = _sketch_direction(tx, sk, direction, origin)
             _set_limit(tx, b.Limits.StartExtend, start_limit, "/start")
             _set_limit(tx, b.Limits.EndExtend, end_limit, "/end")
+            if offset is not None:
+                _set_offset(tx, b, offset)
+            if draft is not None and float(draft) != 0:
+                _set_draft(tx, b, draft)
             builders.boolean(tx, b.BooleanOperation, combine)
             feature = b.commit()
     except NXError as error:
@@ -574,6 +639,7 @@ def _open_note(tx, section, sheet) -> None:
     requires=("work_part", "no_active_sketch"),
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_run_batch steps (decision 6, 2026-11-26)
     example={"sketch": "s:3", "axis": "z", "end_angle": 180},
 )
 def nx_create_revolve(
@@ -672,6 +738,7 @@ CORNER_SWEEP_HINT = (
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Sweep section along guide",
     summary="Sweep {section} along {guide}",
     keywords=("sweep", "swept", "sweep along guide", "pipe path", "variational sweep"),

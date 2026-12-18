@@ -204,9 +204,8 @@ def nx_get_result(
     detail: Detail = "compact",
 ) -> ResultData:
     """Page or expand a stored result by result_id without repeating the call or reaching NX.
-    field: a JSON pointer from omitted; lists and object keys page by item, text by
-    character (offset in characters, limit x 1000). References inside may be stale after
-    model changes."""
+    field: a JSON pointer from omitted; lists and keys page by item, text by character
+    (limit x 1000). Refs inside may be stale after model changes."""
     if field and not field.startswith("/"):
         field = "/" + field
     path = _file(tx.workspace.root, result_id)

@@ -39,7 +39,8 @@ runner's engineer step) has no target part: its lines name none.
 granted; never the engineer's own): file, shown (the active NX tab), tab or background,
 modified / saved / new, and the last agent step in it with its time. The list scrolls;
 "Show part" (or a double click) activates that part's NX tab (``kit.parts.activate``,
-undo marks kept): an engineer action, never an agent's. The list refreshes after each
+undo marks kept): an engineer action, never an agent's. A click on the selected line
+unselects it. The list refreshes after each
 call (``publish``).
 
 An engineer change (``_check_engineer_change``) is a change of NX's undo marks or of the
@@ -444,11 +445,13 @@ class ControlPanel:
         # Resizable (WS_THICKFRAME), opening at its minimum size: the activity list
         # grows with the window, the buttons stay at the bottom and Stop bridge at
         # the right, PAD_RIGHT inside the edge (_layout places every control).
+        # WS_CLIPCHILDREN: erasing the panel never paints over a control, so a resize
+        # leaves no stale button or list pixels behind.
         self.hwnd = self.user.CreateWindowExW(
             0x80,
             cls.lpszClassName,
             "NX MCP control",
-            0x10CC0000,
+            0x12CC0000,
             40,
             60,
             MIN_WINDOW[0],
@@ -488,6 +491,10 @@ class ControlPanel:
         self.parts = control("LISTBOX", "", 0x50A00101, ID_PARTS)
         self.show_part = control("BUTTON", "Show part", 0x50010000, ID_SHOW_PART)
         self._parts_rows: list = []
+        try:
+            self._subclass_parts()
+        except Exception as exc:
+            self.host.last_error = "Parts in use: " + str(exc)
         # The request card's answers replace "Open log" while the agent waits for
         # one. Stop sits apart so it is not hit by mistake.
         self.run_once = control("BUTTON", "Run once", 0x40010000, ID_RUN_ONCE)
@@ -528,6 +535,37 @@ class ControlPanel:
         rect = w.RECT()
         if self.user.GetClientRect(self.hwnd, ctypes.byref(rect)):
             self._layout(rect.right, rect.bottom)
+
+    def _subclass_parts(self):
+        """A click on the selected "Parts in use" line unselects it (a plain list box
+        keeps it selected). The second click of a double click (WM_LBUTTONDBLCLK)
+        selects again, so a double click still shows the part."""
+        from ctypes import wintypes as w
+
+        user = self.user
+        setter = getattr(user, "SetWindowLongPtrW", None) or user.SetWindowLongW
+        setter.restype = ctypes.c_void_p
+        setter.argtypes = [w.HWND, ctypes.c_int, ctypes.c_void_p]
+        user.CallWindowProcW.restype = ctypes.c_ssize_t
+        user.CallWindowProcW.argtypes = [ctypes.c_void_p, w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+
+        def parts_proc(hwnd, msg, wp, lp):
+            try:
+                if msg == 0x0201:  # WM_LBUTTONDOWN: the item under the mouse (LB_ITEMFROMPOINT)
+                    hit = int(user.SendMessageW(hwnd, 0x01A9, 0, lp & 0xFFFFFFFF))
+                    current = int(user.SendMessageW(hwnd, 0x0188, 0, 0))  # LB_GETCURSEL
+                    if current >= 0 and not hit >> 16 and (hit & 0xFFFF) == current:
+                        user.SendMessageW(hwnd, 0x0186, ctypes.c_size_t(-1).value, 0)
+                        user.SetFocus(hwnd)
+                        return 0
+            except Exception as exc:
+                self.host.last_error = "Parts in use: " + str(exc)
+            return user.CallWindowProcW(self._parts_default, hwnd, msg, wp, lp)
+
+        self._parts_proc = self.proc_type(parts_proc)  # kept: Windows calls it
+        self._parts_default = setter(
+            self.parts, -4, ctypes.cast(self._parts_proc, ctypes.c_void_p)
+        )  # GWLP_WNDPROC
 
     def _apply_theme(self):
         """Dark title bar, dark buttons and list, light text (Windows 10 1809+)."""
@@ -658,7 +696,7 @@ class ControlPanel:
             gdi.SetTextColor(dc, THEME["muted"])
             sub = "AI agent for Siemens NX"
             try:
-                from nx_mcp.updates import installed_version
+                from nx_mcp.kit.updates import installed_version
 
                 version = installed_version()
                 sub += f" · v{version}" if version else ""
@@ -738,6 +776,15 @@ class ControlPanel:
         move(self.show_part, 128, buttons, 110, 28, True)
         move(self.stop, right - 130, buttons, 130, 28, True)
         self.host.panel_rows = max(3, min(40, list_height // line))
+        # Repaint the whole panel once: controls moved during a large resize otherwise
+        # keep stale pixels (garbled list text, cut-off buttons).
+        try:
+            self.user.RedrawWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                               ctypes.c_void_p, ctypes.c_uint]  # fmt: skip
+            # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME
+            self.user.RedrawWindow(self.hwnd, None, None, 0x1 | 0x4 | 0x80 | 0x400)
+        except Exception:
+            pass
 
     def _message(self, hwnd, msg, wp, lp):
         try:
@@ -1473,7 +1520,7 @@ class InteractiveHost:
     def update_line(self) -> str | None:
         """The panel's line on a newer NXonaut release (``updates.notice``), else None."""
         try:
-            from nx_mcp import updates
+            from nx_mcp.kit import updates
 
             root = getattr(self, "root", None)
             return updates.notice(Path(root)) if root else None
@@ -1491,10 +1538,11 @@ class InteractiveHost:
             build = getattr(getattr(self, "services", None), "build", None)
             if build is None or evidence.known_build(evidence.build_key(build)):
                 return None  # no NX services yet, or a tested build
-            shown = evidence.build_label(build)
             if read_only_reason():
+                shown = evidence.build_label(build)
                 return f"⚠  {shown} is not yet tested with NX MCP: the agent may only read"
-            return f"⚠  {shown} is not yet tested with NX MCP: agent steps run unverified"
+            # Agent steps run as usual: no badge (the engineer asked for none, 2026-12-13).
+            return None
         except Exception:
             return None
 
@@ -1513,8 +1561,6 @@ class InteractiveHost:
             title = f"{product} — {label} · agent waiting for you"
         else:
             title = f"{product} — {label}"
-        if self.untested_line():
-            title += " · untested NX build"
         # Only Ask me first holds calls for an answer: Auto never shows a card.
         card = "ask" if self.waiting_count and not self.requested_mode else None
         return self.panel_text(), title, self.requested_mode or self.mode, card
@@ -1832,7 +1878,7 @@ class InteractiveHost:
                 self.last_error = "UI status publication failed: " + str(exc)
             watch = self._watch_dialogs(refuse=not _read_only(method))
             result = dispatch.execute(self.services, method, params)
-            self._report_dialogs(result, watch.stop())
+            self._report_dialogs(result, watch.stop(), answered=watch.closed)
             watch = None
             self.completed += 1
             part = self.session.Parts.Display
@@ -1861,7 +1907,7 @@ class InteractiveHost:
             self.last_error = str(problem)
             error = problem
             if watch is not None:
-                self._report_dialogs(None, watch.stop(), error=problem)
+                self._report_dialogs(None, watch.stop(), error=problem, answered=watch.closed)
             if problem is raised:
                 raise
             raise problem from raised
@@ -1921,7 +1967,10 @@ class InteractiveHost:
             return dialogs.scan(host_disabled=disabled)
 
         open_now = scan()
-        info = [d for d in open_now if dialogs.closable(d)]
+        # Auto mode answers harmless NX dialogs with OK (``dialogs.closable``); in Ask me
+        # first every dialog waits for the engineer.
+        auto = self.mode == "auto"
+        info = [d for d in open_now if dialogs.closable(d)] if auto else []
         if info and refuse and len(info) == len(open_now):
             for dialog in info:  # pure information: OK, then the agent retries
                 with contextlib.suppress(Exception):
@@ -1930,7 +1979,7 @@ class InteractiveHost:
             raise NXError(
                 "NX_MODAL_DIALOG_OPEN",
                 dialogs.message(open_now, still_open=True),
-                hint="NX MCP closed this NX information dialog with OK: retry",
+                hint="NX MCP answered this harmless NX dialog with OK (Auto mode): retry",
                 details={"mutation_outcome": "not_started",
                          "dialogs": [d.row() for d in open_now]},
             )  # fmt: skip
@@ -1951,14 +2000,14 @@ class InteractiveHost:
             on_gone=self._dialog_gone,
             on_stuck=self._dialog_stuck,
             on_closed=self._dialog_closed,
-            closer=dialogs.press_ok,
+            closer=dialogs.press_ok if auto else None,
             scanner=scan,
         ).start()
 
     def _dialog_closed(self, dialog):
-        """An NX information dialog NX MCP closed with OK (``dialogs.closable``): logged."""
+        """A harmless NX dialog NX MCP answered with OK (``dialogs.closable``): logged."""
         try:
-            self.activity.dialog_closed(dialog.title)
+            self.activity.dialog_closed(dialog.title, dialog.text)
         except Exception as exc:
             self.last_error = "Activity history: " + str(exc)
 
@@ -2110,11 +2159,23 @@ class InteractiveHost:
         except Exception as exc:
             self.last_error = "Cannot answer the blocked call: " + str(exc)
 
-    def _report_dialogs(self, result, seen, error=None):
-        """Name the dialogs a call opened in its result (or error); never clicks them."""
+    def _report_dialogs(self, result, seen, error=None, answered=()):
+        """Name the dialogs a call opened in its result (or error): ``answered`` the ones
+        NX MCP answered with OK (warning ``NX_DIALOG_ANSWERED``), ``seen`` the rest."""
+        from nx_mcp.host import dialogs
+
+        if answered:
+            text = dialogs.answered_message(list(answered))
+            warning = {"code": "NX_DIALOG_ANSWERED", "message": text}
+            if isinstance(result, dict):
+                result.setdefault("warnings", []).append(warning if "ok" in result else text)
+            details = getattr(error, "details", None)
+            if isinstance(details, dict):
+                envelope = details.get("envelope")
+                if isinstance(envelope, dict):
+                    envelope.setdefault("warnings", []).append(warning)
         if not seen:
             return
-        from nx_mcp.host import dialogs
 
         disabled = (self.main_hwnd,) if getattr(self, "window_disabled", False) else ()
         still = {d.hwnd for d in dialogs.scan(host_disabled=disabled)}
@@ -2530,14 +2591,14 @@ class InteractiveHost:
 
         Refused without a work part unless ``allow_no_part`` (:func:`check_dev_python`).
         ``timeout``: seconds of run time (default ``bridge.DEV_PYTHON_TIMEOUT``, 0: none)
-        after which Python code in the snippet is stopped (``host/watchdog.py``) and the
+        after which Python code in the snippet is stopped (``kit/watchdog.py``) and the
         call fails NX_CANCELLED, rolled back; one blocking NX call is never interrupted.
         """
         import contextlib
         import io
 
         from nx_mcp.bridge import dev_python_seconds
-        from nx_mcp.host import watchdog
+        from nx_mcp.kit import watchdog
 
         params = {"timeout": timeout, "allow_no_part": allow_no_part}
         check_dev_python(self.session, params)  # also when called without execute()

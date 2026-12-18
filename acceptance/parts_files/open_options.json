@@ -1,0 +1,128 @@
+{
+ "covers": {
+  "nx_open_part": []
+ },
+ "fixture": null,
+ "part": null,
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$run/oo/oo_pin.prt",
+    "display": false
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "part": "oo_pin",
+    "shape": "block",
+    "length": 10,
+    "width": 20,
+    "height": 30
+   }
+  },
+  {
+   "call": "nx_save_part",
+   "setup": true,
+   "args": {
+    "part": "oo_pin"
+   }
+  },
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$run/oo/oo_asm.prt",
+    "display": false
+   }
+  },
+  {
+   "call": "nx_create_component",
+   "setup": true,
+   "args": {
+    "part": "oo_asm",
+    "path": "$run/oo/oo_pin.prt",
+    "name": "PIN"
+   }
+  },
+  {
+   "call": "nx_save_part",
+   "setup": true,
+   "args": {
+    "part": "oo_asm"
+   }
+  },
+  {
+   "call": "nx_close_part",
+   "setup": true,
+   "args": {
+    "part": "oo_asm",
+    "save": false
+   }
+  },
+  {
+   "call": "nx_close_part",
+   "setup": true,
+   "args": {
+    "part": "oo_pin",
+    "save": false
+   }
+  },
+  {
+   "call": "nx_open_part",
+   "save": "asm",
+   "args": {
+    "path": "$run/oo/oo_asm.prt",
+    "load_components": true,
+    "display": false,
+    "on_update_error": "suppress",
+    "search_folders": [
+     "$run/oo"
+    ]
+   },
+   "intent": "Acceptance: open with update failures answered ahead (no NX dialog) and a search folder; the option is put back after the open",
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.components_loaded": 1
+   }
+  },
+  {
+   "call": "nx_open_part",
+   "args": {
+    "path": "$run/oo/oo_asm.prt",
+    "on_update_error": "ask",
+    "display": false
+   },
+   "expect": {
+    "ok": true,
+    "data.already_loaded": true
+   }
+  },
+  {
+   "call": "nx_open_part",
+   "args": {
+    "path": "$run/oo/oo_asm.prt",
+    "search_folders": [
+     "$run/oo_missing"
+    ]
+   },
+   "expect": {
+    "error.code": "NX_FILE_NOT_FOUND",
+    "error.field": "/search_folders/0",
+    "mutation_outcome": "not_started"
+   }
+  },
+  {
+   "call": "nx_close_part",
+   "setup": true,
+   "args": {
+    "part": "oo_asm",
+    "save": false
+   }
+  }
+ ]
+}

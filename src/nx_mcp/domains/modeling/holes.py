@@ -8,10 +8,17 @@ the depth is measured to the cylinder bottom (the drill tip comes on top); the
 committed parameters are read back through an edit builder that is destroyed
 without committing.
 
-Short forms: depth 10, '10 mm' or 'through_all'; a position [x, y] on a face normal to
+Short forms: depth 10, '10 mm', 'through_all' or 'until_next' (also 'through_thickness':
+through the first wall only, NX's Until Next, for hollow and sheet parts); a position [x, y]
+on a face normal to
 z (y and z on a face normal to x); a threaded hole's thread {'size': 'M6'} (standard
 Metric Coarse, see ``threads``) drills the 0.75-engagement tap drill when diameter is
 omitted.
+
+Several faces (``faces``): each position goes to the listed planar face it lies on (the
+first that contains it) and is drilled along that face's inward normal; all faces belong
+to one solid body and the result is still one Hole feature (NX takes each point's face
+normal). The read-back checks every hole's own direction.
 """
 
 from __future__ import annotations
@@ -20,10 +27,12 @@ import math
 from typing import Annotated, Literal, TypedDict
 
 from nx_mcp.core.catalogue import tool
-from nx_mcp.core.errors import fail
+from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import (
+    PRINCIPAL_VECTORS,
     Angle,
+    AxisName,
     BodyRef,
     Doc,
     FaceRef,
@@ -32,6 +41,7 @@ from nx_mcp.core.types import (
     LimitDistance,
     LimitThroughAll,
     Point3,
+    Vec3,
     forbid_extra,
 )
 from nx_mcp.domains.modeling import common, threads
@@ -41,8 +51,11 @@ FORMS = ("simple", "counterbore", "countersink", "threaded")
 # [x, y, z], or [a, b]: the two coordinates in the face plane, in x, y, z order.
 FacePoint = Annotated[list[float], Items(2, 3), Doc("[x, y, z], or [x, y] on a face normal to z")]
 DepthArg = Annotated[
-    LimitDistance | LimitThroughAll | Length | Literal["through_all", "through"],
-    Doc("To the cylinder bottom: 10, '10 mm' or 'through_all'"),
+    LimitDistance
+    | LimitThroughAll
+    | Length
+    | Literal["through_all", "through", "until_next", "through_thickness"],
+    Doc("To the cylinder bottom: 10, '10 mm'; 'through_all'; 'until_next': one wall"),
 ]
 
 
@@ -102,6 +115,8 @@ def depth_limit(value) -> dict:
         return value
     if value in ("through_all", "through"):
         return {"type": "through_all"}
+    if value in ("until_next", "through_thickness"):
+        return {"type": "until_next"}
     if float(value) <= 0:
         fail("NX_INVALID_ARGUMENT", "depth must be positive", field="/depth")
     return {"type": "distance", "value": value}
@@ -122,12 +137,14 @@ def check_spec(form, diameter, depth, tip_angle, counterbore, countersink, threa
     if not 0 < tip_angle < 180:
         fail("NX_INVALID_ARGUMENT", "tip_angle must be between 0 and 180", field="/tip_angle")
     through = depth["type"] == "through_all"
+    next_wall = depth["type"] == "until_next"
     spec = {
         "form": form,
         "diameter": None if diameter is None else expr.number(diameter),
         "tip_angle": expr.number(tip_angle),
         "through_all": through,
-        "depth": None if through else expr.number(depth["value"]),
+        "until_next": next_wall,
+        "depth": None if through or next_wall else expr.number(depth["value"]),
     }
     if spec["depth"] is not None and spec["depth"] <= 0:
         fail("NX_INVALID_ARGUMENT", "depth must be positive", field="/depth/value")
@@ -341,12 +358,12 @@ def _configure(tx, b, spec, row):
         b.ThreadRotation = B.ThreadRotationOptions.Right
         values.append((b.ThreadedTipAngle, spec["tip_angle"]))
         depth_t = spec["thread"]["depth"]
-        if spec["through_all"] and depth_t is None:
+        if spec["depth"] is None and depth_t is None:
             b.ThreadLengthOption = B.ThreadLengthOptions.Full
         else:
             b.ThreadLengthOption = B.ThreadLengthOptions.Custom
             values.append((b.ThreadDepth, depth_t or spec["depth"]))
-        if not spec["through_all"]:
+        if spec["depth"] is not None:
             values.append((b.ThreadedHoleDepth, spec["depth"]))
     else:
         b.Type = B.Types.GeneralHole
@@ -367,11 +384,13 @@ def _configure(tx, b, spec, row):
             values.append((b.GeneralCountersinkAngle, spec["countersink"]["angle"]))
             values.append((b.GeneralCountersinkHoleDiameter, spec["diameter"]))
             depth = b.GeneralCountersinkHoleDepth
-        if not spec["through_all"]:
+        if spec["depth"] is not None:
             values.append((depth, spec["depth"]))
     b.HoleDepthLimitOption = (
         B.HoleDepthLimitOptions.ThroughBody
         if spec["through_all"]
+        else B.HoleDepthLimitOptions.UntilNext
+        if spec.get("until_next")
         else B.HoleDepthLimitOptions.Value
     )
     b.DepthOption = B.HoleDepthOptions.ToCylinderBottom
@@ -384,13 +403,16 @@ def _read_back(tx, feature, form):
     B = tx.nx.Features.HolePackageBuilder
     with builders.build(tx, tx.part.Features.CreateHolePackageBuilder, feature) as b:
         through = b.HoleDepthLimitOption == B.HoleDepthLimitOptions.ThroughBody
+        next_wall = b.HoleDepthLimitOption == B.HoleDepthLimitOptions.UntilNext
+        blind = not (through or next_wall)
         if form == "threaded":
             return {
                 "form": "threaded" if b.Type == B.Types.ThreadedHole else str(b.Type),
                 "diameter": b.TapDrillDiameter.Value,
-                "depth": None if through else b.ThreadedHoleDepth.Value,
+                "depth": b.ThreadedHoleDepth.Value if blind else None,
                 "tip_angle": b.ThreadedTipAngle.Value,
                 "through_all": through,
+                "until_next": next_wall,
                 "thread_size": str(b.ThreadSize),
             }
         names = {
@@ -413,9 +435,10 @@ def _read_back(tx, feature, form):
         out = {
             "form": found,
             "diameter": diameter.Value,
-            "depth": None if through else depth.Value,
+            "depth": depth.Value if blind else None,
             "tip_angle": b.GeneralTipAngle.Value,
             "through_all": through,
+            "until_next": next_wall,
         }
         if found == "counterbore":
             out["counterbore"] = {
@@ -431,8 +454,14 @@ def _read_back(tx, feature, form):
 
 
 def _verify(spec, got, centres, origins, directions, drill, removed):
+    """``drill``: one direction for every hole, or a list with each centre's own."""
     readback.expect(got["form"] == spec["form"], "form", form=got["form"])
     readback.expect(got["through_all"] == spec["through_all"], "depth", through=got["through_all"])
+    readback.expect(
+        bool(got.get("until_next")) == bool(spec.get("until_next")),
+        "depth",
+        until_next=got.get("until_next"),
+    )
     for key in ("diameter", "depth", "tip_angle"):
         if spec[key] is not None:
             readback.expect_close(got[key], spec[key], key)
@@ -447,8 +476,13 @@ def _verify(spec, got, centres, origins, directions, drill, removed):
     tol = 1e-4 * max([1.0, *(abs(c) for p in centres for c in p)])
     for i, p in enumerate(centres):
         readback.expect(any(geom.dist(p, o) <= tol for o in origins), f"position[{i}]", at=p)
-    for d in directions:
-        readback.expect_same_direction(d, drill, "direction")
+    if drill and isinstance(drill[0], (list, tuple)):  # several faces: each hole its own
+        for i, p in enumerate(centres):
+            j = min(range(len(origins)), key=lambda k: geom.dist(p, origins[k]))
+            readback.expect_same_direction(directions[j], drill[i], f"direction[{i}]")
+    else:
+        for d in directions:
+            readback.expect_same_direction(d, drill, "direction")
     readback.expect(removed > 0, "removed", removed=removed)
 
 
@@ -459,9 +493,13 @@ class HoleData(TypedDict):
     removed: float
     nominal: float | None
     diameter: Annotated[float, Doc("Drill diameter used (a threaded hole's tap drill)")]
-    depth: Annotated[float | None, Doc("Blind depth used; null through_all")]
+    depth: Annotated[float | None, Doc("Blind depth used; null through_all or until_next")]
     positions: list[Point3]
     direction: Point3
+
+
+class HoleResult(HoleData, total=False):
+    directions: Annotated[list[Point3], Doc("Several faces: each position's drill direction")]
 
 
 # A blind hole removing less than this share of its analytic volume is not fully inside.
@@ -497,29 +535,140 @@ def _breaks_through(tx, spec, removed, nominal, material) -> bool:
     tx.warn(
         "NX_UPDATE_WARNING",
         f"A blind hole breaks through or meets a cavity: {why}; nominal is null. Use depth "
-        "'through_all' for a through hole",
+        "'through_all' for a through hole, or 'until_next' to drill one wall of a hollow part",
     )
     return True
+
+
+def _faces_on(tx, faces, points, target):
+    """Several faces: ``(placements, body, groups, centres, drills)`` with each position
+    projected onto the first listed face that contains it; ``groups``: per face index the
+    position indexes on it."""
+    placed = []
+    for k, face in enumerate(faces):
+        try:
+            placed.append(_placement(tx, face, target))
+        except NXError as error:
+            if error.field == "/face":
+                error.field = f"/faces/{k}"
+            raise
+    body = placed[0][1]
+    for k, (_f, other, _o, _n) in enumerate(placed):
+        if int(other.Tag) != int(body.Tag):
+            fail("NX_WRONG_OWNER", "All faces must belong to one solid body",
+                 field=f"/faces/{k}", hint="Create one hole feature per body")  # fmt: skip
+    centres, drills, groups = [], [], {}
+    for i, p in enumerate(points):
+        reasons = []
+        for k, (placement, _b, origin, outward) in enumerate(placed):
+            q = _project(tx, placement, p, origin, outward, points)
+            if isinstance(q, str):
+                reasons.append(f"face {k}: {q}")
+                continue
+            centres.append(q)
+            drills.append(geom.scale(outward, -1.0))
+            groups.setdefault(k, []).append(i)
+            break
+        else:
+            fail(
+                "NX_INVALID_ARGUMENT",
+                f"position {i} {list(p)} lies on none of the faces",
+                field=f"/positions/{i}",
+                hint="Give [x, y, z] points on the material of one of the listed planar faces",
+                details={"faces": reasons[:10]},
+            )
+    check_positions(centres)
+    return placed, body, groups, centres, drills
+
+
+def _faces_by_normal(tx, normal, positions, target) -> list[str]:
+    """Refs of the planar faces the ``positions`` ([x, y, z]) lie on, among the faces of
+    ``target`` (else of the work part's solid bodies) whose outward normal is ``normal``:
+    a face found by its plane, so ids need not be looked up after every feature."""
+    field = "/face_normal"
+    want = geom.unit(
+        list(PRINCIPAL_VECTORS[normal]) if isinstance(normal, str) else list(normal), field
+    )
+    if target is not None:
+        bodies = [select.one(tx, target, "body", field="/target")]
+    else:
+        bodies = [b for b in tx.part.Bodies if getattr(b, "IsSolidBody", True)]
+    modeling = tx.uf.Modeling
+    candidates = []
+    for body in bodies:
+        for face in body.GetFaces():
+            kind, point, n = select.face_data(tx, face)
+            if kind != select.FACE_PLANE or geom.dot(geom.unit(list(n)), want) < 1 - 1e-6:
+                continue
+            candidates.append((face, list(point)))
+    chosen: list = []
+    for i, p in enumerate(positions):
+        where = f"/positions/{i}"
+        if len(p) != 3:
+            fail("NX_INVALID_ARGUMENT", "With face_normal give [x, y, z] positions", field=where)
+        tol = 1e-4 * max(1.0, *(abs(c) for c in p))
+        hits = [
+            face
+            for face, point in candidates
+            if abs(geom.dot(geom.sub(list(p), point), want)) <= tol
+            and modeling.AskPointContainment([float(c) for c in p], face.Tag) == 1
+        ]
+        if not hits:
+            fail("NX_INVALID_ARGUMENT", f"position {i} {list(p)} lies on no planar face with "
+                 f"outward normal {want}", field=where,
+                 hint="Check the point and the normal (nx_find_geometry normal=...)")  # fmt: skip
+        if len({int(f.GetBody().Tag) for f in hits}) > 1:
+            fail("NX_AMBIGUOUS_REFERENCE", f"position {i} lies on faces of several bodies",
+                 field=where, hint="Pass target")  # fmt: skip
+        if all(int(hits[0].Tag) != int(f.Tag) for f in chosen):
+            chosen.append(hits[0])
+    if len(chosen) > 20:
+        fail("NX_INVALID_ARGUMENT", f"The positions lie on {len(chosen)} faces; one hole "
+             "feature takes at most 20", field="/positions")  # fmt: skip
+    return [tx.ref(f, "face")["id"] for f in chosen]
+
+
+def _project(tx, placement, p, origin, normal, points):
+    """``p`` projected onto the face, or why not (a short text)."""
+    tol = 1e-4 * max([1.0, *(abs(c) for q in [*points, origin] for c in q)])
+    if len(p) == 2:
+        axis = _principal(normal)
+        if axis is None:
+            return "2 coordinates on a face not normal to x, y or z"
+        p = list(p)
+        p.insert(axis, origin[axis])
+    distance = geom.dot(geom.sub(p, origin), normal)
+    if abs(distance) > tol:
+        return f"{distance:.6g} off its plane"
+    q = geom.sub(list(p), geom.scale(normal, distance))
+    state = tx.uf.Modeling.AskPointContainment([float(c) for c in q], placement.Tag)
+    if state != 1:
+        return "on its boundary" if state == 3 else "off its material"
+    return q
 
 
 @tool(
     effect="model",
     label="Create hole",
     summary=lambda a, say: (
-        f"{a.get('form', 'simple').capitalize()} hole x{len(a['positions'])} on {say('face')}"
+        f"{a.get('form', 'simple').capitalize()} hole x{len(a['positions'])} on "
+        + (say("face") if a.get("face") else f"{len(a.get('faces') or [])} faces")
     ),
     keywords=("hole", "drill", "counterbore", "countersink", "tapped hole", "threaded hole"),
     requires=("work_part", "no_active_sketch"),
     variants="form",
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_run_batch steps (decision 6, 2026-11-26)
     example={"face": "fc:7", "positions": [[10, 10, 20]], "diameter": 6, "depth": 10},
 )
 def nx_create_hole(
     tx: Tx,
     *,
-    face: FaceRef,
-    positions: Annotated[list[FacePoint], Items(1, 100), Doc("Centres on the face")],
+    face: FaceRef | None = None,
+    faces: Annotated[list[FaceRef], Items(2, 20), Doc("Several planar faces of one body")]
+    | None = None,
+    positions: Annotated[list[FacePoint], Items(1, 100), Doc("Centres on the face(s)")],
     depth: DepthArg,
     form: Literal["simple", "counterbore", "countersink", "threaded"] = "simple",
     diameter: Annotated[Length, Doc("Drill diameter; threaded: default the tap drill")]
@@ -529,21 +678,48 @@ def nx_create_hole(
     countersink: Countersink | None = None,
     thread: HoleThread | None = None,
     target: BodyRef | None = None,
-) -> HoleData:
+    face_normal: Annotated[
+        Vec3 | AxisName,
+        Doc("Instead of face(s): outward face normal, e.g. '-x'"),
+    ]
+    | None = None,
+) -> HoleResult:
     """Create one NX Hole feature with 1-100 holes on a planar face, drilled into the material.
-    Threaded: thread {size: 'M6'}, diameter default its tap drill. nominal is the analytic
-    removed volume of blind holes fully inside the body (null with a warning when one
-    breaks through); diameter and depth echo the drill used."""
+    faces: positions on several planar faces, each drilled along its face normal; or
+    face_normal: each [x,y,z] finds its face. depth 'until_next' drills one wall of a hollow
+    part. Threaded: thread {size: 'M6'}, diameter default its tap drill. nominal is the
+    analytic removed volume of blind holes fully inside the body (null with a warning when
+    one breaks through)."""
+    if face_normal is not None:
+        if face is not None or faces is not None:
+            fail("NX_INVALID_ARGUMENT", "Pass face, faces or face_normal, not several",
+                 field="/face_normal")  # fmt: skip
+        with tx.checks():
+            found = _faces_by_normal(tx, face_normal, positions, target)
+        if len(found) == 1:
+            face = found[0]
+        else:
+            faces = found
+    if (face is None) == (faces is None):
+        fail("NX_INVALID_ARGUMENT", "Pass face (one planar face) or faces (several), not both"
+             if face is not None else "Pass face, faces or face_normal", field="/face")  # fmt: skip
     limit = depth_limit(depth)
     spec = check_spec(form, diameter, limit, tip_angle, counterbore, countersink, thread)
     points = check_positions(positions)
     row = tap_row(threads.thread_rows(), spec) if form == "threaded" else None
     with tx.checks():  # lookups and refusals: nothing changed yet (not_started)
-        placement, body, origin, outward = _placement(tx, face, target)
-        centres = _on_face(tx, placement, points, origin, outward)
+        if faces is None:
+            placement, body, origin, outward = _placement(tx, face, target)
+            centres = _on_face(tx, placement, points, origin, outward)
+            drills: list = [geom.scale(outward, -1.0)] * len(centres)
+            groups = {0: list(range(len(centres)))}
+            placed = [(placement, body, origin, outward)]
+        else:
+            placed, body, groups, centres, drills = _faces_on(tx, faces, points, target)
         if row is not None:
             threads.check_units(tx, row, "/thread/standard")
-    drill = geom.scale(outward, -1.0)
+    single = faces is None or len({tuple(round(c, 9) for c in d) for d in drills}) == 1
+    drill = drills[0]
     part = tx.part
     nx = tx.nx
     before = measure.volume(tx, body)
@@ -564,13 +740,16 @@ def nx_create_hole(
     got = _read_back(tx, feature, form)
     origins = [geom.xyz(o) for o in feature.GetOrigins()]
     directions = [geom.xyz(d) for d in feature.GetDirections()]
-    _verify(spec, got, centres, origins, directions, drill, before - after)
-    nominal = None if spec["through_all"] else nominal_volume(spec) * len(centres)
-    if nominal is not None and _breaks_through(
-        tx, spec, before - after, nominal, _material(tx, body, origin, drill)
-    ):
-        nominal = None
-    return {
+    _verify(spec, got, centres, origins, directions, drill if single else drills, before - after)
+    blind = spec["depth"] is not None
+    nominal = nominal_volume(spec) * len(centres) if blind else None
+    if nominal is not None:
+        reach = [_material(tx, body, placed[k][2], geom.scale(placed[k][3], -1.0)) for k in groups]
+        known = [r for r in reach if r is not None]
+        material = min(known) if len(known) == len(reach) else None
+        if _breaks_through(tx, spec, before - after, nominal, material):
+            nominal = None
+    out: HoleResult = {
         "feature": tx.ref(feature, kind="feature"),
         "bodies": common.body_rows(tx, [body]),
         "volume": after,
@@ -581,3 +760,6 @@ def nx_create_hole(
         "positions": origins,
         "direction": drill,
     }
+    if not single:
+        out["directions"] = drills
+    return out

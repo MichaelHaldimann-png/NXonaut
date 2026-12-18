@@ -80,6 +80,7 @@ class DatumPlaneData(TypedDict):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create datum plane",
     summary={
         "offset": "Datum plane {distance} from {reference}",
@@ -245,6 +246,7 @@ def _associative_axis(tx, method, reference, planes):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create datum axis",
     summary={
         "point_direction": "Datum axis through {origin}",
@@ -432,6 +434,7 @@ def _csys_axes(tx, x_axis, y_axis):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create datum CSYS",
     summary="Datum CSYS at {origin}",
     keywords=("datum csys", "coordinate system", "reference frame", "datum coordinate system"),
@@ -507,6 +510,7 @@ class DatumPointData(TypedDict):
 
 @tool(
     effect="model",
+    batchable=True,  # nx_run_batch steps (2026-12-03)
     label="Create point feature",
     summary="Point at {position}",
     keywords=("datum point", "point feature", "reference point", "construction point"),

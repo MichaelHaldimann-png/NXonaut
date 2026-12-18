@@ -8,6 +8,10 @@ Codex), and for NX where noted.
 | `NX_MCP_WORKSPACE` | Another workspace folder. Set the same value for NX and the client |
 | `NX_MCP_SURFACE` | `full` shows every NX tool to the client directly (more context, fewer steps); default `agent` |
 | `NXONAUT_RULES_PROFILE` | Engineering standards Claude follows: `ISO` (default), `CH`, `DE` or `US`. `"profile"` in `<workspace>/nxonaut-rules.json` wins, and that file's own rules come on top |
+| `NX_MCP_AUTOSAVE` | For NX: minutes between automatic saves of the parts NXonaut created itself (default `2`; `0` or `off`: never). Your own parts are never saved automatically. Undo goes back to the last autosave, not past it |
+| `NX_MCP_DRAWING_REFRESH` | For NX: `each` updates a part's drawing views, parts lists and callouts after every model step again. By default they update at the next drawing call, batch, save or export (on a large assembly drawing the update took about a minute per step) |
+| `NX_MCP_DRAWING_GRID` | For NX: where NXonaut places drawing views, dimensions and notes itself, it snaps them to NX's drawing grid when Snap to Grid is on (Preferences > Grid), like a manual placement. `off`: no snapping; a number (e.g. `5`): that step in mm instead of NX's grid. Positions Claude gives explicitly for dimensions and notes are kept as given |
 | `NXONAUT_ERROR_REPORTS` | `on` or `off`: anonymous error reports (see [Error reports](error-reports.md)); off by default |
+| `NXONAUT_ALLOW_SCRIPTS` | `0` turns off `nx_run_journal` (Claude's own NX Open scripts; on by default). Set it for the client and NX, or put `{"allow_scripts": false}` in `<workspace>/.nxonaut/config.json`, which both read |
 | `NXONAUT_UPDATE_CHECK` | `off`: no daily look at GitHub for a newer NXonaut release (one anonymous request; the panel shows a line when there is one) |
 | `NX_MCP_BRIDGE_DESCRIPTOR` | Only for a non-standard setup: the bridge file NX writes (for NX, `NX_MCP_UI_DESCRIPTOR` sets where it writes it) |

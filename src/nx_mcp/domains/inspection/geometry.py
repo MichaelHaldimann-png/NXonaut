@@ -186,10 +186,14 @@ def resolve_owner(tx, owner, kinds, *, field="/owner", work_part=False):
             )
         return obj
     if not re.match(REF_PATTERN, owner):
+        named = _by_name(tx, owner, kinds, field)
+        if named is not None:
+            return named
         fail(
             "NX_INVALID_ARGUMENT",
-            f"{owner!r} is not a reference: give an id such as f:12 or b:3, or an anchor "
-            "'@part:EXTRUDE(2)', from a result row (names are not accepted)",
+            f"{owner!r} is not a reference and no {'/'.join(kinds)} of the work part has "
+            "that name: give an id such as f:12, an anchor '@part:EXTRUDE(2)', or a feature, "
+            "body or component name such as EXTRUDE(2)",
             field=field,
             hint="List the objects with nx_list_objects to get their ids",
         )
@@ -209,6 +213,48 @@ def resolve_owner(tx, owner, kinds, *, field="/owner", work_part=False):
             else f"A drawing shows model geometry: {model} (or no owner)",
             details=error.details,
         )
+
+
+def _names(obj) -> set[str]:
+    """Casefolded names an owner may be given by: its journal id (``EXTRUDE(2)``), its NX
+    name and, for a feature, the name NX shows in the part navigator (``Extrude (2)``)."""
+    found = set()
+    for attr in ("JournalIdentifier", "Name", "DisplayName"):
+        with contextlib.suppress(Exception):
+            found.add(str(getattr(obj, attr) or ""))
+    with contextlib.suppress(Exception):
+        found.add(str(obj.GetFeatureName()))
+    return {n.casefold().replace(" ", "") for n in found if n}
+
+
+def _by_name(tx, owner: str, kinds, field):
+    """The work part's one feature, body or component named ``owner`` (journal id, NX
+    name or navigator name; case and spaces ignored), None when nothing has the name;
+    several matches are NX_AMBIGUOUS_REFERENCE with their ids."""
+    wanted = owner.casefold().replace(" ", "")
+    part = tx.part
+    pools = {
+        "feature": lambda: list(part.Features),
+        "body": lambda: list(part.Bodies),
+        "component": lambda: [c for c, _ in parts.components(part)],
+    }
+    hits = []
+    for kind in kinds:
+        if kind not in pools:
+            continue
+        with contextlib.suppress(Exception):
+            hits += [(o, kind) for o in pools[kind]() if wanted in _names(o)]
+    if not hits:
+        return None
+    if len(hits) > 1:
+        fail(
+            "NX_AMBIGUOUS_REFERENCE",
+            f"{len(hits)} objects are named {owner!r}",
+            field=field,
+            hint="Pass one of the ids in details.candidates",
+            details={"candidates": [tx.ref(o, k) for o, k in hits[:10]]},
+        )
+    return hits[0][0]
 
 
 def direction(value, field="/normal"):
