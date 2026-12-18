@@ -52,6 +52,49 @@ def test_symmetric_extrude_spans_both_sides():
     assert b.Limits.StartExtend.Value.RightHandSide == "-4.0"
 
 
+def test_extrude_offsets_and_draft_reach_the_builder():
+    nx = modeling_nx()
+    sk = nx.sketch()
+    nx.on_commit("ExtrudeBuilder", extruded(nx, [0, 0, 0, 10, 10, 4]))
+    gu = nx.nx.GeometricUtilities
+    cases = [
+        (2, "SingleOffset", None, "2"),
+        ([-1, "1.5 mm"], "TwoSidedOffset", "-1", "1.5"),
+        ([-0.5, 0.5], "SymmetricOffset", None, "0.5"),
+    ]
+    for offset, kind, start, end in cases:
+        ok = run(nx, "nx_create_extrude", sketch=sk.ref, end=4, offset=offset)
+        assert ok.ok, ok
+        b = nx.last("ExtrudeBuilder")
+        assert b.Offset.Option is getattr(gu.Type, kind)
+        assert b.Offset.EndOffset.RightHandSide.startswith(end)
+        if start is not None:
+            assert b.Offset.StartOffset.RightHandSide.startswith(start)
+    ok = run(nx, "nx_create_extrude", sketch=sk.ref, end=4, draft="45 deg")
+    assert ok.ok, ok
+    d = nx.last("ExtrudeBuilder").Draft
+    assert d.DraftOption is gu.SimpleDraft.SimpleDraftType.SimpleFromProfile
+    assert d.FrontDraftAngle.RightHandSide.startswith("45")
+
+
+@pytest.mark.parametrize(
+    ("extra", "field"),
+    [
+        ({"offset": 0}, "/offset"),
+        ({"offset": [2, 1]}, "/offset"),
+        ({"offset": [1, 2, 3]}, "/offset"),
+        ({"draft": 90}, "/draft"),
+    ],
+)
+def test_extrude_offset_and_draft_errors_are_not_started(extra, field):
+    nx = modeling_nx()
+    sk = nx.sketch()
+    bad = run(nx, "nx_create_extrude", sketch=sk.ref, end=4, **extra)
+    assert bad.error["category"] == "invalid_argument", bad
+    assert bad.error["field"].startswith(field)
+    assert bad.mutation_outcome == "not_started" and nx.builders == []
+
+
 def test_subtract_through_all_needs_less_volume():
     nx = modeling_nx()
     block = nx.block(40, 20, 10)

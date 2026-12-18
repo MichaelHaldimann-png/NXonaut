@@ -554,6 +554,16 @@
         "intent": "Dimension the way the part is made and inspected (from the datum faces in the drawing), and drive repeated values from expressions so a change is one edit."
       }
     },
+    "layers": {
+      "title": "Layers: bodies, sketches and datums apart (NX practice)",
+      "rules": {
+        "bodies": "1: solid and sheet bodies on layer 1 (the work layer). Construction objects never share a layer with bodies: drawing views hide construction by hiding its layers per view.",
+        "sketches": "21: NXonaut puts every new sketch and its curves on this layer (NX practice 21-40). Text off leaves sketches on the work layer.",
+        "curves": "41: model curves outside sketches (sweep paths, wireframe) when a drawing tidies the part (NX practice 41-60).",
+        "datums": "61: datum planes, axes, points and coordinate systems (NX practice 61-80), set on every new datum feature.",
+        "change": "The engineer sets another layer with nx_save_design_rule (topic layers, rule sketches/curves/datums, text starting with the number, 1-256, or off). Applies to new objects; drawings move existing ones off body layers."
+      }
+    },
     "workflow": {
       "title": "Workflow: fewer calls, recipes for common parts, the final check",
       "rules": {
