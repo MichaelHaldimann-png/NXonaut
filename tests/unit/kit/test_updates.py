@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from nx_mcp import updates
+from nx_mcp.kit import updates
 
 
 def test_newer_compares_release_tags():
@@ -46,3 +46,14 @@ def test_installed_version_reads_the_extension_manifest():
     path = Path("packaging/claude-desktop/manifest.json")
     manifest = json.loads(path.read_text(encoding="utf-8"))
     assert updates.installed_version() == manifest["version"]
+
+
+def test_get_status_carries_the_update_line(tmp_path, monkeypatch):
+    from nx_mcp.domains.session.status import workspace_info
+
+    monkeypatch.setattr(updates, "installed_version", lambda: "1.1.0")
+    assert workspace_info(tmp_path)["update"] is None
+    target = tmp_path / ".nx-mcp" / updates.CHECK_FILE
+    target.parent.mkdir()
+    target.write_text(json.dumps({"checked_at": 1.0, "latest": "v1.3.0"}), encoding="utf-8")
+    assert "NXonaut 1.3.0 is available" in workspace_info(tmp_path)["update"]
