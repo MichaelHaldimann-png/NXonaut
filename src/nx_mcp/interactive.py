@@ -985,7 +985,7 @@ class InteractiveHost:
     # buttons, hwnd, tool, part, since}; None while NX is not blocked.
     blocked_by = None
 
-    def __init__(self, workspace, descriptor_path, resident=False):
+    def __init__(self, workspace, descriptor_path, resident=False, instance=None):
         import secrets
 
         import NXOpen
@@ -1010,8 +1010,12 @@ class InteractiveHost:
         self.native_thread = ctypes.windll.kernel32.GetCurrentThreadId()
         self.root = Path(workspace)
         self.root.mkdir(parents=True, exist_ok=True)
-        self.state_dir = self.root / ".nx-mcp"
-        self.state_dir.mkdir(exist_ok=True)
+        # Several NX windows (nx_mcp.instances): this NX's id and its own state folder.
+        from nx_mcp import instances
+
+        self.instance = instance
+        self.state_dir = instances.state_dir(self.root, instance)
+        self.state_dir.mkdir(parents=True, exist_ok=True)
         self.stop_file = self.state_dir / "ui-stop"
         self.stop_file.unlink(missing_ok=True)
         self.mode = "auto"
@@ -1039,7 +1043,7 @@ class InteractiveHost:
             self.session,
             NXOpen,
             nx_bridge.detect_nx_version(self.session),
-            Workspace(self.root),
+            Workspace(self.root, state=self.state_dir),
         )
         self.services.host = self  # nx_get_status reports the panel mode
         # No "Large Sketch Performance" dialog for an agent's sketch (host/quiet.py).
@@ -1094,7 +1098,26 @@ class InteractiveHost:
             self.timer = self.user.SetTimer(None, 0, 100, self.callback)
             if not self.timer:
                 raise ctypes.WinError(ctypes.get_last_error())
-        self.descriptor.write(self.descriptor_path)
+        if instance in (None, instances.PRIMARY):
+            self.descriptor.write(self.descriptor_path)  # the classic single-NX descriptor
+        if instance is not None:
+            self._register_instance()
+
+    def _register_instance(self):
+        """Publish this NX in the instance registry (nx_mcp.instances); never raises."""
+        from dataclasses import asdict
+
+        from nx_mcp import instances
+
+        try:
+            instances.register(
+                self.instance,
+                asdict(self.descriptor),
+                workspace=self.root,
+                launch=instances.launch_info(),
+            )
+        except Exception as exc:
+            self.last_error = f"Instance registry: {exc}"
 
     # -- transport -------------------------------------------------------------
 
@@ -1225,8 +1248,24 @@ class InteractiveHost:
         # call and while idle; ``parts`` names the work part when a call runs.
         parts = (getattr(self, "_snapshot", None) or {}).get("parts")
         temp = self.state_dir / "ui-state.tmp"
-        temp.write_text(json.dumps({**state, "parts": parts}, default=str))
+        beat = {**state, "parts": parts, "loaded_files": self._loaded_files()}
+        temp.write_text(json.dumps(beat, default=str))
         temp.replace(self.state_dir / "ui-state.json")
+
+    def _loaded_files(self, limit=200):
+        """File names of the parts this NX has loaded (the sidecar routes a call naming
+        one of them to this NX instance: nx_mcp.sidecar.instances); never raises."""
+        try:
+            names = []
+            for part in self.services.session.Parts:
+                name = Path(str(part.FullPath)).name
+                if name:
+                    names.append(name)
+                if len(names) >= limit:
+                    break
+            return names
+        except Exception:
+            return None
 
     def _refresh_snapshot(self):
         """Update the status snapshot that bridge workers answer health reads from."""
@@ -1593,6 +1632,8 @@ class InteractiveHost:
     def panel_state(self):
         """Body text, window title, the checked mode and the request card's buttons."""
         product = "NX MCP DEV" if self.dev else "NX MCP"
+        if getattr(self, "instance", None) not in (None, "1"):
+            product += f" · NX {self.instance}"  # several NX windows: which one this is
         label = MODE_LABELS.get(self.mode, self.mode)
         waiting = bool(self.waiting_count) or self.busy_wait is not None
         if self.running_method and self.blocked_by is not None:
@@ -1622,6 +1663,7 @@ class InteractiveHost:
         return {
             "interactive": True,
             "pid": os.getpid(),
+            "instance": getattr(self, "instance", None),
             "mode": self.mode,
             "mode_label": MODE_LABELS.get(self.mode, self.mode),
             "modes": list(MODES),
@@ -2739,9 +2781,16 @@ class InteractiveHost:
                 self.descriptor_path.unlink()
         except (ValueError, OSError):
             pass
+        if getattr(self, "instance", None) is not None:
+            from nx_mcp import instances
+
+            try:
+                instances.release(self.instance, self.descriptor.token)
+            except Exception as exc:
+                self._record_release_error("Leave instance registry", exc)
 
 
-def start(workspace, descriptor_path, resident=False, *, dev=False, driver=None):
+def start(workspace, descriptor_path, resident=False, *, dev=False, driver=None, instance=None):
     """Start the host. The panel mode is the one last chosen in this NX process
     (kept across development reloads), else Auto, in production and in the
     development loop alike. dev marks the panel of the development loop. driver names what ticks the host: "timer"
@@ -2754,7 +2803,7 @@ def start(workspace, descriptor_path, resident=False, *, dev=False, driver=None)
         _retired.append(_host)  # Keep native callback delegates alive until NX exits.
     candidate = InteractiveHost.__new__(InteractiveHost)
     try:
-        candidate.__init__(workspace, descriptor_path, resident)
+        candidate.__init__(workspace, descriptor_path, resident, instance)
     except BaseException:
         if getattr(candidate, "timer", None):
             candidate.user.KillTimer(None, candidate.timer)

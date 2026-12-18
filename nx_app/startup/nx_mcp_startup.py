@@ -24,6 +24,8 @@ Environment:
   NX_MCP_DEV=1         development behaviour: the panel says "NX MCP DEV", the host
                        reloads from disk on <workspace>/.nx-mcp/dev-restart
                        (scripts/dev_reload.py) and nx_dev_python is available.
+Several NX windows: each NX claims an instance id once (use_instance, nx_mcp.instances);
+NX 1 keeps <workspace>/.nx-mcp and interactive-bridge.json, NX 2.. use .nx-mcp/nx-<id>.
 This module is the only code NX keeps loaded; nx_mcp is imported from disk by it.
 """
 
@@ -72,6 +74,7 @@ state = {
     "busy": False,
     "loader": None,  # "startup app" or "journal": what armed this bootstrap.
     "marker": None,  # Handle of the process-wide MARKER this bootstrap created.
+    "instance": None,  # This NX's instance id (use_instance), once claimed.
 }
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -285,10 +288,30 @@ def purge_nx_mcp():
     importlib.invalidate_caches()
 
 
+def use_instance():
+    """This NX's instance id, claimed once per NX process (several NX windows at once,
+    nx_mcp.instances), and its own state folder for the files below; None (one NX, the
+    classic files) when the registry cannot be used."""
+    global STATE_DIR, ERROR_FILE, STATE_FILE, RESTART_FILE
+    if state.get("instance") is None:
+        try:
+            from nx_mcp import instances
+
+            state["instance"] = instances.claim(os.getpid())
+            folder = instances.state_dir(WORKSPACE, state["instance"])
+        except Exception as exc:
+            state["instance_error"] = f"{type(exc).__name__}: {exc}"
+            return None
+        STATE_DIR = Path(folder)
+        ERROR_FILE = STATE_DIR / "resident-error.txt"
+        STATE_FILE = STATE_DIR / "dev-state.json"
+        RESTART_FILE = STATE_DIR / "dev-restart"
+    return state["instance"]
+
+
 def start_host():
     """(Re)import nx_mcp from disk and start a host; failures are reported, never raised."""
     state["generation"] += 1
-    RESTART_FILE.unlink(missing_ok=True)
     try:
         problem = python_problem()
         if problem:
@@ -296,6 +319,8 @@ def start_host():
         purge_nx_mcp()
         if str(SRC) not in sys.path:
             sys.path.insert(0, str(SRC))
+        instance = use_instance()
+        RESTART_FILE.unlink(missing_ok=True)
         interactive = importlib.import_module("nx_mcp.interactive")
         missing = interactive.import_nxopen_namespaces()
         interactive.start(
@@ -304,6 +329,7 @@ def start_host():
             resident=True,  # Ticked by this module, not by a timer of its own.
             dev=DEV,
             driver="startup",
+            instance=instance,
         )
         host = interactive._host
         state["host"] = host
@@ -314,6 +340,8 @@ def start_host():
         write_state(running=True, ok=True, error=None)
     except Exception as exc:
         state["host"] = None
+        with contextlib.suppress(OSError):
+            RESTART_FILE.unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             STATE_DIR.mkdir(parents=True, exist_ok=True)
             ERROR_FILE.write_text(traceback.format_exc(), encoding="utf-8")

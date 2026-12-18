@@ -215,7 +215,9 @@ def _unsaved_age(entry: dict | None, now: float) -> float | None:
 
 def _owners_path(services) -> Path | None:
     with contextlib.suppress(Exception):
-        return Path(services.workspace.root) / ".nx-mcp" / OWNERS_FILE
+        workspace = services.workspace
+        folder = getattr(workspace, "state", None) or Path(workspace.root) / ".nx-mcp"
+        return Path(folder) / OWNERS_FILE  # this NX instance's (nx_mcp.instances)
     return None
 
 
