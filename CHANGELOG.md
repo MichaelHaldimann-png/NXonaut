@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (1.3.0)
+## 1.3.0 (2026-12-18)
+
+Not yet run on live NX: the new tool stays hidden and the changed behaviour is tested
+only on the simulated NX so far.
 
 **Added**
 - `nx_create_features_from_body` (reverse engineering): an imported solid without history
@@ -19,6 +22,8 @@
   first move the part's sketches, curves (41) and datums off the body layer, then hide
   those layers per view, so drawings show no sketches, datums or coordinate systems
   (also components' datums on those layers). Not yet run on live NX.
+- `nx_get_status` also reports a newer NXonaut release (`workspace.update`, the same
+  line the panel shows; checked once a day, anonymous, silent when offline).
 
 ## 1.1.0 (2026-12-14)
 
