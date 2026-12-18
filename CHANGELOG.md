@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (1.3.0)
+
+**Changed**
+- Layers: every new sketch (with its curves) goes on layer 21 and every datum plane,
+  axis, point and coordinate system on layer 61, apart from the bodies on layer 1
+  (design-rule topic `layers`; the engineer sets other numbers or `off`). Drawing views
+  first move the part's sketches, curves (41) and datums off the body layer, then hide
+  those layers per view, so drawings show no sketches, datums or coordinate systems
+  (also components' datums on those layers). Not yet run on live NX.
+
 ## 1.1.0 (2026-12-14)
 
 From the improvement list collected while building a six-part sheet-metal housing with
