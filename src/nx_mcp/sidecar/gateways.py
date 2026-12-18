@@ -579,8 +579,8 @@ DESCRIPTIONS = {
         "variants.<v> adds v's own fields."
     ),
     "nx_invoke": (
-        "Call any NX tool with its exact arguments; the kernel checks and undoes failures. "
-        "Repeated steps (parts, holes, constraints): one nx_run_batch."
+        "Call any NX tool with exact arguments; the kernel checks and undoes failures. "
+        "Repeats, whole parts: nx_run_batch or nx_run_journal (nx.<tool>)."
     ),
     "nx_invoke_read": (
         "nx_invoke for read-only tools (effect read); others are refused before validation. "

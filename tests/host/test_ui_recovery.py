@@ -630,7 +630,7 @@ def _panel():
     panel.label, panel.hwnd = 2, 3
     panel.radios = {"auto": 11, "ask": 13}
     panel.run_once, panel.run_auto, panel.decline, panel.open_log = 4, 5, 6, 7
-    panel.show_part, panel.parts = 8, 9
+    panel.show_part, panel.parts, panel.change_log = 8, 9, 10
     panel._parts_rows = []
     return panel
 
@@ -647,13 +647,13 @@ def test_panel_update_sets_title_radios_and_card_buttons():
     panel = _panel()
     panel.update("text", "NX MCP — Agent is waiting", "ask", "ask")
     shown = dict(c.args for c in panel.user.ShowWindow.call_args_list)
-    assert shown == {4: 5, 5: 5, 6: 5, 7: 0, 8: 0}  # the answers replace Open log, Show part
+    assert shown == {4: 5, 5: 5, 6: 5, 7: 0, 8: 0, 10: 0}  # answers replace the log buttons
     checks = {c.args[0]: c.args[2] for c in panel.user.SendMessageW.call_args_list}
     assert checks == {11: 0, 13: 1}
     panel.user.ShowWindow.reset_mock()
     panel.update("▶  14:32:05  Extrude\n✓  14:32:01  Sketch", "NX MCP — Auto", "auto", None)
     shown = dict(c.args for c in panel.user.ShowWindow.call_args_list)
-    assert shown == {4: 0, 5: 0, 6: 0, 7: 5, 8: 5}
+    assert shown == {4: 0, 5: 0, 6: 0, 7: 5, 8: 5, 10: 5}
     calls = [c.args for c in panel.user.SetWindowTextW.call_args_list]
     assert (3, "NX MCP — Auto") in calls
     assert (2, "▶  14:32:05  Extrude\n✓  14:32:01  Sketch") in calls
@@ -812,6 +812,22 @@ def test_open_log_button(host, monkeypatch):
     host.open_log_requested = True
     host.tick()
     assert opened == [host.activity.log_path] and not host.open_log_requested
+
+
+def test_change_log_button_opens_the_work_parts_log(host, monkeypatch):
+    from nx_mcp.core import changelog
+
+    opened = []
+    monkeypatch.setattr("os.startfile", opened.append, raising=False)
+    host.change_log_requested = ""
+    host.tick()
+    assert not opened and "no log" in host.notice and host.change_log_requested is None
+    path, name = host.change_log_path("")
+    services = host.services
+    changelog.write(services.workspace.root, services.part_path(services.work_part()), "## x\n")
+    host.change_log_requested = ""
+    host.tick()
+    assert opened == [path] and path.is_file() and name.endswith(".prt")
 
 
 def test_notice_gives_way_to_the_idle_line(host):

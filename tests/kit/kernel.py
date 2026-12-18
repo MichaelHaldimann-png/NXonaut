@@ -329,6 +329,16 @@ class KitServices(Services):
     def delete_mark(self, mark):
         self.fake.session.DeleteUndoMark(mark, None)
 
+    def expression_values(self, part, limit):
+        from nx_mcp.kit import expr
+
+        return expr.values_of(self.fake.nx, part, limit)
+
+    def expression_label(self, exp):
+        from nx_mcp.kit import expr
+
+        return expr.log_label(exp)
+
     def snapshot(self, part):
         return {
             (kind, o.Tag): {"obj": o, "kind": kind}

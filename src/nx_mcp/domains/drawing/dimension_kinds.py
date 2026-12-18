@@ -346,7 +346,10 @@ def _set_origin(tx, view, sheet, targets, horizontal, margin, taken):
     gap = drawing.from_mm(units.sheet_units(tx, sheet), SET_GAP_MM)[0]
     at = (bounds[3] if horizontal else bounds[2]) + (float(margin) if margin is not None else gap)
     flat = [drawing.to_sheet(tx, view, t[1]) for t in targets]
-    if margin is None:  # clear of earlier sets and dimensions along the line
+    if margin is None:  # clear of earlier sets and dimensions along the line, on the grid
+        step = drawing.grid(tx, sheet)
+        way = [0.0, 1.0] if horizontal else [1.0, 0.0]
+        at = drawing.snap([at, at], step, way)[k]
         lo, hi = min(p[1 - k] for p in flat), max(p[1 - k] for p in flat)
         for _ in range(20):
             band = [lo, at - gap / 4, hi, at + gap / 4]
@@ -354,6 +357,6 @@ def _set_origin(tx, view, sheet, targets, horizontal, margin, taken):
                 band = [at - gap / 4, lo, at + gap / 4, hi]
             if not any(drawing.overlap(band, box) for box in taken):
                 break
-            at += gap
+            at = drawing.snap([at + gap, at + gap], step, way)[k]
     dims.on_sheet_line(sheet, at, k, "/margin")
     return [flat[0][0], at] if horizontal else [at, flat[0][1]]

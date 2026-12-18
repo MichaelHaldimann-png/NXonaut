@@ -39,7 +39,8 @@ runner's engineer step) has no target part: its lines name none.
 granted; never the engineer's own): file, shown (the active NX tab), tab or background,
 modified / saved / new, and the last agent step in it with its time. The list scrolls;
 "Show part" (or a double click) activates that part's NX tab (``kit.parts.activate``,
-undo marks kept): an engineer action, never an agent's. The list refreshes after each
+undo marks kept): an engineer action, never an agent's. A click on the selected line
+unselects it. The list refreshes after each
 call (``publish``).
 
 An engineer change (``_check_engineer_change``) is a change of NX's undo marks or of the
@@ -322,7 +323,7 @@ def nx_main_window():
 
 # Panel control IDs.
 ID_STOP, ID_DECLINE, ID_OPEN_LOG, ID_GRANT, ID_RUN_ONCE, ID_RUN_AUTO = 103, 104, 105, 106, 107, 108
-ID_SHOW_PART, ID_PARTS = 109, 110
+ID_SHOW_PART, ID_PARTS, ID_CHANGE_LOG = 109, 110, 111
 LBN_DBLCLK = 2  # a double click on a "Parts in use" line
 PARTS_ROWS = (2, 6)  # "Parts in use" list height in lines: at least, at most
 ID_MODES = {111: "auto", 113: "ask"}
@@ -444,11 +445,13 @@ class ControlPanel:
         # Resizable (WS_THICKFRAME), opening at its minimum size: the activity list
         # grows with the window, the buttons stay at the bottom and Stop bridge at
         # the right, PAD_RIGHT inside the edge (_layout places every control).
+        # WS_CLIPCHILDREN: erasing the panel never paints over a control, so a resize
+        # leaves no stale button or list pixels behind.
         self.hwnd = self.user.CreateWindowExW(
             0x80,
             cls.lpszClassName,
             "NX MCP control",
-            0x10CC0000,
+            0x12CC0000,
             40,
             60,
             MIN_WINDOW[0],
@@ -487,7 +490,13 @@ class ControlPanel:
         self.parts_label = control("STATIC", "Parts in use", 0x50000000)
         self.parts = control("LISTBOX", "", 0x50A00101, ID_PARTS)
         self.show_part = control("BUTTON", "Show part", 0x50010000, ID_SHOW_PART)
+        # The selected part's change log (core/changelog.py), else the work part's.
+        self.change_log = control("BUTTON", "Change log", 0x50010000, ID_CHANGE_LOG)
         self._parts_rows: list = []
+        try:
+            self._subclass_parts()
+        except Exception as exc:
+            self.host.last_error = "Parts in use: " + str(exc)
         # The request card's answers replace "Open log" while the agent waits for
         # one. Stop sits apart so it is not hit by mistake.
         self.run_once = control("BUTTON", "Run once", 0x40010000, ID_RUN_ONCE)
@@ -509,6 +518,7 @@ class ControlPanel:
                 self.parts_label,
                 self.parts,
                 self.show_part,
+                self.change_log,
                 self.run_once,
                 self.run_auto,
                 self.decline,
@@ -529,6 +539,37 @@ class ControlPanel:
         if self.user.GetClientRect(self.hwnd, ctypes.byref(rect)):
             self._layout(rect.right, rect.bottom)
 
+    def _subclass_parts(self):
+        """A click on the selected "Parts in use" line unselects it (a plain list box
+        keeps it selected). The second click of a double click (WM_LBUTTONDBLCLK)
+        selects again, so a double click still shows the part."""
+        from ctypes import wintypes as w
+
+        user = self.user
+        setter = getattr(user, "SetWindowLongPtrW", None) or user.SetWindowLongW
+        setter.restype = ctypes.c_void_p
+        setter.argtypes = [w.HWND, ctypes.c_int, ctypes.c_void_p]
+        user.CallWindowProcW.restype = ctypes.c_ssize_t
+        user.CallWindowProcW.argtypes = [ctypes.c_void_p, w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+
+        def parts_proc(hwnd, msg, wp, lp):
+            try:
+                if msg == 0x0201:  # WM_LBUTTONDOWN: the item under the mouse (LB_ITEMFROMPOINT)
+                    hit = int(user.SendMessageW(hwnd, 0x01A9, 0, lp & 0xFFFFFFFF))
+                    current = int(user.SendMessageW(hwnd, 0x0188, 0, 0))  # LB_GETCURSEL
+                    if current >= 0 and not hit >> 16 and (hit & 0xFFFF) == current:
+                        user.SendMessageW(hwnd, 0x0186, ctypes.c_size_t(-1).value, 0)
+                        user.SetFocus(hwnd)
+                        return 0
+            except Exception as exc:
+                self.host.last_error = "Parts in use: " + str(exc)
+            return user.CallWindowProcW(self._parts_default, hwnd, msg, wp, lp)
+
+        self._parts_proc = self.proc_type(parts_proc)  # kept: Windows calls it
+        self._parts_default = setter(
+            self.parts, -4, ctypes.cast(self._parts_proc, ctypes.c_void_p)
+        )  # GWLP_WNDPROC
+
     def _apply_theme(self):
         """Dark title bar, dark buttons and list, light text (Windows 10 1809+)."""
         if not all(self._brushes.values()) or not self._brushes:
@@ -545,8 +586,8 @@ class ControlPanel:
             pass
         theme = ctypes.WinDLL("uxtheme").SetWindowTheme
         theme.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
-        for child in (self.parts, self.show_part, self.run_once, self.run_auto,
-                      self.decline, self.open_log, self.stop):  # fmt: skip
+        for child in (self.parts, self.show_part, self.change_log, self.run_once,
+                      self.run_auto, self.decline, self.open_log, self.stop):  # fmt: skip
             theme(child, "DarkMode_Explorer", None)
         # Radio buttons and the checkbox draw their text in the theme's colour;
         # without a theme they ask WM_CTLCOLORSTATIC like any label.
@@ -658,7 +699,7 @@ class ControlPanel:
             gdi.SetTextColor(dc, THEME["muted"])
             sub = "AI agent for Siemens NX"
             try:
-                from nx_mcp.updates import installed_version
+                from nx_mcp.kit.updates import installed_version
 
                 version = installed_version()
                 sub += f" · v{version}" if version else ""
@@ -736,8 +777,18 @@ class ControlPanel:
         move(self.decline, 304, buttons, 110, 28, True)
         move(self.open_log, 12, buttons, 110, 28, True)
         move(self.show_part, 128, buttons, 110, 28, True)
+        move(self.change_log, 244, buttons, 110, 28, True)
         move(self.stop, right - 130, buttons, 130, 28, True)
         self.host.panel_rows = max(3, min(40, list_height // line))
+        # Repaint the whole panel once: controls moved during a large resize otherwise
+        # keep stale pixels (garbled list text, cut-off buttons).
+        try:
+            self.user.RedrawWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                               ctypes.c_void_p, ctypes.c_uint]  # fmt: skip
+            # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME
+            self.user.RedrawWindow(self.hwnd, None, None, 0x1 | 0x4 | 0x80 | 0x400)
+        except Exception:
+            pass
 
     def _message(self, hwnd, msg, wp, lp):
         try:
@@ -758,6 +809,8 @@ class ControlPanel:
                     self.host.answer_requested = ANSWERS[ident]
                 elif ident == ID_OPEN_LOG:
                     self.host.open_log_requested = True
+                elif ident == ID_CHANGE_LOG:
+                    self.host.change_log_requested = self.selected_part() or ""
                 elif ident == ID_GRANT:
                     self.host.grant_toggle_requested = True
                 elif ident == ID_SHOW_PART or (
@@ -810,6 +863,7 @@ class ControlPanel:
             self.user.ShowWindow(self.decline, 5 if card else 0)
             self.user.ShowWindow(self.open_log, 0 if card else 5)
             self.user.ShowWindow(self.show_part, 0 if card else 5)
+            self.user.ShowWindow(self.change_log, 0 if card else 5)
         if getattr(self, "_themed", False):
             phase = panel_phase(self.host)
             if phase != getattr(self, "_phase", None):
@@ -911,6 +965,7 @@ class InteractiveHost:
     open_log_requested = False
     grant_toggle_requested = False
     show_part_requested = None  # the part key whose tab the engineer asked to show
+    change_log_requested = None  # "Change log": a part key, "" for the work part
     _parts_lines = ()  # "Parts in use": [(part key, line)] as last published
     current_summary = None
     current_part = None  # the running call's target file (two or more parts loaded)
@@ -1311,6 +1366,42 @@ class InteractiveHost:
         except Exception as exc:
             self.last_error = "Parts in use: " + str(exc)
 
+    def change_log_path(self, key):
+        """The change log of the part ``key`` ("" or None: the work part), and the part's
+        file name; (None, None) when no such part is loaded."""
+        from nx_mcp.core import changelog, target
+
+        services = self.services
+        part = target.part_by_key(services, key) if key else services.work_part()
+        if part is None:
+            return None, None
+        root = services.workspace.root
+        return changelog.folder(root) / changelog.log_name(services.part_path(part)), (
+            target.file_name(part)
+        )
+
+    def _open_change_log(self, key):
+        """The engineer clicked "Change log": open the selected (else the work) part's
+        log in their text editor; the log folder when that part has none yet."""
+        try:
+            path, name = self.change_log_path(key)
+        except Exception as exc:
+            self._set_notice(f"Cannot find the change log: {exc}")
+            return
+        if path is None:
+            self._set_notice("No part is loaded.")
+            return
+        target_path = path if path.exists() else path.parent
+        if not target_path.exists():
+            self._set_notice(f"The agent has changed no part yet ({name} has no log).")
+            return
+        if target_path is not path:
+            self._set_notice(f"The agent has not changed {name} yet; opening the log folder.")
+        try:
+            os.startfile(target_path)  # the engineer's text editor (Explorer for the folder)
+        except OSError as exc:
+            self._set_notice(f"Cannot open {target_path}: {exc}")
+
     def _panel_part(self, result):
         """The part file a call worked in, for "Parts in use": ``envelope.part`` (two or
         more parts loaded), else the agent's only part; None when unknown."""
@@ -1473,7 +1564,7 @@ class InteractiveHost:
     def update_line(self) -> str | None:
         """The panel's line on a newer NXonaut release (``updates.notice``), else None."""
         try:
-            from nx_mcp import updates
+            from nx_mcp.kit import updates
 
             root = getattr(self, "root", None)
             return updates.notice(Path(root)) if root else None
@@ -2182,6 +2273,9 @@ class InteractiveHost:
             if self.show_part_requested is not None:
                 key, self.show_part_requested = self.show_part_requested, None
                 self._show_part(key)
+            if self.change_log_requested is not None:
+                key, self.change_log_requested = self.change_log_requested, None
+                self._open_change_log(key)
             self._apply_answer()
             self._let_bridge_run(ARRIVAL_BUDGET)
             ran = self._schedule()

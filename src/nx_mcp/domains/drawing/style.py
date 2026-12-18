@@ -7,7 +7,9 @@ NX 2406 findings encoded here:
   Layers that hold only construction geometry are hidden in the view instead
   (``Layers.SetObjectsVisibilityOnLayer``, read back); datums sharing a layer with
   bodies stay visible: new views get the ``partial`` marker and a warning, and an
-  explicit ``construction_geometry: false`` edit is refused and rolled back.
+  explicit ``construction_geometry: false`` edit is refused and rolled back. Before
+  hiding, ``kit.layers.tidy`` moves the work part's sketches, curves and datums off
+  layers that hold bodies (scheme: sketches 21, curves 41, datums 61).
 - UF ``AskViewDependentStatus`` raises "Error number: 1" on prototype datums and
   coordinate systems of assembly components; only curves are queried.
 - The centerline view preference does not persist through the settings builder;
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 from nx_mcp.core.errors import fail
 from nx_mcp.domains.drawing.common import CONSTRUCTION, CONSTRUCTION_LAYERS, attribute
+from nx_mcp.kit import layers as klayers
 from nx_mcp.kit import parts, records, result
 
 MAX_CONSTRUCTION = 20000
@@ -184,9 +187,16 @@ def _hide_layers(tx, view, kept, values):
     L = tx.nx.Layer
     construction = {int(v.Tag) for v in values}
     own = [v for v in kept if not getattr(v, "IsOccurrence", False)]
+    # Components' datums on a scheme layer (kit/layers: sketches 21, datums 61) are
+    # hidden with it; a component layer outside the scheme stays as it is.
+    scheme = klayers.construction_layers(tx)
+    occurrences = [v for v in kept if getattr(v, "IsOccurrence", False)]
     layers = [
         n
-        for n in sorted({int(v.Layer) for v in own})
+        for n in sorted(
+            {int(v.Layer) for v in own}
+            | {int(v.Layer) for v in occurrences if int(v.Layer) in scheme}
+        )
         if all(
             int(o.Tag) in construction or type(o).__name__ in CONSTRUCTION_TYPES
             for o in layers_api.GetAllObjectsOnLayer(n)
@@ -230,6 +240,13 @@ def set_construction(tx, view, visible, strict=False):
         view.DependentDisplay.RemoveErasureOnObjectAndSubobjects(values, False)
         _show_layers(tx, view)
     elif values:
+        moved = klayers.tidy(tx)
+        if moved:
+            tx.warn(
+                "NX_NOTE",
+                "Moved construction objects off the body layer: "
+                + ", ".join(f"{c} to layer {n}" for n, c in sorted(moved.items())),
+            )
         view.DependentDisplay.Erase(values)
         uf_view = tx.uf.View
         kept = [

@@ -27,6 +27,7 @@ from __future__ import annotations
 import contextlib
 import inspect
 
+from nx_mcp import design_rules
 from nx_mcp.core import catalogue, kernel, summary, target
 from nx_mcp.core.errors import NXError, classify
 from nx_mcp.core.receipts import new_operation_id
@@ -34,6 +35,9 @@ from nx_mcp.core.tx import NOT_GRANTED_HINT
 from nx_mcp.core.validate import validate
 from nx_mcp.host import autosave
 from nx_mcp.host.quiet import Calm
+from nx_mcp.kit import layers
+
+layers.RULES = design_rules.merged  # the engineer's layer scheme (kit imports only core)
 
 catalogue.load()
 
