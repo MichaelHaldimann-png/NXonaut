@@ -14,18 +14,25 @@ sheet's units; UF view queries answer in sheet units):
   ``Draw.SetDisplayState(1)`` returns to the modeling display.
 - NXOpen placement points on a sheet are in *part* units, whatever the sheet
   units are.
+- The drawing grid: ``Preferences.Workplane`` of the part (``SnapToGrid``,
+  ``GetRectangularUniformGridSize()``: major spacing / minor lines per major / snap points
+  per minor, part units). Spots NXonaut chooses itself (views, default dimension and
+  annotation origins, dimension lines) snap to it like a manual placement does; explicit
+  origins are kept as given. ``NX_MCP_DRAWING_GRID``: ``off``, or a step in mm.
 """
 
 from __future__ import annotations
 
 import contextlib
 import math
+import os
 import re
 
 from nx_mcp.core.errors import fail
 from nx_mcp.core.types import REF_PATTERN
 from nx_mcp.kit import curve, facts, geom, select, units
 
+GRID_ENV = "NX_MCP_DRAWING_GRID"  # "off", a step in mm, or unset/"nx": NX's own grid
 MODELING_DISPLAY = 1  # UF_DRAW display state: 1 modeling, 2 drawing
 TRUE_SHAPE_TOL_DEG = 0.01  # Max tilt of a plane against the drawing plane.
 
@@ -108,6 +115,12 @@ class Sheet:
     def point(self, p):
         """An NX ``Point3d`` placement point for sheet coordinates ``p``."""
         return self.tx.nx.Point3d(*self.to_part(p))
+
+    def grid(self):
+        """The drawing grid's snap step (sheet units), or None (see :func:`grid`)."""
+        if not hasattr(self, "_grid"):
+            self._grid = grid(self.tx, self.sheet, self.units)
+        return self._grid
 
 
 @contextlib.contextmanager
@@ -256,6 +269,48 @@ def update_out_of_date(tx, views):
 
 
 # ---- sheet geometry, view placement and annotation owners (drawing domain) -------------
+
+
+def grid(tx, sheet, sheet_units=None):
+    """The snap step of the drawing grid in sheet units, or None: NX's own grid when its
+    Snap to Grid is on (``NX_MCP_DRAWING_GRID`` unset or ``nx``), a fixed step in mm, or
+    no grid (``off``, or NX does not report one)."""
+    sheet_units = sheet_units or units.sheet_units(tx, sheet)
+    raw = os.environ.get(GRID_ENV, "").strip().lower()
+    if raw in ("off", "0", "no", "false", "none"):
+        return None
+    if raw and raw != "nx":
+        try:
+            mm = float(raw.replace(",", "."))
+        except ValueError:
+            return None
+        return from_mm(sheet_units, mm)[0] if mm > 0 else None
+    try:
+        prefs = tx.part.Preferences.Workplane
+        if prefs.SnapToGrid is not True:
+            return None
+        size = prefs.GetRectangularUniformGridSize()
+        step = float(size.MajorGridSpacing)
+        step /= max(1, int(size.MinorLinesPerMajor)) * max(1, int(size.SnapPointsPerMinor))
+        step /= units.factor(sheet_units, units.part_units(tx))  # part -> sheet units
+    except Exception:  # no grid preferences on this build or part: place as computed
+        return None
+    return step if math.isfinite(step) and step > 1e-9 else None
+
+
+def snap(point, step, direction=None):
+    """``point`` ``[x, y]`` on the grid of ``step``: the nearest grid point, or along a
+    ``direction`` component the next one that way (a spot pushed out of a view stays out).
+    Unchanged without a step."""
+    p = [float(point[0]), float(point[1])]
+    if not step:
+        return p
+    out = []
+    for i in (0, 1):
+        v, d = p[i] / step, float(direction[i]) if direction is not None else 0.0
+        n = math.ceil(v - 1e-9) if d > 1e-12 else math.floor(v + 1e-9) if d < -1e-12 else round(v)
+        out.append(n * step)
+    return out
 
 
 def from_mm(sheet_units, *mm):
@@ -436,8 +491,13 @@ def place(tx, view, point, axes=(0, 1)):
 
     NX 2406 builders and UF section views put a view at their own aligned spot;
     ``Draw.MoveView`` then places it. ``axes`` limits the check to the free axis
-    of an aligned (projected) view. Returns the read-back position.
+    of an aligned (projected) view and snaps only that axis to the drawing grid.
+    Returns the read-back position.
     """
+    step = grid(tx, view_sheet(tx, view))
+    if step:
+        snapped = snap(point, step)
+        point = [snapped[i] if i in axes else float(point[i]) for i in (0, 1)]
     tx.uf.Draw.MoveView(view.Tag, [float(point[0]), float(point[1])])
     tx.part.DraftingViews.UpdateViews([view])
     actual = position(view)
@@ -554,14 +614,16 @@ def clear_of(box, point, direction, gap):
     return [point[i] + (t + gap) * direction[i] for i in (0, 1)]
 
 
-def free_spot(point, direction, step, taken, tries=20):
+def free_spot(point, direction, step, taken, tries=20, grid_step=None):
     """``point`` moved along ``direction`` by ``step`` until no rectangle in ``taken``
-    (annotation bounds) contains it, at most ``tries`` steps."""
-    spot = [float(point[0]), float(point[1])]
+    (annotation bounds) contains it, at most ``tries`` steps; each spot on the drawing
+    grid of ``grid_step`` (snapped onward along ``direction``)."""
+    spot = snap(point, grid_step, direction)
     for _ in range(tries):
         if not any(contains(box, spot, step / 4) for box in taken):
             break
-        spot = [spot[0] + step * direction[0], spot[1] + step * direction[1]]
+        spot = snap([spot[0] + step * direction[0], spot[1] + step * direction[1]], grid_step,
+                    direction)  # fmt: skip
     return spot
 
 
