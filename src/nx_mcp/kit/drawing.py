@@ -32,7 +32,8 @@ from nx_mcp.core.errors import fail
 from nx_mcp.core.types import REF_PATTERN
 from nx_mcp.kit import curve, facts, geom, select, units
 
-GRID_ENV = "NX_MCP_DRAWING_GRID"  # "off", a step in mm, or unset/"nx": NX's own grid
+ENV_PREFIX = "NX_MCP_"  # a name prefix, not an error code
+GRID_ENV = ENV_PREFIX + "DRAWING_GRID"  # "off", a step in mm, or unset/"nx": NX's own grid
 MODELING_DISPLAY = 1  # UF_DRAW display state: 1 modeling, 2 drawing
 TRUE_SHAPE_TOL_DEG = 0.01  # Max tilt of a plane against the drawing plane.
 
