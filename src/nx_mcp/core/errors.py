@@ -1,4 +1,4 @@
-"""Error taxonomy (tool-surface.md 1.8): 23 categories, 76 codes, ``native()``.
+"""Error taxonomy (tool-surface.md 1.8): 23 categories, 77 codes, ``native()``.
 
 Handlers raise only through :func:`fail` or :func:`native`. The kernel turns any
 :class:`NXError` into ``{category, code, message, hint, field, retry, nx_code,
