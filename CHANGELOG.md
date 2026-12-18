@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (1.3.0)
+
+**Added**
+- `nx_create_extrude`: `offset` (one distance grows or shrinks the profile; `[a, b]` makes
+  a wall between two offsets, symmetric when `a = -b`) and `draft` (side-face taper from
+  the sketch plane), also in `nx_run_batch` steps. A V-groove engraving is one extrude:
+  open path, `offset [-w/2, w/2]`, `draft`, subtract. Not yet run on live NX
+  (`acceptance/modeling/extrude_offset_draft.json`).
+
 ## 1.1.0 (2026-12-14)
 
 From the improvement list collected while building a six-part sheet-metal housing with
