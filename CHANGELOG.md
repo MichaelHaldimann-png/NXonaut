@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 (2026-12-21)
+
+Not yet run on live NX: tested on the simulated NX only.
+
+**Added**
+- Several NX windows at once. Every NX that runs NXonaut gets a number (panel title
+  "NX MCP · NX 2") and its own state folder (`.nx-mcp\nx-2`); NX 1 keeps `.nx-mcp` and
+  the classic bridge file, so one NX works as before. Each NX still runs one step at a
+  time; parallel agents work in different NX.
+- `nx_instances`: lists the NX windows (idle or busy, running step, loaded parts, which is
+  yours), switches yours (`use`) and starts more NX (`start`, `wait`) the way the running
+  one was started (same program, licence server, NX settings), else the NX installation
+  found with NXonaut's startup folder, or `NXONAUT_NX_LAUNCHER`. At most 4 by default
+  (`NXONAUT_MAX_INSTANCES` or `max_nx_instances` in `.nxonaut/config.json`).
+- Calls are routed automatically: `"instance": "2"` in a call's arguments, else the NX
+  that made the passed objects, else the NX that has the named part loaded (a part is
+  never open in two NX), else the agent's own NX, else the least busy one.
+
 ## 1.3.0 (2026-12-18)
 
 Not yet run on live NX. Everything here is tested on the simulated NX only; new tools stay
