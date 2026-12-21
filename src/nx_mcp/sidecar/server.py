@@ -23,6 +23,7 @@ changes, the server sends ``tools/list_changed``.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import os
@@ -38,6 +39,7 @@ from nx_mcp.core.catalogue import CatalogueError
 from nx_mcp.core.errors import NXError
 from nx_mcp.kit import scripting
 from nx_mcp.sidecar import artifacts, design_rules, gateways, proxy, schema
+from nx_mcp.sidecar import instances as nx_instances
 from nx_mcp.sidecar.proxy import CatalogueProxy, failure, result
 
 logger = logging.getLogger("nx_mcp")
@@ -154,11 +156,21 @@ class Surface:
         self.profile = profile
         self.specs = dict(catalogue.load())
         self.workspace = workspace
-        clashes = sorted(set(self.specs) & {*gateways.NAMES, *design_rules.NAMES})
+        clashes = sorted(
+            set(self.specs) & {*gateways.NAMES, *design_rules.NAMES, *nx_instances.NAMES}
+        )
         if clashes:
             raise CatalogueError("catalogue tools collide with gateways: " + ", ".join(clashes))
         store = artifacts.install(mcp, workspace)
-        self.proxy = CatalogueProxy(bridge, workspace, store, build=build)
+        self._bridge, self._store, self._build = bridge, store, build
+        # Several NX windows (sidecar/instances.py): one proxy per NX instance, the
+        # default one for the classic single NX.
+        self._default = CatalogueProxy(bridge, workspace, store, build=build)
+        self._proxies: dict[str, CatalogueProxy] = {}
+        self.router = nx_instances.Router(
+            getattr(workspace, "root", None),
+            enabled=bool(getattr(bridge, "multi_instance", False) is True),
+        )
         self._listed: tuple | None = None  # proxy.signature() of the last tools/list
         self._noted: tuple | None = None  # proxy.signature() when the untested note was given
         self.entries = [
@@ -173,6 +185,22 @@ class Surface:
             for s in self.specs.values()
         ]
         self.index = gateways.Index(self.entries)  # word rarity over the whole catalogue
+
+    @property
+    def proxy(self) -> CatalogueProxy:
+        """The proxy of the NX instance the call being handled goes to."""
+        instance = nx_instances.ROUTE.get()
+        if instance is None:
+            return self._default
+        if instance not in self._proxies:
+            self._proxies[instance] = CatalogueProxy(
+                self._bridge.for_instance(instance),
+                self.workspace,
+                self._store,
+                build=self._build,
+                instance=instance,
+            )
+        return self._proxies[instance]
 
     # -- listing ---------------------------------------------------------------
 
@@ -202,9 +230,22 @@ class Surface:
         )
 
     async def list_tools(self) -> list[Tool]:
+        route = nx_instances.ROUTE.set(self._route_quietly())
+        try:
+            return await self._list_tools()
+        finally:
+            nx_instances.ROUTE.reset(route)
+
+    def _route_quietly(self) -> str | None:
+        try:
+            return self.router.choose(self.caller(), pin=False)
+        except Exception:
+            return None
+
+    async def _list_tools(self) -> list[Tool]:
         await self.proxy.refresh()
         self._listed = self.proxy.signature()
-        tools = self.gateway_tools() + design_rules.tools()
+        tools = self.gateway_tools() + design_rules.tools() + nx_instances.tools()
         if self.profile == "agent":
             listed = [self.specs[n] for n in CORE_TOOLS if n in self.specs]
         else:
@@ -219,12 +260,30 @@ class Surface:
             *(s for s, spec in self.specs.items() if self.proxy.visible(spec)),
             *gateways.NAMES,
             *design_rules.NAMES,
+            *nx_instances.NAMES,
         }
 
     async def call_tool(self, name, arguments) -> CallToolResult:
-        token = proxy.CALLER.set(self.caller())  # who sends it (core/busy.py)
+        caller = self.caller()
+        token = proxy.CALLER.set(caller)  # who sends it (core/busy.py)
         try:
-            return await self._call_tool(name, arguments)
+            if name == nx_instances.NAME:
+                return await asyncio.to_thread(self.router.call, caller, arguments)
+            # Which NX window the call goes to (sidecar/instances.py).
+            arguments, explicit, hints = nx_instances.split(arguments)
+            sessions = nx_instances.ref_sessions(arguments)
+            try:
+                instance = self.router.choose(caller, explicit, hints, sessions)
+            except NXError as problem:
+                target = arguments.get("tool") if name in gateways.NAMES else name
+                return result(failure(str(target or name), problem, "not_started"))
+            route = nx_instances.ROUTE.set(instance)
+            self.router.enter(instance)
+            try:
+                return await self._call_tool(name, arguments)
+            finally:
+                self.router.leave(instance)
+                nx_instances.ROUTE.reset(route)
         finally:
             proxy.CALLER.reset(token)
 
@@ -310,7 +369,7 @@ class Surface:
             return self._find(request) if name == "nx_find_tools" else self._schemas(request)
         request = cast("gateways.Invoke | gateways.InvokeRead", request)  # the other gateways
         target = request.tool
-        if target in gateways.NAMES or target in design_rules.NAMES:
+        if target in gateways.NAMES or target in design_rules.NAMES or target in nx_instances.NAMES:
             problem = NXError(
                 "NX_UNSUPPORTED_OPTION",
                 f"{target} is an MCP tool of its own; call it directly",

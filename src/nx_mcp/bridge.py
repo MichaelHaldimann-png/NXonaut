@@ -14,7 +14,7 @@ import socketserver
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Lock, Thread
@@ -222,8 +222,9 @@ class BridgeDescriptor:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
             raise ValueError("Bridge descriptor must be a JSON object")
+        known = {f.name for f in fields(cls)}  # an instance registry file holds more
         try:
-            return cls(**payload)
+            return cls(**{k: v for k, v in payload.items() if k in known})
         except TypeError as error:
             raise ValueError("Bridge descriptor is invalid") from error
 
@@ -897,7 +898,10 @@ class BridgeClient:
 
 
 class DescriptorBridgeClient:
-    """Reloads the bridge descriptor for every call so NX can restart independently."""
+    """Reloads the bridge descriptor for every call so NX can restart independently.
+
+    ``instance`` pins the client to one NX instance's registry file
+    (:mod:`nx_mcp.instances`); instance 1 falls back to the classic descriptor."""
 
     def __init__(
         self,
@@ -905,16 +909,37 @@ class DescriptorBridgeClient:
         *,
         timeout: float = CLIENT_TIMEOUT,
         per_cost: bool = True,
+        instance: str | None = None,
     ) -> None:
         self._descriptor_path = Path(descriptor_path) if descriptor_path else None
         self.timeout = timeout
         self.per_cost = per_cost
+        self.instance = instance
+
+    @property
+    def multi_instance(self) -> bool:
+        """Whether this client can address other NX instances (no fixed descriptor)."""
+        return self._descriptor_path is None
+
+    def for_instance(self, instance: str) -> DescriptorBridgeClient:
+        """A client for NX instance ``instance`` with this one's settings."""
+        return DescriptorBridgeClient(
+            timeout=self.timeout, per_cost=self.per_cost, instance=instance
+        )
 
     @property
     def descriptor_path(self) -> Path:
-        """The given path, else ``client_descriptor_path()`` at each call (NX may start
-        after the sidecar)."""
-        return self._descriptor_path or client_descriptor_path()
+        """The given path, else the instance's registry file, else
+        ``client_descriptor_path()`` at each call (NX may start after the sidecar)."""
+        if self._descriptor_path is not None:
+            return self._descriptor_path
+        if self.instance is not None:
+            from nx_mcp import instances
+
+            path = instances.registry_path(self.instance)
+            if self.instance != instances.PRIMARY or path.exists():
+                return path
+        return client_descriptor_path()
 
     async def call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         try:

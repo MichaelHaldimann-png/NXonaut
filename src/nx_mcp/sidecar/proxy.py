@@ -499,8 +499,10 @@ def mismatch_error(host_root: str, sidecar_root: str) -> NXError:
 
 
 class CatalogueProxy:
-    def __init__(self, bridge, workspace, store, *, build=None) -> None:
+    def __init__(self, bridge, workspace, store, *, build=None, instance=None) -> None:
         self.bridge = bridge
+        # The NX instance this proxy talks to (nx_mcp.instances); None: the only one.
+        self.instance = instance
         self.workspace = workspace
         self.store = store
         self._build = build
@@ -626,13 +628,16 @@ class CatalogueProxy:
                 registered=descriptor is not None,
                 reader=reader,
                 sample=heartbeat.SAMPLE_SECONDS if sample is None else sample,
+                instance=self.instance,
             )
         except Exception as error:  # a diagnostic never fails the call
             health = {"state": "unknown", "pid": pid, "process": {}, "running": None,
                       "heartbeat_age_seconds": None, "dialogs": [],
                       "message": f"NX's state could not be read: {error}",
                       "hint": "Retry nx_get_status in a few seconds"}  # fmt: skip
-        beat = heartbeat.heartbeat_for(root, pid) if root is not None else None
+        beat = None
+        if root is not None:
+            beat = heartbeat.heartbeat_for(root, pid, instance=self.instance)
         return health, beat
 
     def held(self, seconds: float) -> dict | None:
@@ -647,7 +652,7 @@ class CatalogueProxy:
         if root is None or descriptor is None:
             return None
         try:
-            call = heartbeat.running_call(root, pid)
+            call = heartbeat.running_call(root, pid, instance=self.instance)
             if not call or (call.get("seconds") or 0) < seconds:
                 return None
             if dialogs.process_alive(pid) is not True or heartbeat.responding(pid) is not False:
@@ -789,15 +794,15 @@ class CatalogueProxy:
             from nx_mcp.host import heartbeat
 
             root = getattr(self.workspace, "root", None)
-            reload = heartbeat.reload_state(root)
+            reload = heartbeat.reload_state(root, instance=self.instance)
             if reload is not None:
                 why = "its NX MCP host is reloading (development reload"
                 why += f", generation {reload['generation']})" if reload.get("generation") else ")"
                 hint = "Retry in a few seconds; nx_get_status shows when the host answers"
             elif (
                 root is not None
-                and heartbeat.read(root) is not None
-                and not heartbeat.fresh(root, pid)
+                and heartbeat.read(root, self.instance) is not None
+                and not heartbeat.fresh(root, pid, instance=self.instance)
             ):
                 why = "its NX MCP host is stopped or silent (no fresh heartbeat)"
                 hint = "Ask the engineer whether the NX MCP host runs; never kill NX yourself"
@@ -821,7 +826,7 @@ class CatalogueProxy:
         from nx_mcp.host import heartbeat
 
         root = getattr(self.workspace, "root", None)
-        if root is None or heartbeat.read(root) is None:
+        if root is None or heartbeat.read(root, self.instance) is None:
             return None  # no heartbeat (batch host): nothing to add
         health, _ = self.nx_health(sample=0.5)
         state = health.get("state")
@@ -1348,7 +1353,10 @@ class CatalogueProxy:
             return False
         try:
             pid = getattr(self._descriptor(), "pid", None)
-            return heartbeat.fresh(root, pid) or heartbeat.reload_state(root) is not None
+            return (
+                heartbeat.fresh(root, pid, instance=self.instance)
+                or heartbeat.reload_state(root, instance=self.instance) is not None
+            )
         except Exception:
             return False
 

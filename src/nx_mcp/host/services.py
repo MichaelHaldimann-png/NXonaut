@@ -190,8 +190,9 @@ class NXServices(Services):
         self._retired: dict = {}
         # Registry handle -> (journal id, NX name) when registered (fast snapshots).
         self._names: dict[str, tuple[str, str]] = {}
-        state = Path(workspace.root) / ".nx-mcp" / "refs.json"
-        live = Path(workspace.root) / ".nx-mcp" / "refs-live.json"  # across a host reload
+        folder = getattr(workspace, "state", None) or Path(workspace.root) / ".nx-mcp"
+        state = Path(folder) / "refs.json"  # this NX instance's (nx_mcp.instances)
+        live = Path(folder) / "refs-live.json"  # across a host reload
         self.references = References(self, Counter(state), live_path=live)
 
     # -- plain members ---------------------------------------------------------
@@ -459,7 +460,8 @@ class NXServices(Services):
         of asking, listing-window output goes to ``calm.listing``."""
         from nx_mcp.host import quiet
 
-        return quiet.quiet(self.session, self.nx, Path(self.workspace.root) / ".nx-mcp", calm)
+        folder = getattr(self.workspace, "state", None) or Path(self.workspace.root) / ".nx-mcp"
+        return quiet.quiet(self.session, self.nx, Path(folder), calm)
 
     # -- undo, snapshots, invalidation ----------------------------------------------------
     @contextlib.contextmanager
