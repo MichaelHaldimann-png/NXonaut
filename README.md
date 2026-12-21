@@ -13,6 +13,42 @@ clients such as Codex or Cursor work too: see the
 
 **Documentation: [michaelhaldimann-png.github.io/NXonaut](https://michaelhaldimann-png.github.io/NXonaut/)**
 
+## Features
+
+MCP server for Siemens NX (NX Open, Python). About 290 tools; *(experimental)* = built,
+not yet confirmed on live NX. Full list: [tools](docs/tools.md),
+[test status](docs/capability-matrix.md).
+
+What sets it apart:
+
+- **Assemblies with constraints:** components, touch/align/distance/concentric constraints, patterns, mirrors, reference sets, WAVE links, arrangements, explosions and animation, clearance checks, assembly cut
+- **Production drawings:** sheets, base/projected/section/detail/broken views, dimensions, fits, GD&T, surface finish and weld symbols, hatching, centre lines, balloons, parts lists, title block, PDF/DXF/DWG export
+- **Standards built in:** ISO, CH, DE, US rule profiles; fits, general tolerances, manufacturing-process checks; own rule file
+- **Several NX windows at once:** routing between NX sessions
+- **Safety:** undo per call, checkpoints, preview; refuses the engineer's parts unless allowed; workspace-only files
+- **Topology optimisation**
+- **FEM:** Simcenter/Nastran analysis *(experimental)*
+- **Reverse engineering:** STEP body to native NX features *(experimental)*
+- **Per-part change log** *(experimental)*
+- **Custom NX Open scripts** with undo and guard *(experimental)*
+
+Also:
+
+- **Sketches:** lines, arcs, splines, constraints, dimensions, projection, fully-constrained check
+- **Part modelling:** extrude (offset, draft), revolve, sweep, loft, hole, thread, blend, chamfer, shell, draft, rib, pattern, mirror, boolean, datums, expressions, materials, feature edit and order
+- **Freeform surfaces:** bridge, mesh, N-sided, offset, sew, trim, thicken, law and conic curves
+- **Sheet metal:** flanges, unbend/rebend, flat pattern, bend list, defaults
+- **Motion:** motion sweep on assembly constraints; joints *(experimental)*
+- **Inspection:** distance, angle, mass, inertia, wall thickness, interference, continuity, surface analysis, reports
+- **Rendering:** true shading, visual materials, lighting, camera, screenshots, decals
+- **Files:** STEP, Parasolid, IGES, JT, STL export; import; part families, attributes, Knowledge Fusion rules
+- **Session:** batches of calls, NX panel with Auto / Ask-me-first mode
+- **Experimental:** bill of materials, standard parts (ISO screws, nuts, washers), snapshots, mesh measuring, auto-dimensioned views, licence borrowing
+
+Keywords: Siemens NX, NX Open, NXOpen Python, MCP server, Model Context Protocol, Claude,
+Claude Desktop, Claude Code, AI CAD automation, CAD agent, parametric modelling,
+technical drawings.
+
 ## Install and start (Claude Desktop, Windows)
 
 1. Download `nxonaut-<version>.mcpb` from the
