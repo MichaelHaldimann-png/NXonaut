@@ -337,8 +337,8 @@ def nx_upload_file(
     """Write a new workspace file: text as content, or bytes as base64 chunks in order. A file
     of several chunks needs total_size and sha256; offset 0 restarts it. It appears when
     complete, never overwrites and makes missing folders. Suffixes: .txt .py .csv .json .dat .xyz
-    .exp .prt .step .stp .igs .iges .x_t .x_b .stl .dxf .dwg .catpart .catproduct .zip .pdf
-    .png .jpg .jpeg .bmp .tif .tiff."""
+    .exp .prt .step .stp .igs .iges .x_t .x_b .stl .dxf .dwg .catpart .catproduct .fcstd .zip
+    .pdf .png .jpg .jpeg .bmp .tif .tiff."""
     target = Path(path)
     if content is not None and target.suffix.lower() == ".prt":
         fail(
