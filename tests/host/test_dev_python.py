@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import gc
+import subprocess
 import sys
 import threading
 import time
@@ -62,6 +64,94 @@ def test_a_snippet_ending_in_time_is_never_hit_later():
     with watchdog.deadline(0.05):
         pass
     time.sleep(watchdog.BACKSTOP_DELAY + 0.3)  # the timer was cancelled
+
+
+@pytest.fixture
+def tracing():
+    """A trace hook of someone else (coverage, a debugger) and no garbage collector: the
+    limit must clean up when its block ends, not whenever Python collects it."""
+    before, collecting = sys.gettrace(), gc.isenabled()
+
+    def other(frame, event, arg):
+        return None
+
+    gc.disable()
+    sys.settrace(other)
+    try:
+        yield other
+    finally:
+        sys.settrace(before)
+        if collecting:
+            gc.enable()
+
+
+def test_a_stopped_spin_restores_the_trace_hook_at_once(tracing):
+    with pytest.raises(watchdog.ProbeTimeout) as stopped, watchdog.deadline(0.05):
+        while True:
+            pass
+    assert sys.gettrace() is tracing
+    assert "test_dev_python.py" in stopped.value.where  # the spinning line, not our cleanup
+
+
+def test_a_block_ending_just_past_its_limit_is_cleaned_up(tracing):
+    # The clock passes the limit in the block without a Python call or line to stop it.
+    now = [0.0]
+    limit = watchdog.deadline(5, clock=lambda: now[0])
+    with limit:
+        now[0] = 6.0
+    assert sys.gettrace() is tracing
+    assert limit._timer.finished.is_set()  # cancelled: no late signal for the caller
+
+
+def test_a_signal_too_late_for_the_block_never_reaches_the_caller(tracing, monkeypatch):
+    # The timer fires while the block is ending: the exit takes the signal itself.
+    class Late:
+        def __init__(self, _seconds, fire):
+            self.fire = fire
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr(watchdog.threading, "Timer", Late)
+    limit = watchdog.deadline(60)
+    limit.__enter__()
+    shots = [limit._timer.fire]  # a timer fires once
+    monkeypatch.setattr(watchdog.sys, "settrace", lambda hook: shots and shots.pop()())
+    try:
+        assert not limit.__exit__(None, None, None)
+    finally:
+        monkeypatch.undo()
+        sys.settrace(tracing)
+    assert limit._fired and not shots
+    for _ in range(1000):  # a signal still pending would land here
+        time.sleep(0)
+
+
+def test_a_timed_snippet_runs_after_one_the_backstop_stopped():
+    """Python 3.11 looped forever here: clearing the delivered signal left its "look for a
+    signal" flag set, and the next traced function never started. In a child process: a
+    regression must fail this test, not hang the suite."""
+    code = """if True:
+        from nx_mcp.kit import watchdog
+        watchdog.BACKSTOP_DELAY = 0.05
+        try:
+            with watchdog.deadline(0.05):
+                while True:
+                    pass
+        except watchdog.ProbeTimeout:
+            print("stopped", flush=True)
+        def second():
+            return "ran"
+        with watchdog.deadline(20):
+            print(second(), flush=True)
+    """
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=30, check=True
+    )
+    assert done.stdout.split() == ["stopped", "ran"]
 
 
 def test_an_except_exception_cannot_swallow_the_stop():

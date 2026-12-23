@@ -65,6 +65,8 @@ class Workspace:
             raise WorkspaceViolation("Use an absolute NX-host path inside the workspace")
         if windows.root and not requested.is_absolute():
             raise WorkspaceViolation("Use a complete NX-host path inside the workspace")
+        if not requested.is_absolute():  # both separators, also where "\\" is a letter
+            requested = Path(windows.as_posix())
         return self.ensure_inside(requested if requested.is_absolute() else self.root / requested)
 
     def ensure_inside(self, path: str | Path) -> Path:
