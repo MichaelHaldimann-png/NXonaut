@@ -23,6 +23,7 @@
   <img src="docs/assets/readme/step-3.webp" width="260" alt="Step 3: drag the file into the window and click Install" />
   <img src="docs/assets/readme/step-4.webp" width="260" alt="Step 4: restart Claude and NX; the NXonaut panel in NX says Ready" />
   <img src="docs/assets/readme/step-5.webp" width="524" alt="Step 5: ask Claude, for example: Model a gearbox shaft with a production drawing" />
+  <br /><sub>NXonaut then has <b>its own tab in the NX ribbon</b>, next to Home and Assemblies, with a start button.</sub>
 </p>
 
 <details>
@@ -103,7 +104,7 @@ panel, and only uses files in the workspace folder.
 | STEP body to native NX features *(experimental)* | Cable tool |
 | FEM with Simcenter/Nastran *(experimental)* | Part variants from parameters |
 | Change log per part *(experimental)* | Standard parts inserted automatically |
-| Converting CAD files in batches *(experimental)* | One-click buttons in NX: finish a part, exploded view, FEM |
+| Converting CAD files in batches *(experimental)* | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
 
 ## Bugs and feedback
 
