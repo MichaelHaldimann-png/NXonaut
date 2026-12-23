@@ -3235,7 +3235,7 @@ Copy the saved work part and its component files to a new .zip or clone folder. 
 
 **Export FreeCAD file** · effect `file` · NX 2406: untested (refused in production)
 
-Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree. Sketches keep constraints and dimensions; extrudes, revolves, holes, blends, chamfers, patterns, mirrors and booleans stay editable. What FreeCAD has no form of comes as the exact body, listed in not_carried. Without FreeCAD on this computer blends and such bodies are left out. Formulas, threads and components are not carried over.
+Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree. Sketches keep constraints and dimensions; pads, pockets, holes, fillets, chamfers, patterns, mirrors and booleans stay editable. What FreeCAD has no form of comes as the exact body, listed in not_carried. Without FreeCAD on this computer blends and such bodies are left out. Formulas, threads and components are not carried over.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
