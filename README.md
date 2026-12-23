@@ -28,6 +28,7 @@
 - **Claude Code:** `/plugin install nxonaut --marketplace MichaelHaldimann-png/nxonaut`
   (needs [uv](https://docs.astral.sh/uv/)).
 - **Codex, Cursor and others:** [manual install](docs/install.md#manual-install).
+- Whole tasks with one click in NX, without Claude: [buttons in NX](docs/nx-buttons.md).
 - Anything else: [troubleshooting](docs/troubleshooting.md).
 
 </details>

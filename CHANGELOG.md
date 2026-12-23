@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Not yet run on live NX: tested on the simulated NX only.
+
+**Added**
+- Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
+  without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
+  folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
+  (click again to put the assembly back together), Check Clashes, Export STEP and PDF,
+  Save All, Change Log, Show or Hide Panel. A button only adds: existing drawings,
+  dimensions, filled title-block cells and the engineer's own explosions stay as they
+  are. FEM Analysis stays refused until the FEM tool has passed its test on live NX.
+
 ## 1.4.0 (2026-12-21)
 
 Not yet run on live NX: tested on the simulated NX only.

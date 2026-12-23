@@ -236,6 +236,28 @@ def test_play_finds_the_host_of_the_startup_app(tmp_path, monkeypatch):
     assert report.endswith("(started by the startup app).") and started == [True]
 
 
+def test_press_starts_the_host_and_hands_it_the_button(tmp_path, monkeypatch):
+    app = load(tmp_path, monkeypatch)
+    pressed = []
+
+    def play():
+        host = FakeHost()
+        host.press_button = lambda name: pressed.append(name) or "started"
+        app.state["host"] = host
+
+    monkeypatch.setattr(app, "foreign_bootstrap", lambda: False)
+    monkeypatch.setattr(app, "play", play)
+    assert app.press("finish") == "started" and app.press("check") == "started"
+    assert pressed == ["finish", "check"]
+    app.state["host"] = FakeHost()  # a host from before the buttons
+    with pytest.raises(RuntimeError, match="restart NX"):
+        app.press("finish")
+    app.state["host"] = None
+    monkeypatch.setattr(app, "foreign_bootstrap", lambda: True)
+    with pytest.raises(RuntimeError, match="another Python interpreter"):
+        app.press("finish")
+
+
 def test_play_defers_to_a_bootstrap_in_another_interpreter(tmp_path, monkeypatch):
     app = load(tmp_path, monkeypatch)
     started = []

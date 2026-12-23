@@ -121,6 +121,13 @@ def _bounds(tx, obj, sheets):
     return None
 
 
+def _sheet_name(tx, obj):
+    """The name of the sheet a drafting object lies on, else None (PMI)."""
+    with contextlib.suppress(Exception):
+        return str(drawing.sheet_of_annotation(tx, obj).Name)
+    return None
+
+
 def _origin(obj):
     point = getattr(obj, "AnnotationOrigin", None)
     return None if point is None else [float(point.X), float(point.Y), float(point.Z)]
@@ -188,6 +195,7 @@ def list_dimensions(tx, owner, owner_kind):
                     "valid": not bool(d.IsRetained),
                     "origin": _origin(d),
                     "bounds": _bounds(tx, d, sheets),
+                    "sheet": _sheet_name(tx, d),
                 },
             },
         )  # fmt: skip

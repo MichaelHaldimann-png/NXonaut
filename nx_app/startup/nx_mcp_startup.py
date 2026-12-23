@@ -502,3 +502,21 @@ def play():
         detail = ERROR_FILE.read_text(encoding="utf-8") if ERROR_FILE.exists() else ""
         raise RuntimeError(f"NX MCP bridge did not start; see {ERROR_FILE}\n{detail}")
     return f"NX MCP bridge started for workspace {WORKSPACE}; see the NX MCP control panel."
+
+
+def press(name):
+    """A task button of the NXonaut ribbon tab (nx_app/journals/button.py): start the
+    bridge when it is not running, then hand the button to the host. Returns the line
+    the journal prints; raises RuntimeError like play()."""
+    if running_host() is None:
+        if foreign_bootstrap():
+            raise RuntimeError(
+                "NXonaut was started in another Python interpreter of this NX, which its "
+                "buttons cannot reach: restart NX, then click the button again."
+            )
+        play()
+    host = running_host()
+    action = getattr(host, "press_button", None)
+    if action is None:
+        raise RuntimeError("This NX still runs an older NXonaut: restart NX to use its buttons.")
+    return action(name)
