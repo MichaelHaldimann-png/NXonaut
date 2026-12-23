@@ -4,6 +4,8 @@ site_url: https://michaelhaldimann-png.github.io/NXonaut/
 repo_url: https://github.com/MichaelHaldimann-png/NXonaut
 repo_name: NXonaut
 edit_uri: edit/master/docs/
+docs_dir: ../docs
+site_dir: ../site
 copyright: © 2026 Michael Haldimann and NXonaut contributors · MIT licence · Not affiliated with or endorsed by Siemens
 
 theme:
@@ -39,6 +41,7 @@ nav:
   - Working together in NX: working-in-nx.md
   - Supported NX versions: nx-versions.md
   - Troubleshooting: troubleshooting.md
+  - The panel in detail: panel.md
   - Settings: settings.md
   - Engineering rules: engineering-rules.md
   - Custom scripts: custom-scripts.md
@@ -52,4 +55,5 @@ nav:
       - Architecture: design/architecture.md
       - Tool surface: design/tool-surface.md
       - Multi-agent builds: guides/multi-agent-builds.md
+  - Changelog: changelog.md
   - Credits: credits.md

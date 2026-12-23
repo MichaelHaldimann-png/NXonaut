@@ -106,12 +106,12 @@ def main():
                 "--dest",
                 str(wheels),
                 "-r",
-                str(source / "requirements-windows.lock"),
+                str(source / "packaging/requirements/requirements-windows.lock"),
             ],
             check=True,
         )
         check_contents(bundle, version)
-        shutil.copy2(source / "requirements-windows.lock", bundle)
+        shutil.copy2(source / "packaging/requirements/requirements-windows.lock", bundle)
         for name in ("install_release.ps1", "restore_release.ps1"):
             shutil.copy2(source / "scripts" / name, bundle)
         metadata = {
