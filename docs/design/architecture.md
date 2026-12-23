@@ -36,8 +36,9 @@ NX know-how lives once in `kit/`, and evidence is machine-checked acceptance out
 core/          NX-free: types, validate, catalogue, summary, errors, kernel, tx, references,
                receipts, evidence, target, switching, marks, busy, parking, undoable
 kit/           shared NX helpers: geom, args, units, builders, select, sketch, drawing, explode,
-               expr, readback, result, analysis_objects, bodies, capture, curve, deform,
-               display, facts, features, files, kinematics, licenses, massprops, measure,
+               expr, readback, result, analysis_objects, bodies, brep, brep_step, capture,
+               curve, deform, display, facts, fcstd, features, files, freecad_plan,
+               freecad_sketch, kinematics, licenses, massprops, measure,
                model, parts, pose, positioning, records, selftest, snapshots, surface,
                switching
 domains/       session, parts_files, sketch, modeling, freeform, assembly, motion, inspection,
@@ -309,11 +310,13 @@ sketch, `fc:88` face, `e:90` edge, `d:7` datum, `o:5` component).
 | `result` | `rows(tx, objs, kind)`, `page(rows, page)`, `measured(value, "length")`, `rename(tx, obj, name)` (returns the name as NX normalised it) |
 | `analysis_objects` | NX analysis display objects (reflection, slope, distance, radius, combs, continuity): `require_displayed` (made only in the displayed part: NX 2406 keeps one committed in a background part registered after that part closes, and the next analysis display then demand-loads the closed file behind a modal dialog), `remember` (per part), `of_part`, `delete_all(tx, part)` (before a part closes) |
 | `bodies` | Which bodies a call covers: `of(tx, obj)` (body, feature, component occurrence bodies), `scope(tx, "auto")`, `occurrences(component)`, `solids(found, field)`, `measurable(found, scoped)` (faceless bodies and, in a scope, topology optimization results are skipped). Body health after a build: `faulty`/`expect_sound` (UF consistency faults), `face_clashes`/`clashing_faces`/`clashing`/`expect_no_clash` (faces cutting other faces of the body, which UF consistency passes: a tube wider than its helix pitch), each `NX_BUILD_FAILED` with rollback; `scale_note` (bodies over 10 m) |
+| `brep`, `brep_step` | NX-free: OpenCASCADE BREP text as a `Model` (`edges`, `faces`, `vertices`, `placed`, exact `volume`), and models as an AP214 STEP file with exact geometry |
 | `capture` | `studio_png(tx, path, w, h, style=...)` (Studio Image Capture at the exact pixel size) and `viewport_png(tx, path, w, h)` (rasterises the graphics window at its own size; returns the actual size) |
 | `curve` | UF `Eval` on curves and edges: `evaluator(tx, curve)` (an `Evaluator`: `at`, `closest`, `fraction`), `ends`, `point_at`, `closest` (foot and unit tangent), `along` (pieces sorted from the source's start), `min_distance`, `point_distance` |
 | `deform` | Deformed components: `definition(part)` (the part's deformable definition), `ranges` (the min/max recorded with it), `deformation(tx, asm, c)`, `bodies_of(tx, c)` (the assembly bodies a deformation made), `out_of_range`/`range_messages(tx, asm)` (deformed values outside their range, as rows or warning texts for `nx_update_model`, `nx_update_assembly` and `nx_check_model`) |
 | `display` | Display state of the displayed part: `shown_part`, `model_view`, `camera`/`set_camera`, styles, appearance, datums, dynamic sections, and the `Snapshots` behind `restore_id` |
 | `facts` | `edge(tx, edge)` (line/arc data), `face_point(tx, face)` (a point inside a trimmed face), `on_object` |
+| `fcstd`, `freecad_sketch`, `freecad_plan` | NX-free: a FreeCAD file's objects (`fcstd.read`: size limits, no entities, nothing executed), a sketch as NX sketch items (`convert`) and the document as ordered modelling steps (`make`) for `nx_import_freecad` |
 | `features` | The feature timeline as the Part Navigator shows it (`timeline`, `internal`) and each feature's state (`states`) |
 | `files` | Workspace files: `metadata(path, root)` (`{path, size, sha256}`), `write_new`, `temp_path`, `png_size` |
 | `kinematics` | Assembly motion shared by assembly and motion: `pose(component)`, `place`, `drive(tx, constraint, value)` (solve a driven constraint), `gap` (minimum distance and witness points), `carry`, `angle_about` |
@@ -1298,12 +1301,12 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,444 (about 4.9K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,797 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,188.3 over 299 tools (355,312, about 93.5K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (203 plain tools), 2,999 (89 unions) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,188.2 over 300 tools (356,470, about 93.8K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (204 plain tools), 2,999 (89 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,045, union 1,828 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,463.5 (max 1,791) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.8 |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.6 |
 | Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,650 | 13,531 (about 3.6K tokens) |
 
 <!-- END budget table -->

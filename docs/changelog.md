@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.0 (unreleased)
+
+Not yet run on live NX: new tools stay hidden until their acceptance scenarios have run on
+live NX.
+
+**Added**
+- `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
+  tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
+  extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
+  mirrors, primitives and booleans become NX features. A feature without an NX form here (a
+  loft, a sweep, a tapered pad) comes in as its exact solid, united or subtracted at its
+  place in the tree, and is listed with the reason. Each rebuilt body is compared with
+  FreeCAD's; one that differs, or that NX refuses, comes in as exact geometry instead.
+  Links, imported shapes and hidden objects are handled; formulas and spreadsheets (their
+  values come over), threads, colours and assembly structure are not. FreeCAD is not
+  needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
+  executed. Acceptance:
+  `parts_files/import_freecad*`.
+
 ## 1.4.0 (2026-12-21)
 
 Not yet run on live NX: tested on the simulated NX only.

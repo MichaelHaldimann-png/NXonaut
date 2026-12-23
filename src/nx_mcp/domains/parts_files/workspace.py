@@ -34,7 +34,7 @@ TEXT_BYTES = 65_536  # delivery text: a whole small file read as UTF-8
 UPLOAD_SUFFIXES = (".prt", ".step", ".stp", ".png", ".json", ".zip", ".txt", ".pdf",
                    ".igs", ".iges", ".x_t", ".x_b", ".stl", ".dxf", ".dwg", ".catpart",
                    ".catproduct", ".exp", ".csv", ".dat", ".xyz", ".jpg", ".jpeg", ".bmp",
-                   ".tif", ".tiff", ".py")  # fmt: skip
+                   ".tif", ".tiff", ".py", ".fcstd")  # fmt: skip
 RESERVED = ".nx-mcp"
 CHUNK_HINT = (
     "Split the file into chunks of at most 256 KiB: data_base64 per chunk with its offset, "

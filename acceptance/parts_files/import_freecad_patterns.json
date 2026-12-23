@@ -1,0 +1,9 @@
+{
+  "covers": {"nx_import_freecad": []},
+  "fixture": "fixtures/freecad_patterns.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "intent": "A tilted disc: circular and linear pattern, mirror, MultiTransform as exact copies, fillet", "args": {"path": "$fixture"}, "expect": {"mutation_outcome": "committed", "data.objects.0.result": "mixed", "data.features": 11, "data.sketches": 6, "data.objects.0.volume": {"close": 73840.2334, "tol": 7.384}}}
+  ]
+}
