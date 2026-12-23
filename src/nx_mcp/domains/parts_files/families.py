@@ -164,39 +164,46 @@ def _number_text(number: float) -> str:
     return str(int(number)) if float(number).is_integer() else repr(float(number))
 
 
+def own_units(text: str, column: str, exp, field: str) -> str:
+    """``text`` with a ``'<number> <unit>'`` value given in ``exp``'s own units (NX takes a
+    value as a formula, where '10 mm' is a syntax error); any other text unchanged. A unit
+    the expression ``column`` cannot take is refused."""
+    match = UNIT_VALUE.match(text)
+    if match is None:
+        return text
+    unit = match.group(2).lower()
+    unit = {"inch": "in", "inches": "in", "degrees": "deg"}.get(unit, unit)
+    have = kit_expr.units(exp)
+    if unit not in UNIT_DIMENSION or UNIT_DIMENSION.get(have) != UNIT_DIMENSION[unit]:
+        takes = f"{have} values" if have != "unitless" else "plain numbers (unitless)"
+        fail(
+            "NX_INVALID_ARGUMENT",
+            f"{text!r} cannot be a value of {column}, which takes {takes}",
+            field=field,
+            hint=f"Give a plain number in {column}'s units ({have})",
+            details={"expression": column, "units": have},
+        )
+    number = float(match.group(1))
+    if UNIT_DIMENSION[unit] == "length":
+        number *= kit_units.factor(unit, have)
+    elif unit != have:
+        number = math.degrees(number) if unit == "rad" else math.radians(number)
+    return _number_text(round(number, 12))
+
+
 def _with_units(rows, expressions, known) -> list[tuple[str, list[str]]]:
-    """``rows`` with every ``'<number> <unit>'`` value given in its expression's own units
-    (NX takes a family value as a formula, where '10 mm' is a syntax error that leaves a
-    half-made family). A unit the expression cannot take is refused before NX."""
-    out = []
-    for i, (name, texts) in enumerate(rows):
-        values = []
-        for k, (column, text) in enumerate(zip(expressions, texts, strict=True)):
-            match = UNIT_VALUE.match(text)
-            if match is None:
-                values.append(text)
-                continue
-            field = f"/members/{i}/values/{k}"
-            unit = match.group(2).lower()
-            unit = {"inch": "in", "inches": "in", "degrees": "deg"}.get(unit, unit)
-            have = kit_expr.units(known[column])
-            if unit not in UNIT_DIMENSION or UNIT_DIMENSION.get(have) != UNIT_DIMENSION[unit]:
-                takes = f"{have} values" if have != "unitless" else "plain numbers (unitless)"
-                fail(
-                    "NX_INVALID_ARGUMENT",
-                    f"{text!r} cannot be a value of {column}, which takes {takes}",
-                    field=field,
-                    hint=f"Give a plain number in {column}'s units ({have}), or a formula",
-                    details={"expression": column, "units": have},
-                )
-            number = float(match.group(1))
-            if UNIT_DIMENSION[unit] == "length":
-                number *= kit_units.factor(unit, have)
-            elif unit != have:
-                number = math.degrees(number) if unit == "rad" else math.radians(number)
-            values.append(_number_text(round(number, 12)))
-        out.append((name, values))
-    return out
+    """``rows`` with every value in its expression's own units (:func:`own_units`): a unit
+    NX refuses later would leave a half-made family."""
+    return [
+        (
+            name,
+            [
+                own_units(text, column, known[column], f"/members/{i}/values/{k}")
+                for k, (column, text) in enumerate(zip(expressions, texts, strict=True))
+            ],
+        )
+        for i, (name, texts) in enumerate(rows)
+    ]
 
 
 def _check_formulas(tx, rows, expressions, known) -> None:
@@ -223,11 +230,12 @@ def _check_formulas(tx, rows, expressions, known) -> None:
             tx.services.evaluate_formula(text, dimension, have, field=field, scratch=True)
 
 
-def _member_paths(tx, directory: Path, names) -> list[Path]:
+def _member_paths(tx, directory: Path, names, at: str = "/members/{}/name") -> list[Path]:
+    """The new files of ``names`` in ``directory`` (``at``: a name's argument field)."""
     paths = []
     for i, name in enumerate(names):
         path = directory / f"{name}.prt"
-        field = f"/members/{i}/name"
+        field = at.format(i)
         if path.exists():
             fail(
                 "NX_ALREADY_EXISTS",
