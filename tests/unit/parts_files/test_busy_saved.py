@@ -38,6 +38,18 @@ def test_a_change_after_the_save_makes_the_part_busy_again(nx):
     assert "force: true" in refused.error["hint"]
 
 
+def test_the_order_of_save_and_change_counts_within_one_clock_tick():
+    svc = NS(part_activity=lambda table={}: table)  # noqa: B006
+    target = NS(key="part_x")
+    save, change = NS(effect="file", name="nx_save_part"), NS(effect="model", name="nx_blend")
+    busy.record(svc, save, target, None, None, now=100.0)
+    busy.record(svc, change, target, None, None, now=100.0)
+    entry = svc.part_activity()["parts"]["part_x"]
+    assert busy._unsaved_age(entry, 100.0) == 0.0  # changed after the save: unsaved
+    busy.record(svc, save, target, None, None, now=100.0)
+    assert busy._unsaved_age(entry, 100.0) is None
+
+
 def test_a_close_that_saves_is_never_busy(nx):
     create(nx, "mc/a.prt", SHARED)
     create(nx, "mc/b.prt", SHARED, display=False)

@@ -110,3 +110,12 @@ def test_default_workspace_expands_or_drops_host_placeholders(monkeypatch, tmp_p
     assert default_workspace() == tmp_path / "NX_MCP_WORKSPACE"
     monkeypatch.setenv("NX_MCP_WORKSPACE", "${user_config.workspace}")
     assert default_workspace() == tmp_path / "NX_MCP_WORKSPACE"
+
+
+def test_both_separators_name_the_same_file_on_every_os(tmp_path):
+    workspace = Workspace(tmp_path)
+    assert workspace.resolve(".\\parts\\a.prt") == workspace.resolve("parts/a.prt")
+    assert workspace.resolve("parts\\a.prt") == tmp_path.resolve() / "parts" / "a.prt"
+    for escape in ("..\\a.prt", "parts\\..\\..\\a.prt", ".nx-mcp\\x"):
+        with pytest.raises(WorkspaceViolation):
+            workspace.resolve(escape)
