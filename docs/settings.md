@@ -13,6 +13,7 @@ Codex), and for NX where noted.
 | `NX_MCP_DRAWING_GRID` | For NX: where NXonaut places drawing views, dimensions and notes itself, it snaps them to NX's drawing grid when Snap to Grid is on (Preferences > Grid), like a manual placement. `off`: no snapping; a number (e.g. `5`): that step in mm instead of NX's grid. Positions Claude gives explicitly for dimensions and notes are kept as given |
 | `NXONAUT_ERROR_REPORTS` | `on` or `off`: anonymous error reports (see [Error reports](error-reports.md)); off by default |
 | `NXONAUT_ALLOW_SCRIPTS` | `0` turns off `nx_run_journal` (Claude's own NX Open scripts; on by default). Set it for the client and NX, or put `{"allow_scripts": false}` in `<workspace>/.nxonaut/config.json`, which both read |
+| `NXONAUT_FREECAD` | `freecadcmd`, or the folder FreeCAD is installed in, for `nx_export_freecad`. Default: the newest FreeCAD found under Program Files or in the user's programs. Set it for NX |
 | `NXONAUT_MAX_INSTANCES` | Most NX windows NXonaut works in and starts at once (default `4`; each needs an NX licence). Or `{"max_nx_instances": 4}` in `<workspace>/.nxonaut/config.json`. See [Several NX windows](working-in-nx.md#several-nx-windows-at-once) |
 | `NXONAUT_NX_LAUNCHER` | The program or `.bat` that starts NX, when `nx_instances` should start more NX another way than the running one was started (e.g. a company launcher) |
 | `NXONAUT_UPDATE_CHECK` | `off`: no daily look at GitHub for a newer NXonaut release (one anonymous request; the panel shows a line when there is one) |

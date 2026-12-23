@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `aa9d0e6c367aafbf11bc1abe1a3c9481a5225d1c7a8fba5e5bf44ac12da5bc9a`.
+Canonical SHA-256 (catalogue evidence): `2d80dcbebebc226db06c8238beeb1afd1310f54545d91a82d9128777a999b219`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 22 |
+| Experimental | 23 |
 
 ## Catalogue tools
 
@@ -194,6 +194,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_export_explosion_animation | Native-tested | assembly | file | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
 | nx_export_expressions | Native-tested | modeling | file | v2406: tested; 70 checks in acceptance/modeling/expression_files.json |
 | nx_export_flat_pattern | Native-tested | sheet_metal | file | v2406: tested; 14 checks in acceptance/sheet_metal/inch.json |
+| nx_export_freecad | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_export_inspection_report | Native-tested | inspection | file | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
 | nx_export_mass_report | Native-tested | inspection | file | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
 | nx_export_model | Native-tested | parts_files | file | v2406: dwg, dxf, iges, jt, parasolid, step, stl (untested: step_ap242); 41 checks in acceptance/parts_files/export_model_assembly.json |
