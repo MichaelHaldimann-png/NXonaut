@@ -5,6 +5,14 @@
   <br /><sub>Free and open source · needs <a href="https://claude.com/download">Claude Desktop</a> and your own Siemens NX</sub>
 </p>
 
+<p align="center">
+  <a href="https://github.com/MichaelHaldimann-png/NXonaut/releases/latest"><img src="https://img.shields.io/github/v/release/MichaelHaldimann-png/NXonaut?label=release&labelColor=0b1020&color=33468f" alt="Latest release" /></a>
+  <a href="https://github.com/MichaelHaldimann-png/NXonaut/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/MichaelHaldimann-png/NXonaut?label=commits&labelColor=0b1020&color=33468f" alt="Commits per month" /></a>
+  <a href="https://github.com/MichaelHaldimann-png/NXonaut/commits/master"><img src="https://img.shields.io/github/last-commit/MichaelHaldimann-png/NXonaut?label=last%20commit&labelColor=0b1020&color=33468f" alt="Last commit" /></a>
+  <a href="https://github.com/MichaelHaldimann-png/NXonaut/stargazers"><img src="https://img.shields.io/github/stars/MichaelHaldimann-png/NXonaut?style=flat&label=stars&labelColor=0b1020&color=33468f" alt="Stars" /></a>
+  <a href="https://github.com/MichaelHaldimann-png/NXonaut/blob/master/LICENSE"><img src="https://img.shields.io/github/license/MichaelHaldimann-png/NXonaut?label=licence&labelColor=0b1020&color=33468f" alt="MIT licence" /></a>
+</p>
+
 <p align="center">Developed and maintained by <a href="https://github.com/MichaelHaldimann-png"><b>Michael Haldimann</b></a></p>
 
 ## Install in 5 steps
@@ -86,6 +94,17 @@ panel, and only uses files in the workspace folder.
 **More:** [working together in NX](docs/working-in-nx.md) ·
 [engineering rules](docs/engineering-rules.md) · [custom scripts](docs/custom-scripts.md) ·
 [settings](docs/settings.md) · [NX versions](docs/nx-versions.md)
+
+## Roadmap
+
+| ✅ Just shipped | 🛠️ In progress |
+| :-- | :-- |
+| Several NX windows at once | **FreeCAD to NX converter** |
+| STEP body to native NX features *(experimental)* | Cable tool |
+| FEM with Simcenter/Nastran *(experimental)* | Part variants from parameters |
+| Change log per part *(experimental)* | Standard parts inserted automatically |
+| | Converting CAD files in batches |
+| | One-click buttons in NX: finish a part, exploded view, FEM |
 
 ## Bugs and feedback
 

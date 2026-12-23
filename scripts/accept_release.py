@@ -312,7 +312,9 @@ def execute(args, receipt, report):
     phase(report, receipt, "package_and_installed_files", package)
 
     def dependencies():
-        versions = verify_dependencies(args.install_root / "source/requirements-windows.lock")
+        versions = verify_dependencies(
+            args.install_root / "source/packaging/requirements/requirements-windows.lock"
+        )
         result = subprocess.run(
             [sys.executable, "-m", "pip", "check"], capture_output=True, text=True
         )

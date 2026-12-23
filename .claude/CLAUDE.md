@@ -42,6 +42,9 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
 - `acceptance/`: scenario runner; `evidence/<domain>.json` is written only by it.
 - Tests: `tests/kit/` (the shared fake NX), `tests/core/`, `tests/unit/<domain>/`,
   `tests/sidecar/`, `tests/host/`, `tests/acceptance/`.
+- Keep the repository's top level short (visitors see it first): docs, the changelog
+  (`docs/changelog.md`) and panel guide go in `docs/`, pinned requirements and the
+  error-report relay in `packaging/`, the docs-site config is `.github/mkdocs.yml`.
 
 ## Adding or changing a tool
 
