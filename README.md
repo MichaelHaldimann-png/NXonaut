@@ -63,6 +63,7 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Safety:** undo per call, checkpoints, preview; refuses the engineer's parts unless allowed; workspace-only files
 - **Topology optimisation**
 - **FEM:** Simcenter/Nastran analysis *(experimental)*
+- **FreeCAD import:** `.FCStd` files with their feature tree *(experimental)*
 - **Reverse engineering:** STEP body to native NX features *(experimental)*
 - **Per-part change log** *(experimental)*
 - **Custom NX Open scripts** with undo and guard *(experimental)*
