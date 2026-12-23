@@ -38,7 +38,7 @@ ships with NXonaut: it stays in the relay.
 
 1. Create a fine-grained GitHub token: only this repository, permission *Issues: read
    and write*.
-2. Create a free Cloudflare Worker, paste `relay/error-report-worker.js`, and add the
+2. Create a free Cloudflare Worker, paste `packaging/error-report-relay/error-report-worker.js`, and add the
    token as the secret `GITHUB_TOKEN`.
 3. Put the Worker URL in `RELAY_URL` in `src/nx_mcp/error_reports.py` (or set
    `NXONAUT_REPORT_RELAY` for a test).

@@ -1,7 +1,7 @@
 name: Publish release
 # Publishes a GitHub release with the Claude Desktop extension whenever the version in
 # packaging/claude-desktop/manifest.json changes on master (no tag push needed).
-# The notes are the matching "## <version>" section of CHANGELOG.md.
+# The notes are the matching "## <version>" section of docs/changelog.md.
 # An existing release of that version is left alone.
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
           python - "$version" > notes.md <<'PY'
           import re, sys
           version = sys.argv[1]
-          text = open("CHANGELOG.md", encoding="utf-8").read()
+          text = open("docs/changelog.md", encoding="utf-8").read()
           match = re.search(rf"^## {re.escape(version)}\b.*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
           print(match.group(1).strip() if match else f"NXonaut {version}")
           PY

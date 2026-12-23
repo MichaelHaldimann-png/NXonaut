@@ -3,7 +3,7 @@ name: Docs
 on:
   push:
     branches: [master]
-    paths: ["docs/**", "mkdocs.yml", ".github/workflows/docs.yml"]
+    paths: ["docs/**", ".github/mkdocs.yml", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install "mkdocs-material>=9.5,<10"
-      - run: mkdocs build
+      - run: mkdocs build --config-file .github/mkdocs.yml
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
