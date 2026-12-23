@@ -1,0 +1,270 @@
+{
+ "covers": {
+  "nx_create_cable": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$run/cable/wall.prt",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "block",
+    "origin": [
+     95,
+     95,
+     0
+    ],
+    "length": 10,
+    "width": 10,
+    "height": 60
+   }
+  },
+  {
+   "call": "nx_save_part",
+   "setup": true,
+   "args": {}
+  },
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_cable",
+   "save": "a",
+   "args": {
+    "start": {
+     "point": [
+      0,
+      0,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "end": {
+     "point": [
+      200,
+      0,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outer_diameter": 6
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.length": {
+     "close": 242.8230016469244,
+     "tol": 0.001
+    },
+    "data.bend_radius": {
+     "close": 24,
+     "tol": 0.001
+    },
+    "data.volume": {
+     "close": 6865.6586228694,
+     "tol": 1
+    },
+    "data.collisions": 0,
+    "data.bends.0.angle": {
+     "close": 90,
+     "tol": 0.001
+    },
+    "data.bends.1.at": "end"
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$a.data.bodies.0.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min": {
+     "close": [
+      -3,
+      -3,
+      0
+     ],
+     "tol": 0.01
+    },
+    "data.max": {
+     "close": [
+      203,
+      3,
+      36
+     ],
+     "tol": 0.01
+    }
+   }
+  },
+  {
+   "call": "nx_create_component",
+   "setup": true,
+   "save": "w",
+   "args": {
+    "part": "$part",
+    "path": "$run/cable/wall.prt",
+    "name": "WALL"
+   }
+  },
+  {
+   "call": "nx_create_cable",
+   "intent": "Acceptance: a component in the way is reported",
+   "save": "b",
+   "args": {
+    "start": {
+     "point": [
+      0,
+      100,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "end": {
+     "point": [
+      200,
+      100,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outer_diameter": 6
+   },
+   "expect": {
+    "data.collisions": 1,
+    "data.contacts.0.distance": {
+     "close": 0,
+     "tol": 1e-06
+    },
+    "data.contacts.0.expected": false
+   }
+  },
+  {
+   "call": "nx_undo_operation",
+   "setup": true,
+   "args": {
+    "part": "$part",
+    "mode": "compensate"
+   }
+  },
+  {
+   "call": "nx_create_cable",
+   "intent": "Acceptance: a clip above the wall leads the cable over it",
+   "args": {
+    "start": {
+     "point": [
+      0,
+      100,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "end": {
+     "point": [
+      200,
+      100,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outer_diameter": 6,
+    "via": [
+     {
+      "point": [
+       100,
+       100,
+       75
+      ],
+      "direction": [
+       1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "data.collisions": 0,
+    "data.bends.1.at": "via/0"
+   }
+  },
+  {
+   "call": "nx_create_cable",
+   "args": {
+    "start": {
+     "point": [
+      0,
+      300,
+      0
+     ]
+    },
+    "via": [
+     {
+      "point": [
+       20,
+       300,
+       0
+      ]
+     }
+    ],
+    "end": {
+     "point": [
+      20,
+      400,
+      0
+     ]
+    },
+    "outer_diameter": 6,
+    "bend_radius": 40
+   },
+   "expect": {
+    "error.code": "NX_WRONG_GEOMETRY",
+    "error.field": "/via/0",
+    "error.details.fits": {
+     "close": 17,
+     "tol": 0.001
+    },
+    "mutation_outcome": "not_started"
+   }
+  }
+ ]
+}
