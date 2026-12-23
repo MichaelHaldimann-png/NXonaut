@@ -129,6 +129,8 @@ def _record(services, spec, target, tx, loaded_before, now) -> None:
                 entry["saved_at"] = now
             elif changes or made:
                 entry["changed_at"] = now
+                # By order, not time: Windows' clock may not have ticked since the save.
+                entry.pop("saved_at", None)
                 entry["change"] = {"tool": spec.name, "operation_id": operation_id}
         if loaded:
             entry["loaded_at"] = now
