@@ -5,19 +5,30 @@ the host from a timer on its UI thread. These tests load it with a fake
 nx_mcp.interactive; native window/timer calls are not exercised here.
 """
 
+import ctypes
 import importlib.util
 import json
 import os
 import sys
 import types
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 BOOTSTRAP = Path(__file__).resolve().parents[2] / "nx_app" / "startup" / "nx_mcp_startup.py"
 
 
+def fake_windows(monkeypatch):
+    """The ctypes names the bootstrap needs at import, on an OS without them: these tests
+    check its logic with native calls replaced, so they run on every OS."""
+    if not hasattr(ctypes, "WinDLL"):
+        monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **k: MagicMock(), raising=False)
+        monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
+
+
 def load(tmp_path, monkeypatch, dev=True):
+    fake_windows(monkeypatch)
     monkeypatch.setenv("NX_MCP_WORKSPACE", str(tmp_path))
     monkeypatch.setenv("NX_MCP_DEV", "1" if dev else "0")
     # The NX instance registry (nx_mcp.instances) of this test, not the user's.
@@ -445,6 +456,7 @@ def test_a_bootstrap_in_another_interpreter_never_starts_a_second_bridge(tmp_pat
 
 
 def test_workspace_defaults_to_the_home_folder(tmp_path, monkeypatch):
+    fake_windows(monkeypatch)
     from nx_mcp.workspace import default_workspace
 
     monkeypatch.delenv("NX_MCP_WORKSPACE")
