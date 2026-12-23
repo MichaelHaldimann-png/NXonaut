@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -79,6 +80,8 @@ def test_open_part_opens_or_reuses(nx, root):
     opened = call(nx, tools.nx_open_part, path="a.prt")
     assert opened.ok and opened.data["already_loaded"] is False
     assert nx.opened_files == [str(root / "a.prt")]
+    if not (root / "A.PRT").exists():  # Windows finds a.prt by any case; Linux needs help
+        os.link(root / "a.prt", root / "A.PRT")
     again = call(nx, tools.nx_open_part, path="A.PRT", display=False)
     assert again.data["already_loaded"] is True and nx.opened_files == [str(root / "a.prt")]
     assert again.data["part"]["id"] == opened.data["part"]["id"]
