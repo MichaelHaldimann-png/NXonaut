@@ -1,5 +1,28 @@
 # Examples
 
+## An alloy car rim in two colour schemes
+
+One sentence to Claude, in German:
+
+> *Modelliere eine 18-Zoll-Leichtmetallfelge in zwei Farbvarianten, mit Fertigungszeichnung.*
+> (Model an 18-inch alloy car rim in two colour schemes, with a production drawing.)
+
+Claude built an 8J x 18 rim in NX 2512 (offset 45 mm, five holes on a 112 mm bolt circle,
+57.1 mm centre bore): a revolved barrel and disc, ten spoke windows with 2° draft, 60°
+conical bolt seats, lightening pockets in the hub, a valve hole and cast radii of 3 to
+5 mm, with the machined faces left sharp. With A356 cast aluminium assigned it weighs
+12.6 kg. Each area has its own finish: bright machined front, black spoke sides and a red
+barrel, or bronze spokes with a black barrel. Then an A3 production drawing to Swiss
+practice (first-angle projection): front view, section, rim profile and bolt seat details,
+datums A and B with position and runout tolerances, a rim data table and a filled-in title
+block, exported to PDF.
+
+<p align="center">
+  <img src="assets/examples/alloy-rim.png" width="440" alt="Alloy car rim in two colour schemes, silver with a red barrel and bronze with a black barrel, modelled in NX by Claude" />
+  <img src="assets/examples/alloy-rim-drawing.png" width="440" alt="A3 production drawing of the rim with section, details, tolerances and rim data table" />
+  <br /><sub>Modelled and drawn by NXonaut with Claude in NX 2512.</sub>
+</p>
+
 ## A red road bike frame
 
 One sentence to Claude, in German:

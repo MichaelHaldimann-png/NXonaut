@@ -1,0 +1,12 @@
+{
+  "covers": {"nx_import_freecad": []},
+  "fixture": "fixtures/freecad_bracket.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "intent": "build false: the plan only", "args": {"path": "$fixture", "build": false}, "expect": {"mutation_outcome": "committed", "data.objects.0.result": "features", "data.objects.0.steps": {"count": 7}}},
+    {"call": "nx_import_freecad", "intent": "A turned and moved bracket: two constrained sketches, pad, through-all pocket, linear pattern, fillet, chamfer", "args": {"path": "$fixture"}, "expect": {"mutation_outcome": "committed", "data.objects.0.result": "features", "data.objects.0.sketches": "constrained", "data.features": 5, "data.sketches": 2, "data.not_rebuilt": {"count": 0}, "data.dropped_constraints": {"count": 0}, "data.objects.0.volume": {"close": 22842.5074, "tol": 2.284}}, "save": "made"},
+    {"call": "nx_measure_mass", "args": {"bodies": ["$made.data.objects.0.bodies.0.id"]}, "expect": {"data.volume": {"close": 22842.5074, "tol": 2.284}}},
+    {"call": "nx_check_model", "args": {}, "expect": {"data.valid": true}}
+  ]
+}

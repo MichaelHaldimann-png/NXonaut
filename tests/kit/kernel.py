@@ -133,7 +133,8 @@ class KitServices(Services):
         from nx_mcp.workspace import Workspace
 
         self.fake = fake
-        self.root = Path(root or tempfile.mkdtemp(prefix="nx-kit-"))
+        # Resolved, as Workspace.root is: macOS (and short Windows) temp folders have two names.
+        self.root = Path(root or tempfile.mkdtemp(prefix="nx-kit-")).resolve()
         self.workspace = Workspace(self.root)
         self.store = OperationStore(self.root)
         self.build = build
