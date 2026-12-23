@@ -61,8 +61,8 @@ between NX commands. Setup, once per machine:
 ### Other NX releases
 
 `start.py` and the startup application are the same on every release; NX 2406 is the
-tested one. The support levels per release are in the README
-([Supported NX versions](README.md#supported-nx-versions)).
+tested one. The support levels per release are in
+[Supported NX versions](nx-versions.md).
 
 Closing the panel stops the bridge and gives NX back, leaving NX and its parts open.
 
@@ -321,4 +321,4 @@ check once in graphical NX:
 
 ## Development loop (never for production work)
 
-See "Live NX development loop" in [CLAUDE.md](CLAUDE.md#live-nx-development-loop).
+See "Live NX development loop" in [CLAUDE.md](https://github.com/MichaelHaldimann-png/NXonaut/blob/master/.claude/CLAUDE.md#live-nx-development-loop).

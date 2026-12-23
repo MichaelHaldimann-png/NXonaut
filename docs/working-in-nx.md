@@ -41,4 +41,4 @@ licence server and NX settings). Every NX gets a number, shown in its panel titl
 - At most 4 NX by default: set `NXONAUT_MAX_INSTANCES` or `"max_nx_instances"` in
   `<workspace>/.nxonaut/config.json` (see [Settings](settings.md)).
 
-More about the panel: [INTERACTIVE-NX.md](https://github.com/MichaelHaldimann-png/NXonaut/blob/master/INTERACTIVE-NX.md).
+More about the panel: [The panel in detail](panel.md).

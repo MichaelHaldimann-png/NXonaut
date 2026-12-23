@@ -333,7 +333,7 @@ First release after trying NXonaut on a real NX 2512 with Claude Desktop.
 **Tested**
 - NX 2512.6002: parts, changing a dimension, sketch and extrude, an assembly with fix,
   concentric and touch constraints, STEP export. See
-  [Supported NX versions](docs/nx-versions.md).
+  [Supported NX versions](nx-versions.md).
 
 **Known issues on NX 2512**
 - Creating a new part can miss NX's blank template; Claude falls back to another way
