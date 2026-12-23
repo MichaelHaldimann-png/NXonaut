@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Added**
+- `nx_create_part_variants` (not yet run on live NX): several new parts from one parametric
+  part and a list or CSV table of expression values. Each variant is a copy of the saved
+  file, updated, checked and saved; the source part stays unchanged. The result compares
+  size, volume and mass with the source, also as a CSV file. A variant NX cannot build is
+  listed with its error and leaves no file.
+
 ## 1.4.0 (2026-12-21)
 
 Not yet run on live NX: tested on the simulated NX only.
