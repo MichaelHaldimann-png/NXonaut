@@ -23,6 +23,7 @@
   <img src="docs/assets/readme/step-3.webp" width="260" alt="Step 3: drag the file into the window and click Install" />
   <img src="docs/assets/readme/step-4.webp" width="260" alt="Step 4: restart Claude and NX; the NXonaut panel in NX says Ready" />
   <img src="docs/assets/readme/step-5.webp" width="524" alt="Step 5: ask Claude, for example: Model a gearbox shaft with a production drawing" />
+  <br /><sub>NXonaut then has <b>its own tab in the NX ribbon</b>, next to Home and Assemblies, with a start button.</sub>
 </p>
 
 <details>
@@ -43,6 +44,7 @@
 ## Made with one sentence each
 
 <p align="center">
+  <a href="docs/examples.md#an-alloy-car-rim-in-two-colour-schemes"><img src="docs/assets/readme/tile-alloy-rim.webp" width="392" alt="Alloy car rim and its production drawing" /></a>
   <a href="docs/examples.md#a-spur-gearbox-assembly-with-an-exploded-view"><img src="docs/assets/readme/tile-gearbox.webp" width="392" alt="Exploded spur gearbox and its assembly drawing" /></a>
   <a href="docs/examples.md#a-red-road-bike-frame"><img src="docs/assets/readme/tile-bike-frame.webp" width="392" alt="Red road bike frame and its welding drawing" /></a>
   <a href="docs/examples.md#a-gearbox-shaft-with-a-production-drawing"><img src="docs/assets/readme/tile-shaft.webp" width="392" alt="Gearbox shaft and its production drawing" /></a>
@@ -61,6 +63,7 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Safety:** undo per call, checkpoints, preview; refuses the engineer's parts unless allowed; workspace-only files
 - **Topology optimisation**
 - **FEM:** Simcenter/Nastran analysis *(experimental)*
+- **FreeCAD import:** `.FCStd` files with their feature tree *(experimental)*
 - **Reverse engineering:** STEP body to native NX features *(experimental)*
 - **Per-part change log** *(experimental)*
 - **Custom NX Open scripts** with undo and guard *(experimental)*
@@ -104,7 +107,7 @@ panel, and only uses files in the workspace folder.
 | FEM with Simcenter/Nastran *(experimental)* | Part variants from parameters |
 | Change log per part *(experimental)* | Standard parts inserted automatically |
 | | Converting CAD files in batches |
-| | One-click buttons in NX: finish a part, exploded view, FEM |
+| | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
 
 ## Bugs and feedback
 
