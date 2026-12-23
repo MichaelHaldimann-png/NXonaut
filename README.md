@@ -44,6 +44,7 @@
 ## Made with one sentence each
 
 <p align="center">
+  <a href="docs/examples.md#an-alloy-car-rim-in-two-colour-schemes"><img src="docs/assets/readme/tile-alloy-rim.webp" width="392" alt="Alloy car rim and its production drawing" /></a>
   <a href="docs/examples.md#a-spur-gearbox-assembly-with-an-exploded-view"><img src="docs/assets/readme/tile-gearbox.webp" width="392" alt="Exploded spur gearbox and its assembly drawing" /></a>
   <a href="docs/examples.md#a-red-road-bike-frame"><img src="docs/assets/readme/tile-bike-frame.webp" width="392" alt="Red road bike frame and its welding drawing" /></a>
   <a href="docs/examples.md#a-gearbox-shaft-with-a-production-drawing"><img src="docs/assets/readme/tile-shaft.webp" width="392" alt="Gearbox shaft and its production drawing" /></a>
