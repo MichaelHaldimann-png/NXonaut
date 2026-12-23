@@ -102,12 +102,11 @@ panel, and only uses files in the workspace folder.
 
 | ✅ Just shipped | 🛠️ In progress |
 | :-- | :-- |
-| Several NX windows at once | **FreeCAD to NX converter** |
-| STEP body to native NX features *(experimental)* | Cable tool |
-| FEM with Simcenter/Nastran *(experimental)* | Part variants from parameters |
-| Change log per part *(experimental)* | Standard parts inserted automatically |
-| | Converting CAD files in batches |
-| | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
+| **FreeCAD to NX and back, with the feature tree** *(experimental)* | Cable tool |
+| Several NX windows at once | Part variants from parameters |
+| STEP body to native NX features *(experimental)* | Standard parts inserted automatically |
+| FEM with Simcenter/Nastran *(experimental)* | Converting CAD files in batches |
+| Change log per part *(experimental)* | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
 
 ## Bugs and feedback
 
