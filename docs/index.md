@@ -123,13 +123,12 @@ DXF/DWG and more). You keep working in NX while the agent works next to you.
 > and contains no Siemens software; Siemens, NX and NXOpen are trademarks of Siemens.
 > You need your own licensed NX installation.
 
-NXonaut builds on [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp),
-which grew out of [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP), and adds
-file snapshots with rollback from [LT60/nx-agent](https://github.com/LT60/nx-agent).
-See [Credits](credits.md).
+NXonaut is developed and maintained by
+**[Michael Haldimann](https://github.com/MichaelHaldimann-png)**. It is built on
+[skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp) and other MIT projects,
+see [Credits](credits.md).
 
-**A weekly updated version, based on the different NX MCP projects where the licence
-allows it.** Once a week, new open-source NX MCP work on GitHub is reviewed; what is
+**Updated weekly.** Once a week, new open-source NX MCP work on GitHub is reviewed; what is
 useful and under a compatible licence (MIT, BSD, Apache 2.0) is merged in, with its
 licence kept in [licenses/](https://github.com/MichaelHaldimann-png/NXonaut/blob/master/licenses/) and its authors added to the credits.
 

@@ -9,6 +9,8 @@ description = "NXonaut: community MCP server for Siemens NX (not affiliated with
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
+authors = [{name = "Michael Haldimann"}]
+maintainers = [{name = "Michael Haldimann"}]
 dependencies = [
     "mcp>=1.27,<2",
     "pydantic>=2.11,<3",
