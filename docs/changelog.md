@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0 (unreleased)
+
+**Added**
+- `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
+  holes in line through the assembly, reads the size (M3-M20, ISO 273 or tap drill), picks
+  screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
+  missing parts parametrically beside the assembly, places and constrains them.
+  `equal_holes` fills a whole hole pattern; `insert: false` only shows the choice. Threads
+  are not modelled. Tested on the simulated NX only: hidden until its acceptance scenario
+  (`assembly/fasteners`) has run on live NX.
+- `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
+  A later step may build in a part an earlier step created (it was refused as the
+  engineer's part).
+
 ## 1.4.0 (2026-12-21)
 
 Not yet run on live NX: tested on the simulated NX only.
