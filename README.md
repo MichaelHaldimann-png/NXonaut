@@ -76,7 +76,7 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Motion:** motion sweep on assembly constraints; joints *(experimental)*
 - **Inspection:** distance, angle, mass, inertia, wall thickness, interference, continuity, surface analysis, reports
 - **Rendering:** true shading, visual materials, lighting, camera, screenshots, decals
-- **Files:** STEP, Parasolid, IGES, JT, STL export; import; part families, attributes, Knowledge Fusion rules
+- **Files:** STEP, Parasolid, IGES, JT, STL export; import; whole folders converted in one call *(experimental)*; part families, attributes, Knowledge Fusion rules
 - **Session:** batches of calls, NX panel with Auto / Ask-me-first mode
 - **Experimental:** bill of materials, standard parts (ISO screws, nuts, washers), snapshots, mesh measuring, auto-dimensioned views, licence borrowing
 
@@ -103,8 +103,7 @@ panel, and only uses files in the workspace folder.
 | STEP body to native NX features *(experimental)* | Cable tool |
 | FEM with Simcenter/Nastran *(experimental)* | Part variants from parameters |
 | Change log per part *(experimental)* | Standard parts inserted automatically |
-| | Converting CAD files in batches |
-| | One-click buttons in NX: finish a part, exploded view, FEM |
+| Converting CAD files in batches *(experimental)* | One-click buttons in NX: finish a part, exploded view, FEM |
 
 ## Bugs and feedback
 

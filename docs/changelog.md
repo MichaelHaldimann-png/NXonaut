@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Not yet run on live NX: tested on the simulated NX only.
+
+**Added**
+- `nx_convert_files`: converts CAD files, or a whole folder with its subfolders, to one
+  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence), STL
+  and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG and .prt (STL and DXF/DWG
+  sources only become .prt). Originals are never changed or overwritten, an output that
+  exists is skipped, and a file that fails is listed with its error while the others go on.
+
 ## 1.4.0 (2026-12-21)
 
 Not yet run on live NX: tested on the simulated NX only.
