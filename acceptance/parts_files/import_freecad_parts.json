@@ -1,0 +1,10 @@
+{
+  "covers": {"nx_import_freecad": []},
+  "fixture": "fixtures/freecad_parts.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "intent": "Part workbench in a moved container: filleted box, cone, common; a link and a part cylinder as geometry; a hidden box stays out", "args": {"path": "$fixture"}, "expect": {"mutation_outcome": "committed", "data.objects": {"count": 5}, "data.geometry_bodies": {"count": 2}, "data.left_out": {"count": 1}, "data.objects.0.volume": {"close": 5980.6858, "tol": 0.598}, "data.objects.1.volume": {"close": 2094.3951, "tol": 0.209}}},
+    {"call": "nx_import_freecad", "intent": "geometry: exact bodies only", "args": {"path": "$fixture", "mode": "geometry", "objects": ["Fil"]}, "expect": {"mutation_outcome": "committed", "data.features": 0, "data.geometry_bodies": {"count": 1}, "data.objects.0.result": "geometry"}}
+  ]
+}

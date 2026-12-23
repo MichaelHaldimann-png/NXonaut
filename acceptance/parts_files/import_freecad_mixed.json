@@ -1,0 +1,9 @@
+{
+  "covers": {"nx_import_freecad": []},
+  "fixture": "fixtures/freecad_mixed.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "intent": "A slot, a loft (exact tool body), a counterbored hole, its mirror and a pocket on a tilted sketch", "args": {"path": "$fixture"}, "expect": {"mutation_outcome": "committed", "data.objects.0.result": "mixed", "data.features": 5, "data.not_rebuilt": {"count": 1}, "data.not_rebuilt.0.came_as": "tool_body", "data.objects.0.volume": {"close": 10606.6338, "tol": 1.061}}}
+  ]
+}
