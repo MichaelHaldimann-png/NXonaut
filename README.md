@@ -7,6 +7,8 @@
 Let Claude work next to you in **Siemens NX**: parts, sketches, assemblies with
 constraints, measurements, drawings and STEP export.
 
+Developed and maintained by **[Michael Haldimann](https://github.com/MichaelHaldimann-png)**.
+
 NXonaut is built first for **Claude** (Claude Desktop and Claude Code). Other MCP
 clients such as Codex or Cursor work too: see the
 [manual install](https://michaelhaldimann-png.github.io/NXonaut/install/#manual-install).
@@ -218,11 +220,13 @@ engineering rules: a wrong value, a missing standard or a convention from your c
 
 ## Credits
 
-NXonaut builds on [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp),
+NXonaut is developed and maintained by
+[Michael Haldimann](https://github.com/MichaelHaldimann-png).
+
+Built on [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp), with parts of
 [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP),
 [xuio/NX_MCP](https://github.com/xuio/NX_MCP) and
-[LT60/nx-agent](https://github.com/LT60/nx-agent) (all MIT). It is a weekly updated
-version, based on the NX MCP projects where the licence allows it.
+[LT60/nx-agent](https://github.com/LT60/nx-agent) (all MIT).
 [What comes from where](https://michaelhaldimann-png.github.io/NXonaut/credits/).
 
 MIT licence, see [LICENSE](LICENSE) and [licenses/](licenses/). **Not affiliated with or

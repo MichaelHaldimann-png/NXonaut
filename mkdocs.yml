@@ -4,7 +4,7 @@ site_url: https://michaelhaldimann-png.github.io/NXonaut/
 repo_url: https://github.com/MichaelHaldimann-png/NXonaut
 repo_name: NXonaut
 edit_uri: edit/master/docs/
-copyright: MIT licence · Not affiliated with or endorsed by Siemens
+copyright: © 2026 Michael Haldimann and NXonaut contributors · MIT licence · Not affiliated with or endorsed by Siemens
 
 theme:
   name: material
