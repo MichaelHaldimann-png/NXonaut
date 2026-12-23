@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `8a8389ca50ebd8505afd9b6c97150cecc99736327f8bc75a1d734c82a8caa17c`.
+Canonical SHA-256 (catalogue evidence): `0775728609c29a2fdfee3df4a7dff29d56883a79d98dfe2b836ae4a736acb1bc`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 22 |
+| Experimental | 23 |
 
 ## Catalogue tools
 
@@ -232,6 +232,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_get_true_shading | Native-tested | display | read | v2406: tested; 39 checks in acceptance/display/lights_background.json |
 | nx_get_visual_material | Native-tested | display | read | v2406: tested; 74 checks in acceptance/display/visual_materials.json |
 | nx_import_expressions | Native-tested | modeling | model | v2406: all variants; 70 checks in acceptance/modeling/expression_files.json |
+| nx_import_freecad | Experimental | parts_files | model | no acceptance evidence: hidden and refused in production |
 | nx_import_model | Native-tested | parts_files | model | v2406: dxf_dwg, iges, parasolid, step, stl (untested: catia_v5); 33 checks in acceptance/parts_files/profile_options.json |
 | nx_import_points | Native-tested | freeform | model | v2406: tested; 46 checks in acceptance/freeform/curve_fit.json |
 | nx_list_arrangements | Native-tested | assembly | read | v2406: tested; 80 checks in acceptance/assembly/arrangements.json |
