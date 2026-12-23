@@ -55,5 +55,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${{ steps.meta.outputs.version }}"
-          gh release create "v$v" "dist/nxonaut-$v.mcpb" \
+          cp "dist/nxonaut-$v.mcpb" dist/nxonaut.mcpb
+          gh release create "v$v" "dist/nxonaut-$v.mcpb" dist/nxonaut.mcpb \
             --target "$GITHUB_SHA" --title "NXonaut $v" --notes-file notes.md --latest
+      # The README's download button points at releases/latest/download/nxonaut.mcpb:
+      # give a release made before that name the same file under it.
+      - name: Add the download name to an existing release
+        if: steps.check.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.meta.outputs.version }}"
+          if gh release view "v$v" --json assets --jq '.assets[].name' | grep -qx nxonaut.mcpb; then
+            exit 0
+          fi
+          mkdir -p dist
+          gh release download "v$v" --pattern "nxonaut-$v.mcpb" --output dist/nxonaut.mcpb
+          gh release upload "v$v" dist/nxonaut.mcpb
