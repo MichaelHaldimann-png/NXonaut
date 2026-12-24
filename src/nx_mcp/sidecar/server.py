@@ -82,9 +82,8 @@ AGENT_INSTRUCTIONS = (
     "or drawing read nx_get_design_rules (manufacturing, modelling, workflow, naming, then "
     "process, drawing, shaft or threads) and run its checks before done; save a convention "
     "the engineer corrects with nx_save_design_rule once they agree. Long jobs: intent "
-    "'[3/7] ...' shows the panel's progress bar. Common parts in one call: nx_run_journal "
-    "snippet shaft, plate, flange, disc (hub, brake disc) or bracket (L angle); args via "
-    "nx_find_tools."
+    "'[3/7] ...' shows the panel's progress bar. Fastest: a whole part in one nx_run_journal "
+    "script (design rule workflow/whole_part_script)."
 )
 # Every tool that can be called without references lists ``part`` in its schemas (the
 # ref-less core tools in the agent listing, every such tool in nx_get_tool_schemas and the

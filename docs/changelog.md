@@ -9,8 +9,10 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   disc: sections, bore, bolt circles on any face) and `bracket` (L angle with holes in both
   legs). Both use the one-call sketch: fully constrained, with named dimensions and broken
   edges (0.5 mm chamfer unless `chamfer: 0`).
-- The agent instructions name the one-call part recipes, so Claude reaches for them
-  without searching first (the instructions stay within their 1,800-character budget).
+- Shorter guidance for unfamiliar parts: the agent instructions point to one whole-part
+  script, and the design rule `workflow/whole_part_script` teaches the one-call sketch
+  (`'$0'` curves, fixed point, named dimensions, `finish`), then features and chamfers. The
+  recipes are examples of that pattern, not a parts list to start from.
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
   instead of a geometry failure, and a relation NX refuses at once names the constraints the
