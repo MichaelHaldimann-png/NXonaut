@@ -1,0 +1,277 @@
+"""nx_create_part_drawing: the plan, shaft diameters from the side and the one-call recipe."""
+
+from types import SimpleNamespace as NS
+
+import pytest
+
+from nx_mcp.core import catalogue
+from nx_mcp.core.errors import NXError
+from nx_mcp.core.tx import Tx
+from nx_mcp.domains.drawing import layout, recipe
+from tests.kit import run
+from tests.unit.drawing.fakes import arc_edge, drawing_nx, install_eval, make_view
+from tests.unit.drawing.test_dimensions import dimension_hook
+
+# ---- the plan --------------------------------------------------------------------------------
+
+
+def step(ref, x, diameter, face):
+    """The end circle of a shaft step, drawn edge-on at sheet x."""
+    r = diameter / 2
+    return {"id": ref, "type": "line", "start": [x, 100 - r], "end": [x, 100 + r],
+            "center": [x, 100], "length": diameter, "orientation": "vertical",
+            "edge_on": True, "diameter": diameter, "face": face}  # fmt: skip
+
+
+SHAFT = [step("e:1", 0, 20, "fa:1"), step("e:2", 30, 20, "fa:1"), step("e:3", 30, 35, "fa:2"),
+         step("e:4", 70, 35, "fa:2"), step("e:5", 70, 20, "fa:3"), step("e:6", 100, 20, "fa:3")]  # fmt: skip
+
+
+def test_every_shaft_step_gets_one_diameter_small_ones_first_at_its_outer_end():
+    assert [e["id"] for e in layout.turned_edges(SHAFT)] == ["e:1", "e:6", "e:3"]
+    calls = [c for c in layout.dimension_calls("v:1", SHAFT) if c.get("feature") == "shaft"]
+    assert calls[0]["arguments"] == {"view": "v:1", "kind": "diameter", "first": "e:1"}
+    # A diameter another view shows face on is given there.
+    assert [e["id"] for e in layout.turned_edges(SHAFT, {20.0})] == ["e:3"]
+    circle = {"type": "circle", "radius": 10, "start": [1, 0], "end": [1, 0]}
+    assert layout.face_on_diameters([circle, *SHAFT]) == {20.0}
+
+
+def test_a_tolerance_finds_its_dimension_or_says_why_not():
+    dims = [{"id": "dm:1", "kind": "diameter", "value": 20.0, "feature": "shaft"},
+            {"id": "dm:2", "kind": "diameter", "value": 20.0},
+            {"id": "dm:3", "kind": "length", "value": 40.0},
+            {"id": "dm:4", "kind": "length", "value": 40.0},
+            {"id": "dm:5", "kind": "length", "value": 12.0}]  # fmt: skip
+
+    def ids(want):
+        return [d["id"] for d in layout.toleranced(dims, want)[0]]
+
+    assert ids({"diameter": 20, "fit": "k6"}) == ["dm:1", "dm:2"]
+    assert ids({"diameter": 20, "fit": "H7"}) == ["dm:2"]  # never a hole class on a shaft
+    assert ids({"length": 12, "upper": 0.1}) == ["dm:5"]
+    assert "2 dimensions" in layout.toleranced(dims, {"length": 40, "upper": 0.1})[1]
+    assert layout.toleranced(dims, {"diameter": 99, "fit": "h6"})[1]
+    assert layout.tolerance_of({"diameter": 20, "fit": "k6"})["shaft"] == "k6"
+    assert layout.tolerance_of({"length": 1, "upper": 0.1}) == {"type": "symmetric", "upper": 0.1}
+    assert layout.tolerance_name({"length": 40, "upper": 0.1, "lower": -0.05}) == "40 +0.1/-0.05"
+
+
+# ---- a diameter seen from the side -----------------------------------------------------------
+
+
+def shaft_nx(sign=1):
+    """A cylinder d 20 along x, seen from the front, with two silhouette curves."""
+    nx = drawing_nx()
+    view = make_view(nx, nx.make_sheet(), pos=(200, 150))
+    end = arc_edge(nx, (40, 0, 0), 10, normal=(1, 0, 0))
+    face = nx.face()
+    end.GetFaces = lambda: [face]
+    install_eval(nx, [end])
+    nx.uf.Modeling.AskFaceData = lambda tag: (16, [0, 0, 0], [1, 0, 0], [0] * 6, 10.0, 0.0, sign)
+    nx.uf.Modeling.TraceARay = lambda *a: (0, [])
+    curves = [NS(Tag=9000 + i, GetLength=lambda: 40.0) for i in range(3)]
+    parents = {9000: [int(end.Tag)], 9001: [int(face.Tag)], 9002: [int(face.Tag)]}
+    view.DraftingBodies = [NS(DraftingCurves=curves)]
+    nx.uf.Draw.AskDraftingCurveParents = lambda tag: (1, parents[int(tag)])
+    objects = {int(o.Tag): o for o in (end, face)}
+    nx.nx.TaggedObjectManager = NS(GetTaggedObject=lambda tag: objects[int(tag)])
+    return nx, view, end, face, objects
+
+
+def test_view_edges_name_the_diameter_of_an_outside_cylinder_only():
+    nx, view, end, face, _ = shaft_nx()
+    row = run(nx, "nx_list_view_edges", view=view.ref).data["items"][0]
+    assert row["id"] == end.ref and row["edge_on"] and row["diameter"] == 20.0
+    assert row["face"] == face.ref
+    nx, view, *_ = shaft_nx(sign=-1)  # a bore
+    assert "diameter" not in run(nx, "nx_list_view_edges", view=view.ref).data["items"][0]
+
+
+def test_a_shaft_diameter_is_measured_between_the_silhouettes():
+    nx, view, end, *_ = shaft_nx()
+    nx.on_commit("LinearDimensionBuilder", dimension_hook(nx, 20.0))
+    ok = run(nx, "nx_create_drawing_dimension", view=view.ref, kind="diameter", first=end.ref)
+    assert ok.ok, ok
+    assert ok.data["dimension"]["value"] == 20 and ok.data["dimension"]["expected"] == 20
+    assert ok.data["origin"][0] > 240  # right of the shaft's right end, not across it
+    assert nx.live_builders == 0
+
+
+def test_a_shaft_diameter_falls_back_to_the_end_edge_and_never_keeps_a_wrong_value():
+    nx, view, end, _face, objects = shaft_nx()
+    nx.refuse("LinearDimensionBuilder")
+    asked = []
+
+    def cylindrical(first, second, _text, _origin):
+        asked.extend([first.ObjectAssocModifier, second.ObjectAssocModifier])
+        made = dimension_hook(nx, 20.0)(NS(Origin=NS(OriginPoint=NS(X=1.0, Y=2.0, Z=0.0))))
+        objects[made.Tag] = made
+        return made.Tag
+
+    nx.nx.UF = NS(Drf=NS(Object=NS, Text=NS, AssocType=NS(TANGENCY=4)))
+    nx.uf.Drf = NS(CreateCylindricalDim=cylindrical)
+    ok = run(nx, "nx_create_drawing_dimension", view=view.ref, kind="diameter", first=end.ref)
+    assert ok.ok, ok
+    assert abs(asked[0] - asked[1]) == 50  # opposite sides of the circle, in %
+
+    nx.uf.Drf.CreateCylindricalDim = lambda *a: 1 / 0
+    bad = run(nx, "nx_create_drawing_dimension", view=view.ref, kind="diameter", first=end.ref)
+    assert (
+        bad.error["code"] == "NX_UNSUPPORTED_GEOMETRY" and len(bad.error["details"]["tried"]) == 2
+    )
+
+
+# ---- the whole drawing in one call -------------------------------------------------------------
+
+PAGE = {"next_offset": None}
+
+
+class Tools:
+    """Scripted child calls; every call is checked against the real tool's schema."""
+
+    def __init__(self, monkeypatch, **results):
+        self.calls, self.results = [], results
+        self.sheets, self.views, self.dims = [], [], 0
+        monkeypatch.setattr(Tx, "run", lambda tx, tool, args, **kw: self.answer(tool, args, **kw))
+
+    def answer(self, tool, args, mode):
+        spec = catalogue.get(tool)
+        spec.check(args)
+        assert mode == "recipe" and spec.effect in ("model", "read") and spec.runs == "nx"
+        self.calls.append((tool, args))
+        found = self.results.get(tool)
+        if found is None:
+            found = getattr(self, tool, lambda a: {})
+        data = found(args) if callable(found) else found
+        if isinstance(data, Exception):
+            raise data
+        return {"data": data}
+
+    def nx_measure_bounds(self, args):
+        return {"min": [0, -17.5, -17.5], "max": [100, 17.5, 17.5]}
+
+    def nx_create_drawing_sheet(self, args):
+        self.sheets.append({"id": "sh:1", "kind": "drawing_sheet", "name": "SHT1",
+                            "details": {"active": True, "size": [297, 210], "scale": [1, 1]}})  # fmt: skip
+        return {"sheet": {"id": "sh:1"}}
+
+    def nx_create_drawing_view(self, args):
+        x, y = args["position"]
+        ref = f"v:{len(self.views) + 1}"
+        self.views.append({"id": ref, "kind": "drawing_view", "name": ref, "type": args["type"],
+                           "orientation": args["orientation"],
+                           "details": {"sheet": "SHT1", "center": [x, y],
+                                       "bounds": [x - 50, y - 18, x + 50, y + 18]}})  # fmt: skip
+        return {"view": {"id": ref}, "center": [x, y], "position": [x, y]}
+
+    def nx_get_drawing_view(self, args):
+        return next(v for v in self.views if v["id"] == args["view"])
+
+    def nx_list_objects(self, args):
+        rows = {"drawing_sheet": self.sheets, "drawing_view": self.views}.get(args["kind"], [])
+        return {"items": rows, "page": PAGE}
+
+    def nx_list_view_edges(self, args):
+        return {"items": SHAFT, "page": PAGE}
+
+    def nx_create_drawing_dimension(self, args):
+        self.dims += 1
+        sizes = {e["id"]: e["diameter"] for e in SHAFT}
+        value = sizes[args["first"]] if args["kind"] == "diameter" else 30.0
+        row = {"id": f"dm:{self.dims}", "value": value}
+        return {"dimensions": [row]} if args["kind"] == "baseline" else {"dimension": row}
+
+    def nx_get_attributes(self, args):
+        return {"items": [{"attributes": []}]}
+
+    def nx_get_material(self, args):
+        return {"items": [{"material": "Steel"}]}
+
+    def nx_get_drawing_table(self, args):
+        return {"table": None}
+
+    def made(self, tool):
+        return [a for t, a in self.calls if t == tool]
+
+
+def test_one_call_draws_dimensions_and_sets_the_given_tolerances(monkeypatch):
+    tools = Tools(monkeypatch)
+    ok = run(drawing_nx(), "nx_create_part_drawing", general_tolerance="ISO 2768-fH",
+             tolerances=[{"diameter": 20, "fit": "k6"}, {"length": 30, "upper": 0.1, "lower": 0},
+                         {"diameter": 50, "fit": "H7"}])  # fmt: skip
+    assert ok.ok, ok
+    data = ok.data
+    assert data["sheet"]["id"] == "sh:1" and [v["type"] for v in data["views"]] == ["base", "base"]
+    shafts = [d for d in data["dimensions"] if d.get("feature") == "shaft"]
+    assert [(d["value"], d.get("tolerance")) for d in shafts] == [
+        (20, "k6"),
+        (20, "k6"),
+        (35, None),
+    ]
+    given = [a["tolerance"] for a in tools.made("nx_edit_dimension")]
+    assert given[0] == {"type": "fit", "shaft": "k6", "display": "symbol_and_deviations"}
+    assert given[-1] == {"type": "bilateral", "upper": 0.1, "lower": 0}
+    assert data["problems"] == 1 and any("⌀50 H7" in line for line in data["report"])
+    rows = tools.made("nx_create_drawing_table")[0]["rows"]
+    assert "ISO 2768-fH" in sum(rows, [])
+
+
+def test_a_fit_nx_does_not_take_is_written_as_text(monkeypatch):
+    def edit(args):
+        return NXError("NX_INVALID_ARGUMENT", "no class s6") if "tolerance" in args else {"ok": 1}
+
+    tools = Tools(monkeypatch, nx_edit_dimension=edit)
+    ok = run(drawing_nx(), "nx_create_part_drawing", tolerances=[{"diameter": 35, "fit": "s6"}])
+    assert ok.ok and ok.data["problems"] == 0
+    assert tools.made("nx_edit_dimension")[-1]["appended"] == {"after": " s6"}
+
+
+def test_a_refused_dimension_is_reported_and_a_refused_sheet_ends_the_call(monkeypatch):
+    refused = NXError("NX_BUILD_FAILED", "no")
+    Tools(monkeypatch, nx_create_drawing_dimension=refused)
+    ok = run(drawing_nx(), "nx_create_part_drawing")
+    assert ok.ok and ok.data["problems"] == 1 and ok.data["dimensions"] == []
+    Tools(monkeypatch, nx_create_drawing_sheet=refused)
+    assert run(drawing_nx(), "nx_create_part_drawing").error["code"] == "NX_BUILD_FAILED"
+
+
+def test_a_cancelled_step_stops_the_drawing(monkeypatch):
+    Tools(monkeypatch, nx_set_sheet_borders=NXError("NX_CANCELLED", "stopped"))  # optional step
+    assert run(drawing_nx(), "nx_create_part_drawing").error["code"] == "NX_CANCELLED"
+
+
+@pytest.mark.parametrize(
+    "want",
+    [
+        {"fit": "H7"},
+        {"diameter": 5, "length": 5, "fit": "H7"},
+        {"diameter": 5},
+        {"diameter": 5, "fit": "H7", "upper": 1},
+        {"length": 5, "upper": 0.1, "lower": 0.2},
+        {"length": 5, "upper": -0.1},
+    ],
+)
+def test_unclear_tolerances_are_refused_before_nx(monkeypatch, want):
+    tools = Tools(monkeypatch)
+    bad = run(drawing_nx(), "nx_create_part_drawing", tolerances=[want])
+    assert bad.error["field"] == "/tolerances/0" and not tools.calls
+
+
+def test_a_recipe_runs_any_nx_tool_but_no_session_tool(monkeypatch):
+    nx = drawing_nx()
+    make_view(nx, nx.make_sheet())
+    seen = []
+
+    def steps():
+        seen.append((yield recipe.Step("nx_list_objects", {"kind": "drawing_view"})))
+        seen.append((yield recipe.Step("nx_undo_operation", {}, optional=True)))
+
+    def drawn(_run):
+        yield from steps()
+        return {"id": "sh:1", "name": "none"}
+
+    monkeypatch.setattr(recipe, "drawn", drawn)
+    ok = run(nx, "nx_create_part_drawing")
+    assert ok.ok, ok
+    assert len(seen[0]["items"]) == 1 and seen[1] is None

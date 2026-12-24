@@ -200,3 +200,12 @@ def test_extrude_offset_and_draft_are_checked_in_a_batch_step():
     bad = run(nx, "nx_run_batch", operations=[SKETCH, step])
     assert bad.error["code"] == "NX_INVALID_ARGUMENT" and bad.mutation_outcome == "not_started"
     assert bad.error["field"].startswith("/operations/1/arguments/offset")
+
+
+def test_a_batch_runs_nx_reads_between_its_steps():
+    """Reads in a batch: one call instead of one per component or face lookup."""
+    nx = sketch_nx()
+    read = {"tool": "nx_list_objects", "arguments": {"kind": "sketch"}}
+    done = run(nx, "nx_run_batch", operations=[SKETCH, read])
+    assert done.ok, done
+    assert done.data["results"][1]["tool"] == "nx_list_objects"

@@ -24,7 +24,9 @@ Good to know:
 - A button only adds. It never changes or deletes dimensions, filled title-block cells or
   drawings that are there, and only Save All saves the part. NX's Undo takes a step back.
 - Automatic dimensions are a start, not a release: positions from the left and bottom edge,
-  hole and arc sizes. Fits, tolerances, threads and the diameters of turned parts seen from
-  the side are yours, or Claude's, to add. Assembly drawings get no dimensions.
+  hole and arc sizes, and the diameters of shafts. Fits, tolerances and threads are yours to
+  add: a button cannot know what a surface is for. Assembly drawings get no dimensions.
+- With Claude: ask for a drawing of the part. Claude makes the same drawing in one step and
+  adds the fits of the functional surfaces; it asks when a function is unclear.
 - FEM Analysis is locked until the FEM tool has passed its first test on live NX.
 - For the force, `500` presses against the face; `1.5 kN` and a direction (`500 -Z`) work too.

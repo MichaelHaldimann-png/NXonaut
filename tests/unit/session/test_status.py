@@ -367,14 +367,14 @@ def test_status_on_an_untested_build_reports_the_self_test_and_failed_tools(monk
 
     monkeypatch.delenv("NX_MCP_UNTESTED", raising=False)
     nx = fake_nx()
-    services(nx).build = "2512.1000"
+    services(nx).build = "2412.1000"
     bridge = run(nx, "nx_get_status", include=["bridge"]).data["bridge"]
-    assert bridge["nx_version"] == "v2512" and bridge["nx_build"] == "2512.1000"
+    assert bridge["nx_version"] == "v2412" and bridge["nx_build"] == "2412.1000"
     assert bridge["build_tested"] is False and bridge["self_test"] is None
     assert "read_only" not in bridge and "version_unsupported" not in bridge
     evidence.set_self_test({"state": "failed", "reason": "the undo failed"})
     spec = catalogue.get("nx_create_blend")
-    evidence.remember_version(spec, "2512.1000", None, "NXOpen.Features.X.Y")
+    evidence.remember_version(spec, "2412.1000", None, "NXOpen.Features.X.Y")
     bridge = run(nx, "nx_get_status", include=["bridge"]).data["bridge"]
     assert bridge["self_test"]["state"] == "failed"
     assert bridge["read_only"] == "NX's undo self-test failed: the undo failed"
@@ -383,6 +383,6 @@ def test_status_on_an_untested_build_reports_the_self_test_and_failed_tools(monk
     monkeypatch.setenv("NX_MCP_UNTESTED", "read_only")
     assert st.read_only_reason() == "NX_MCP_UNTESTED=read_only"
     # The sidecar answering for NX knows no session memory.
-    seen = st.sidecar_envelope("w", {"state": "down"}, {}, build="2512.1000")
+    seen = st.sidecar_envelope("w", {"state": "down"}, {}, build="2412.1000")
     assert seen["data"]["bridge"]["build_tested"] is False
     assert "self_test" not in seen["data"]["bridge"]

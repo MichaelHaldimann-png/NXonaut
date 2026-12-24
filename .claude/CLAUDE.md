@@ -31,7 +31,8 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
 - `host/dispatch.py` -> `core/kernel.py`, with `host/services.py` (`NXServices`),
   `host/quiet.py` (no NX prompts), `host/dialogs.py` (modal dialogs) and
   `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/buttons.py`
-  (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; `button_plan.py`
+  (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; the drawing recipe is
+  `domains/drawing/recipe.py`, shared with `nx_create_part_drawing`; `button_plan.py`
   is NX-free, `button_input.py` asks for the FEM faces and force).
   Hosts: `nx_app/startup/nx_mcp_startup.py` (startup app, any NX build; `nx_app/journals/start.py`
   plays the same bootstrap, `start_2406.py`/`start_2606.py` are shims for it),

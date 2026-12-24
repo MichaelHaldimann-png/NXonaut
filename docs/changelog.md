@@ -6,6 +6,14 @@ Not yet run on live NX: new tools stay hidden until their acceptance scenarios h
 live NX.
 
 **Added**
+- Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
+  threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
+  took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
+  `nx_find_tools` lists them; a saved snippet of the same name replaces one.
+- `nx_run_batch` also runs NX reads (find geometry, list, measure) between its steps: the
+  lookups for several components or faces are one call, and a later step can use a lookup's
+  result. In real use, about 900 of 6,700 calls were the same lookup repeated one after the
+  other.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
@@ -50,6 +58,15 @@ live NX.
   and saved; the source part stays unchanged. The result compares size, volume and mass
   with the source, also as a CSV file. A variant NX cannot build is listed with its error
   and leaves no file. Acceptance: `parts_files/part_variants`.
+- `nx_create_part_drawing`: the whole dimensioned drawing in one call, the same as the
+  Create Drawing button makes: sheet, views, picture, frame, title block and dimensions.
+  The agent passes the fits and tolerances of the functional surfaces along with the call;
+  the rest follows the general tolerance. Acceptance: `drawing/part_drawing`.
+- Diameters of shafts and other turned parts seen from the side: `nx_create_drawing_dimension`
+  kind `diameter` takes the circular end edge of a step, `nx_list_view_edges` names the
+  step's diameter, and the drawing buttons use both.
+- Design rule `workflow/recipe_drawing`: fits come from what a surface is for; the agent
+  asks when that is unclear.
 - `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
   holes in line through the assembly, reads the size (M3-M20, ISO 273 or tap drill), picks
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
@@ -67,6 +84,13 @@ live NX.
   solid of the assembly the cable touches, runs through or passes nearer than `clearance`.
   Plain modelling, no NX Routing licence. Listed once its acceptance scenario
   (`modeling/cable`) has run on live NX.
+
+**Fixed**
+- `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no
+  `os.__file__`. The script tools (`nx_run_journal`, `nx_save_snippet`) have now passed on
+  live NX 2512 and are offered; turn scripts off with `NXONAUT_ALLOW_SCRIPTS=0`.
+- An NX build counts as tested only once most tools have run on it. Until then it keeps the
+  undo self-test and the read-only mode, also for the few tools already tested there.
 
 ## 1.4.0 (2026-12-21)
 
