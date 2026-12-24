@@ -885,7 +885,7 @@ Open a drawing sheet of the work part by ref or name, or return to modeling when
 
 **Check drawing** · effect `read` · NX 2406: untested (refused in production)
 
-Check a finished sheet from the positions NX drew. Faults: texts covered by other texts, lines or the part, off the middle of their dimension line, outside the frame or in a table; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments: apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this itself.
+Check a finished sheet from the positions NX drew. Faults: texts covered by other texts, lines or the part, off the middle of their dimension line, outside the frame or in a table; views or frame marks over something; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments: apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this itself.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

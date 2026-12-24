@@ -72,14 +72,16 @@ class Label:
 
 @dataclass
 class Page:
-    """``frame``: the inner frame; ``blocks``: tables and other solid areas; ``edges`` and
-    ``circles`` (centre, radius): drawn geometry; ``views``: outlines and picture borders."""
+    """``frame``: the inner frame; ``marks``: the frame's marks that reach into it;
+    ``blocks``: tables and other solid areas; ``edges`` and ``circles`` (centre, radius):
+    drawn geometry; ``views``: outlines and picture borders."""
 
     frame: Sequence[float]
     blocks: list[Sequence[float]] = field(default_factory=list)
     edges: list[Segment] = field(default_factory=list)
     circles: list[tuple[Point, float]] = field(default_factory=list)
     views: list[Sequence[float]] = field(default_factory=list)
+    marks: list[Segment] = field(default_factory=list)
     mm: float = 1.0
 
 
@@ -171,7 +173,7 @@ def off_middle(label: Label, mm: float) -> float:
 
 def covered(label: Label, labels: Sequence[Label], page: Page) -> list[str]:
     """What lies over the text of ``label``: refs of other labels, ``its own line``, ``the
-    part``."""
+    part``, ``the frame``."""
     mm, out = page.mm, []
     if any(hits(label, s, mm) for s in drawn_lines(label, mm)[0]):
         out.append("its own line")
@@ -186,7 +188,16 @@ def covered(label: Label, labels: Sequence[Label], page: Page) -> list[str]:
         _on_circle(label, c, r, mm) for c, r in page.circles
     ):
         out.append("the part")
+    if any(hits(label, s, mm) for s in page.marks):
+        out.append("the frame")
     return out
+
+
+def marked(box: Sequence[float], page: Page) -> bool:
+    """Whether a mark of the frame lies over the table ``box``."""
+    grow = SHRINK_MM * page.mm
+    inner = [box[0] + grow, box[1] + grow, box[2] - grow, box[3] - grow]
+    return any(crosses(a, b, inner) for a, b in page.marks)
 
 
 def outside(label: Label, page: Page) -> str:

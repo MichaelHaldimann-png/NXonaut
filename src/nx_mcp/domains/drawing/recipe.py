@@ -52,6 +52,7 @@ class Report:
     dimensions: list[dict] = field(default_factory=list)  # id, kind, value, tolerance
     notes: list[str] = field(default_factory=list)  # ids of the notes it made
     taken: list[list[float]] = field(default_factory=list)  # sheet rectangles in use
+    checked: bool = False  # the finished sheet was looked at
 
     def say(self, text: str) -> None:
         self.lines.append(text)
@@ -59,6 +60,11 @@ class Report:
     def problem(self, text: str) -> None:
         self.problems += 1
         self.lines.append("! " + text)
+
+
+def counted(number: int, one: str, many: str = "") -> str:
+    """``1 text``, ``2 texts``."""
+    return f"{number} {one if number == 1 else many or one + 's'}"
 
 
 def pages(tool: str, arguments: dict, title: str = "") -> Generator[Step, Any, list[dict]]:
@@ -126,17 +132,20 @@ def fill_title_block(run: Report, sheet: dict, sheets: list[dict], projection=No
         }[lang]
         if rules != "us":
             values["tolerance"] = run.inputs.get("general_tolerance") or GENERAL_TOLERANCE
-    block = yield Step("nx_get_drawing_table", {"sheet": sheet["id"]})
+    block = {}  # a sheet this recipe just made has none
+    if not projection:
+        block = yield Step("nx_get_drawing_table", {"sheet": sheet["id"]})
     if block.get("table") is None:
-        width = sheet["details"]["size"][0]
+        rows = plan.title_rows(values, lang)
+        position, widths = plan.title_place(sheet["details"]["size"], rows)
         yield Step(
             "nx_create_drawing_table",
             {
                 "kind": "title_block",
                 "sheet": sheet["id"],
-                "position": [width - plan.FRAME, plan.FRAME],
-                "rows": plan.title_rows(values, lang),
-                "widths": list(plan.TITLE_COLUMNS),
+                "position": position,
+                "rows": rows,
+                "widths": widths,
                 "row_height": plan.TITLE_ROW,
             },
             "Filling in the title block",
@@ -150,7 +159,7 @@ def fill_title_block(run: Report, sheet: dict, sheets: list[dict], projection=No
                 {"table": block["table"]["id"], "kind": "title_block", "cells": edits},
                 "Filling in the title block",
             )
-            run.say(f"Title block: {len(edits)} empty cells filled in")
+            run.say(f"Title block: {counted(len(edits), 'empty cell')} filled in")
         else:
             run.say("Title block: no empty cell with a caption I know")
     if "material" not in values:
@@ -182,7 +191,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
                 "Dimensions: the sheet has no front, top or side view")  # fmt: skip
         return
     if len(flat) > len(todo):
-        run.say(f"{len(flat) - len(todo)} views already have dimensions and stay as they are")
+        run.say(f"{counted(len(flat) - len(todo), 'view')} with dimensions already: left as is")
     edges = {}
     for view in todo:
         edges[view["id"]] = yield from pages("nx_list_view_edges", {"view": view["id"]})
@@ -209,12 +218,13 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     for view_plan in plans:
         yield from _centre_lines(view_plan, edges[view_plan.view])
         yield from _dimension(run, view_plan, size, refused)
-    run.say(f"Dimensions: {len(run.dimensions)} added in {len(todo)} views")
+    run.say(f"Dimensions: {len(run.dimensions)} added in {counted(len(todo), 'view')}")
     if refused:
-        run.problem(f"NX refused {len(refused)} dimensions; the last: {refused[-1]}")
+        run.problem(f"NX refused {counted(len(refused), 'dimension')}; the last: {refused[-1]}")
     left_out = sum(p.left_out for p in plans)
     if left_out:
-        run.problem(f"{left_out} positions or diameters left out: too many for one view")
+        run.problem(f"Left out: {counted(left_out, 'position or diameter', 'positions or diameters')}"
+                    ", too many for one view")  # fmt: skip
     yield from _tolerances(run)
 
 
@@ -324,8 +334,8 @@ def _dimension(run: Report, view_plan: placing.ViewPlan, size, refused: list[str
         asked = {"first": ref, **radial.arguments, **spot}
         note((yield from make(asked, radial.count, radial.prefix)))
     if astray:
-        run.problem(f"{astray} dimensions run over the drawing frame: move them or take a "
-                    "larger sheet")  # fmt: skip
+        run.problem(f"Over the drawing frame: {counted(astray, 'dimension')}. Move them or take "
+                    "a larger sheet")  # fmt: skip
 
 
 def _tolerances(run: Report) -> Recipe:
@@ -336,6 +346,7 @@ def _tolerances(run: Report) -> Recipe:
                 "surfaces (bearing seats, mating bores) still need theirs")  # fmt: skip
         return
     aside = []  # deviations with no room at the dimension: listed on the sheet
+    comma = run.inputs.get("units") != "in" and _rules(run.root) != "us"
     for want in wanted:
         name = plan.tolerance_name(want)
         rows, why = plan.toleranced(run.dimensions, want)
@@ -367,16 +378,17 @@ def _tolerances(run: Report) -> Recipe:
             else:
                 if display == "symbol":
                     aside.append(plan.deviation_text(want, data.get("tolerance") or {}))
+                    # As the dimensions of this sheet show their decimals.
+                    shown = (data.get("format") or {}).get("decimal_separator")
+                    comma = shown == "comma" if shown else comma
             row["tolerance"] = want.get("fit") or name.split(" ", 1)[1]
     texts = list(dict.fromkeys(t for t in aside if t))
     if texts:
-        yield from _deviations(run, texts)
+        yield from _deviations(run, [t.replace(".", ",") for t in texts] if comma else texts)
 
 
 def _deviations(run: Report, texts: list[str]) -> Recipe:
     """A note with the deviations of the fits that show only their class."""
-    if _rules(run.root) in ("ch", "de"):
-        texts = [t.replace(".", ",") for t in texts]
     w, h = max(map(len, texts)) * placing.CHAR, len(texts) * 6.0
     place = plan.free_place(run.inputs["size"], run.taken, w, h, low=True)
     if place is None:
@@ -397,11 +409,13 @@ FAULTS = {
     "off_middle": "not in the middle of its dimension line",
     "outside_frame": "outside the frame",
     "in_table": "over a table",
+    "views_overlap": "lies over another view",
 }
 
 
 def _fault(row: dict) -> str:
-    by = ["another text or line" if ":" in b else b for b in row.get("by", [])]
+    names = {"the frame": "a mark of the frame"}
+    by = ["another text or line" if ":" in b else names.get(b, b) for b in row.get("by", [])]
     text = FAULTS.get(row["kind"], row["kind"]).format(by=" and ".join(dict.fromkeys(by)))
     return f"{row.get('text') or row['id']}: {text}"
 
@@ -439,22 +453,26 @@ def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
             changed += done is not None
     if changed:
         found = (yield look) or found
-    left = [f for f in found.get("faults", []) if f["id"] in mine]
+    run.checked = True
+    left = [f for f in found.get("faults", []) if own or f["id"] in mine]
     others = len(found.get("faults", [])) - len(left)
-    fixed = [f"{changed} texts moved"] * bool(changed) + [f"{added} sizes added"] * bool(added)
-    run.say(f"Checked the finished sheet: {found.get('texts', 0)} texts"
+    fixed = [f"{counted(changed, 'text')} moved"] * bool(changed)
+    fixed += [f"{counted(added, 'size')} added"] * bool(added)
+    run.say(f"Checked the finished sheet: {counted(found.get('texts', 0), 'text')}"
             + "".join(f", {t}" for t in fixed)
             + ("" if left else ", all clear"))  # fmt: skip
     for row in left:
         run.problem(_fault(row))
     if others:
-        run.problem(f"{others} faults on texts that were there before: nx_check_drawing lists them")
+        run.problem(f"{counted(others, 'fault')} on what was there before: nx_check_drawing "
+                    "lists them")  # fmt: skip
     if drawing_own:
         for want in found.get("missing", []):
             sign = {"diameter": "⌀", "radius": "R"}.get(want["kind"], "")
             run.problem(f"Missing size: {sign}{want['size']:g}")
     if found.get("unread"):
-        run.problem(f"{found['unread']} dimensions NX gives no position for: look at them once")
+        run.problem(f"{counted(found['unread'], 'dimension')} without a position from NX: look "
+                    "at the sheet once")  # fmt: skip
 
 
 def _bounds() -> Generator[Step, Any, tuple[list[float], list[float]]]:

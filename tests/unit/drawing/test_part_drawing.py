@@ -238,7 +238,7 @@ def test_one_call_draws_dimensions_and_sets_the_given_tolerances(monkeypatch):
     assert given[-1] == {"type": "bilateral", "upper": 0.1, "lower": 0}
     assert data["problems"] == 1 and any("⌀50 H7" in line for line in data["report"])
     # Ø20 has no room for its deviations: they stand in a note.
-    assert tools.made("nx_create_note")[0]["text"] == ["<O>20 k6  +0.015 / +0.002"]
+    assert tools.made("nx_create_note")[0]["text"] == ["<O>20 k6  +0,015 / +0,002"]
     line = tools.made("nx_create_centerline")
     assert line == [{"view": "v:1", "kind": "between_edges", "objects": ["e:1", "e:6"]}]
     picture = tools.made("nx_edit_drawing_view")[-1]
@@ -338,3 +338,22 @@ def test_a_recipe_runs_any_nx_tool_but_no_session_tool(monkeypatch):
     ok = run(nx, "nx_create_part_drawing")
     assert ok.ok, ok
     assert len(seen[0]["items"]) == 1 and seen[1] is None
+
+
+def test_a_warning_of_a_step_is_dropped_once_the_finished_sheet_was_checked(monkeypatch):
+    warned = {"code": "NX_VIEW_OVERLAP", "message": "over a view"}
+    other = {"code": "NX_UPDATE_WARNING", "message": "late"}
+    clean = {"texts": 5, "faults": [], "fixes": [], "missing": []}
+    refused = NXError("NX_UNSUPPORTED_OPTION", "no")
+    for look, left in ((clean, [other]), (refused, [warned, other])):
+        tools = Tools(monkeypatch, nx_check_drawing=look)
+
+        def step(tx, tool, args, tools=tools, **kw):
+            if tool == "nx_create_drawing_sheet":
+                tx.warnings.extend([warned, other])
+            return tools.answer(tool, args, **kw)
+
+        monkeypatch.setattr(Tx, "run", step)
+        ok = run(drawing_nx(), "nx_create_part_drawing")
+        assert ok.ok and [w for w in ok.warnings if w in (warned, other)] == left
+        assert not tools.made("nx_get_drawing_table")  # its own sheet has no title block yet

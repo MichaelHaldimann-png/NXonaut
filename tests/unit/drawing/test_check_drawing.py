@@ -222,7 +222,7 @@ def test_the_recipe_moves_its_own_texts_and_looks_again():
     report, calls = play([first, CLEAN])
     assert [t for t, _ in calls] == ["nx_check_drawing", "nx_edit_annotation", "nx_check_drawing"]
     assert calls[1][1] == MOVE  # never the engineer's dm:9
-    assert report.problems == 0 and "1 texts moved, all clear" in report.lines[-1]
+    assert report.problems == 0 and "1 text moved, all clear" in report.lines[-1]
     _report, calls = play([CLEAN])
     assert len(calls) == 1  # nothing found: one look
 
@@ -258,3 +258,65 @@ def test_a_refused_check_does_not_undo_the_drawing(monkeypatch):
     Tools(monkeypatch, nx_check_drawing=NXError("NX_UNSUPPORTED_OPTION", "no"))
     ok = run(drawing_nx(), "nx_create_part_drawing")
     assert ok.ok and ok.data["problems"] == 1 and "could not be checked" in ok.data["report"][-1]
+
+
+# ---- what NX draws with the frame ------------------------------------------------------------------
+
+
+def framed(nx, extra):
+    """The sheet shows the inner frame, the arrow at its bottom middle and ``extra``."""
+    sheet = next(iter(nx.part.DrawingSheets))
+    width, height = sheet.Length, sheet.Height
+    mid = width / 2
+
+    def line(a, b):
+        made = type("Line", (Object,), {})("Line")
+        made.StartPoint, made.EndPoint = point(*a, 0.0), point(*b, 0.0)
+        return made
+
+    corners = [(20, 10), (width - 10, 10), (width - 10, height - 10), (20, height - 10)]
+    lines = [line(a, b) for a, b in zip(corners, corners[1:] + corners[:1], strict=True)]
+    lines += [line((mid, 10), (mid, 15)), line((mid - 3.5, 13), (mid + 3.5, 13)),
+              line((mid, 7), (mid, 16)), line((60, 60), (60, 65))]  # fmt: skip
+    sheet.View.AskVisibleObjects = lambda: [*lines, *extra, *nx.part.Dimensions]
+    return mid
+
+
+def test_a_table_under_a_mark_of_the_frame_is_named(monkeypatch):
+    nx, *_ = sheet_nx()
+    table = type("TableSection", (Object,), {})("TableSection")
+    table.OwningPart, table.IsOccurrence = nx.part, False
+    mid = framed(nx, [table])
+    boxes = {int(table.Tag): [mid - 40, 10, mid + 100, 45]}
+    real = check_drawing.drawing.annotation_box
+
+    def box(tx, obj, sh):
+        found = boxes.get(int(obj.Tag))
+        return (found, found) if found else real(tx, obj, sh)
+
+    monkeypatch.setattr(check_drawing.drawing, "annotation_box", box)
+
+    def named():
+        faults = run(nx, "nx_check_drawing").data["faults"]
+        return [f["by"] for f in faults if f["text"].startswith("Table")]
+
+    assert named() == [["the frame"]]
+    boxes[int(table.Tag)] = [mid + 4.5, 10, mid + 100, 45]  # beside the arrow
+    assert named() == []
+
+
+def test_views_over_each_other_are_named():
+    nx, view, edges, *_ = sheet_nx()
+    assert not [f for f in run(nx, "nx_check_drawing").data["faults"] if "views" in f["kind"]]
+    make_view(
+        nx, next(iter(nx.part.DrawingSheets)), pos=(110, 105)
+    ).DraftingBodies = view.DraftingBodies
+    faults = run(nx, "nx_check_drawing").data["faults"]
+    assert [f["by"] for f in faults if f["kind"] == "views_overlap"]
+
+
+def test_a_text_on_a_mark_of_the_frame_is_covered():
+    page = Page(FRAME, marks=[([215.0, 10.0], [215.0, 16.0])])
+    note = Label("a:1", "NOTE", [214.0, 13.0], 20, 4, note=True)
+    assert legible.covered(note, [note], page) == ["the frame"]
+    assert repaired([note], page)[1] == set()

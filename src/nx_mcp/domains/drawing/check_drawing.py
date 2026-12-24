@@ -32,15 +32,17 @@ from nx_mcp.domains.drawing.views import orientation_of
 from nx_mcp.kit import drawing, result
 
 MAX_ROWS = 40
+BORDER_MM = 7.0  # a view's border stands out of what the view shows
+MARK_MM = 12.0  # a centring mark or its arrow is no longer and stands no farther in
 SAME = 1e-3  # part units: two sizes are one
 FLAT = ("front", "back", "top", "bottom", "left", "right")
 
 
 class Fault(TypedDict, total=False):
-    kind: Literal["covered", "off_middle", "outside_frame", "in_table"]
+    kind: Literal["covered", "off_middle", "outside_frame", "in_table", "views_overlap"]
     id: str
     text: str
-    by: Annotated[list[str], Doc("What lies over it: refs, its own line, the part")]
+    by: Annotated[list[str], Doc("What lies over it: refs, its own line, the part, the frame")]
     distance: Annotated[float, Doc("From the middle of its dimension line")]
 
 
@@ -132,25 +134,36 @@ class Sheet:
         self.flat: dict[int, list] = {}  # view tag -> (edge, facts)
         self.scales: dict[int, float] = {}
         self.views: dict[int, Any] = {}
+        self.outlines: list[tuple[Any, list[float]]] = []  # what each view shows
         self.page = Page(self._frame(), mm=self.mm)
+        self.page.marks = self._marks()
         for view in sheet.GetDraftingViews():
             tx.checkpoint()
             if orientation_of(drawing.axes(view, tx)[2]) not in FLAT:
-                self.page.views.append(drawing.borders(tx, view))
+                border = drawing.borders(tx, view)
+                self.page.views.append(border)
+                slack = min(BORDER_MM * self.mm, (border[2] - border[0]) / 4,
+                            (border[3] - border[1]) / 4)  # fmt: skip
+                self.outlines.append((view, [border[0] + slack, border[1] + slack,
+                                             border[2] - slack, border[3] - slack]))  # fmt: skip
                 continue
             tag = int(view.Tag)
             self.views[tag] = view
             self.scales[tag] = drawing.scale(tx, view) / self.sh.scale
             self.flat[tag] = shown_edges(tx, view, sheet)
+            before = len(self.page.views)
             self._edges([row for _edge, row in self.flat[tag]])
+            self.outlines += [(view, list(box)) for box in self.page.views[before:]]
         self.labels: list[Label] = []
+        self.tables: list[tuple[Any, list[float]]] = []
         self.dimensions: list[tuple[Any, float, list[tuple[Any, dict]]]] = []
         self._read()
 
     def _frame(self) -> list[float]:
-        """The inner frame NX drew, else the sheet."""
+        """The inner frame NX drew, else the sheet; ``self.short`` keeps the short lines."""
         width, height = drawing.size(self.sheet)
         long: tuple[list[float], list[float]] = ([], [])
+        self.short: list[tuple[list[float], list[float]]] = []
         with contextlib.suppress(Exception):  # a sheet whose own view NX cannot list
             for obj in self.sheet.View.AskVisibleObjects():
                 if type(obj).__name__ != "Line":
@@ -160,11 +173,33 @@ class Sheet:
                     long[1].append(a[1])
                 elif abs(a[0] - b[0]) < 1e-6 and abs(a[1] - b[1]) > 0.8 * height:
                     long[0].append(a[0])
+                elif math.dist(a, b) <= MARK_MM * self.mm:
+                    self.short.append((a, b))
         xs, ys = long
         if len(xs) < 2 or len(ys) < 2:
             return [0.0, 0.0, width, height]
         return [max(v for v in xs if v < width / 2), max(v for v in ys if v < height / 2),
                 min(v for v in xs if v > width / 2), min(v for v in ys if v > height / 2)]  # fmt: skip
+
+    def _marks(self) -> list[tuple[Any, Any]]:
+        """The centring marks and arrows: short lines at the middle of a side of the frame
+        that reach into it."""
+        low_x, low_y, high_x, high_y = self.page.frame
+        width, height = drawing.size(self.sheet)
+        if self.page.frame == [0.0, 0.0, width, height]:
+            return []
+        near = MARK_MM / 2 * self.mm
+        out = []
+        for a, b in self.short:
+            points = (a, b)
+            across = all(abs(p[0] - width / 2) <= near for p in points) and all(
+                p[1] <= low_y + near * 2 or p[1] >= high_y - near * 2 for p in points)  # fmt: skip
+            upright = all(abs(p[1] - height / 2) <= near for p in points) and all(
+                p[0] <= low_x + near * 2 or p[0] >= high_x - near * 2 for p in points)  # fmt: skip
+            inside = any(low_x < p[0] < high_x and low_y < p[1] < high_y for p in points)
+            if inside and (across or upright):
+                out.append((a, b))
+        return out
 
     def _edges(self, rows: list[dict]) -> None:
         xs, ys = [], []
@@ -204,6 +239,7 @@ class Sheet:
                     box = drawing.annotation_box(tx, obj, self.sh)[0]
                     if box is not None:
                         self.page.blocks.append(box)
+                        self.tables.append((obj, box))
             else:
                 self._annotation(obj)
 
@@ -291,6 +327,30 @@ class Sheet:
             angle, origin, span, pivot, level,
         ))  # fmt: skip
 
+    def view_faults(self) -> list[dict]:
+        """Views that lie over one another, on a table or outside the frame."""
+        frame, tol, out = self.page.frame, 1e-3 * self.mm, []
+        for i, (view, box) in enumerate(self.outlines):
+            row = {"id": self.tx.ref(view, "drawing_view")["id"], "text": f"View {view.Name}"}
+            over = [v for v, other in self.outlines[i + 1 :] if drawing.overlap(box, other)]
+            if over:
+                by = [self.tx.ref(v, "drawing_view")["id"] for v in over[:5]]
+                out.append({"kind": "views_overlap", **row, "by": by})
+            if any(drawing.overlap(box, b) for b in self.page.blocks):
+                out.append({"kind": "in_table", **row})
+            if (box[0] < frame[0] - tol or box[1] < frame[1] - tol
+                    or box[2] > frame[2] + tol or box[3] > frame[3] + tol):  # fmt: skip
+                out.append({"kind": "outside_frame", **row})
+        return out
+
+    def table_faults(self) -> list[dict]:
+        """Tables a mark of the frame runs through."""
+        return [
+            {"kind": "covered", "id": self.tx.ref(obj, "drawing_table")["id"],
+             "text": "Table or title block", "by": ["the frame"]}
+            for obj, box in self.tables if legible.marked(box, self.page)
+        ]  # fmt: skip
+
     # ---- sizes ----
 
     def missing(self) -> list[dict]:
@@ -372,7 +432,7 @@ def nx_check_drawing(
 ) -> CheckDrawingData:
     """Check a finished sheet from the positions NX drew. Faults: texts covered by other
     texts, lines or the part, off the middle of their dimension line, outside the frame or
-    in a table; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments:
+    in a table; views or frame marks over something; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments:
     apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this
     itself."""
     target = sheet_of(tx, sheet) if sheet is not None else open_or_only_sheet(tx)
@@ -382,6 +442,7 @@ def nx_check_drawing(
     labels, page = found.labels, found.page
     faults = [f for label in labels for f in legible.faults(label, labels, page)]
     moves = legible.repair(labels, page) if faults else []
+    faults += found.table_faults() + found.view_faults()
     out: CheckDrawingData = {
         "sheet": tx.ref(target, "drawing_sheet"),
         "texts": len(labels),
