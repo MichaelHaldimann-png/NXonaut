@@ -199,6 +199,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- After an NX crash, a new NX no longer becomes "NX 2" because Windows gave the crashed
+  NX's process number to another program: a process that started after the slot was taken
+  does not hold it.
 - An NX crash box ("Error handling failed", General Fault Exception) is reported at once
   instead of a call hanging for minutes; NX MCP never presses it.
 - After a feature consumed an edge or face, NX MCP no longer asks it for its body (NX
