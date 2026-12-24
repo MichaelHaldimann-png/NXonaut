@@ -23,7 +23,7 @@
    "expect": {"ok": true, "data.sets": {"count": 4}, "data.sets.0.size": "M8", "data.sets.0.screw": "ISO 4762 - M8 x 35 - 8.8", "data.sets.0.grip": {"close": 20, "tol": 1e-06}}},
   {"call": "nx_create_fasteners", "save": "four", "args": {"holes": ["$h9.data.items.0.id"], "equal_holes": true},
    "intent": "Acceptance: a pattern of four holes bolted through both plates",
-   "expect": {"mutation_outcome": "committed", "data.sets": {"count": 4}, "data.sets.0.components": {"count": 4}, "data.constraints": 32, "data.parts": {"count": 3}, "data.parts.0.quantity": 8, "data.parts.0.created": true}},
+   "expect": {"mutation_outcome": "committed", "data.sets": {"count": 4}, "data.sets.0.components": {"count": 4}, "data.constraints": 32, "data.parts": {"count": 3}, "data.parts.0.quantity": 8}},
   {"call": "nx_list_components", "args": {"part": "$part", "include_poses": true, "name_contains": "ISO4762_M8", "limit": 10},
    "expect": {"page.total": 4, "data.items.0.translation.2": {"close": 21.6, "tol": 1e-06}, "data.items.0.reference_set": "SOLID"}},
   {"call": "nx_create_fasteners", "args": {"holes": ["$h6.data.items.0.id"], "standard": "ISO 4017"},

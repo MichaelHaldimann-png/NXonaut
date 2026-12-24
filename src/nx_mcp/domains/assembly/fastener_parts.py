@@ -120,6 +120,15 @@ def steps(standard: str, size: str, length: float | None) -> list[dict]:
     return out.steps
 
 
+def values(standard: str, size: str, length: float | None) -> dict[str, float]:
+    """The named expressions of the part and their nominal values (mm)."""
+    return {
+        str(s["arguments"]["name"]): float(s["arguments"]["formula"])
+        for s in steps(standard, size, length)
+        if s["tool"] == "nx_set_expression"
+    }
+
+
 def _screw(out: _Steps, standard: str, dims: dict) -> str:
     d, l, k = dims["d"], dims["length"], float(dims["head_height"])  # noqa: E741
     c = round(0.1 * d, 3)

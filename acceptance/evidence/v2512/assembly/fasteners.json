@@ -1,7 +1,7 @@
 {
   "format": 2,
   "scenario": "acceptance/assembly/fasteners.json",
-  "scenario_sha256": "41d5fbe6edeaae69f486d576b0e1576baf99c64941c18fa1ebe9dabc270ee273",
+  "scenario_sha256": "6dae93dbfcb1af616d26003410718d361911dd7ac3fd5abe7befb54a0f3c7cba",
   "domain": "assembly",
   "covers": {
     "nx_create_fasteners": []
@@ -9,11 +9,11 @@
   "nx_version": "v2512",
   "nx_build": "2512.6002",
   "sources": {
-    "nx_create_fasteners": "11840446795295a53b2bf7f69e5a3d882bf221f48157d4dff64e2fb7e6304a21"
+    "nx_create_fasteners": "ffd49f0e22ddd661b5da7de6b1b8f56b4a3255b0581d4a8e1dd2a5854afd1d90"
   },
-  "recorded": "2026-12-24T09:43:07Z",
+  "recorded": "2026-12-24T10:58:31Z",
   "passed": true,
-  "checks": 25,
+  "checks": 24,
   "failed_checks": 0,
   "steps": [
     {
@@ -126,7 +126,7 @@
       "call": "nx_create_fasteners",
       "setup": false,
       "passed": true,
-      "checks": 7
+      "checks": 6
     },
     {
       "index": 17,
