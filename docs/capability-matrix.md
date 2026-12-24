@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `1bae5f3460bf3fefe1ef942d11d6d8f8e14128ce380fd13377806e55086e87d1`.
+Canonical SHA-256 (catalogue evidence): `feac30c08f837603b6061ba21ffb3d7b5c01a566c27435dd144ab619c0435004`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -24,7 +24,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_analyze_faces | Native-tested | inspection | read | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
 | nx_analyze_topology_study | Native-tested | optimization | model | v2406: tested; 39 checks in acceptance/optimization/strength.json |
 | nx_cancel_operation | Native-tested | session | session | v2406: tested; 62 checks in acceptance/session/status_operations.json |
-| nx_capture_view | Native-tested | display | view | v2406: tested; 65 checks in acceptance/display/natural_args.json |
+| nx_capture_view | Native-tested | display | view | v2406: tested; 65 checks in acceptance/display/natural_args.json; v2512: tested; 9 checks in acceptance/display/camera_fit_uneven.json |
 | nx_check_continuity | Native-tested | inspection | read | v2406: tested; 140 checks in acceptance/inspection/analysis.json |
 | nx_check_drawing_changes | Native-tested | drawing | read | v2406: tested; 30 checks in acceptance/drawing/drawing_compare.json |
 | nx_check_face_continuity | Native-tested | inspection | read | v2406: tested; 61 checks in acceptance/inspection/surface_quality.json |
@@ -285,7 +285,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_set_appearance | Native-tested | display | view | v2406: tested; 69 checks in acceptance/display/natural_values.json |
 | nx_set_arrangement_component | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_set_attributes | Native-tested | parts_files | model | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
-| nx_set_camera | Native-tested | display | view | v2406: tested; 54 checks in acceptance/display/view_directions.json |
+| nx_set_camera | Native-tested | display | view | v2406: tested; 54 checks in acceptance/display/view_directions.json; v2512: tested; 9 checks in acceptance/display/camera_fit_uneven.json |
 | nx_set_component_deformation | Native-tested | assembly | model | v2406: tested; 83 checks in acceptance/assembly/deformable.json |
 | nx_set_component_mass | Native-tested | assembly | model | v2406: tested; 99 checks in acceptance/assembly/weight_management.json |
 | nx_set_component_pose | Native-tested | assembly | model | v2406: all variants; 69 checks in acceptance/assembly/constraint_values.json |
