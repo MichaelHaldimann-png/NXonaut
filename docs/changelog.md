@@ -5,6 +5,9 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- `nx_find_geometry` that matches nothing now says what the owner has (`available`: count,
+  faces or edges by type, the radii of round ones) and notes it, so an empty edge list no
+  longer reaches a blend or chamfer without a reason (seen live in a whole-part script).
 - Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time
   budget per item on top of the light 30 s (35 constraints took 45 s and were cancelled), and
   a slot takes `rotation` (degrees about its center), which agents kept asking for.
