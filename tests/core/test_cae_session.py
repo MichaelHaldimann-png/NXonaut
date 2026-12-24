@@ -81,3 +81,16 @@ def test_a_tool_that_needs_a_prt_says_so(nx):
     assert not summary.ok
     assert summary.error["code"] == "NX_WRONG_PART_CONTEXT", summary
     assert "beam_fem1.fem" in summary.error["message"] and ".prt" in summary.error["message"]
+
+
+def test_a_fem_beside_the_prt_is_no_candidate(nx):
+    _fem_in_front(nx)
+    summary = run(nx, "nx_get_model_summary")
+    assert summary.ok, summary  # the .prt (work.prt), not NX_AMBIGUOUS_PART
+
+
+def test_naming_the_fem_says_it_needs_a_prt(nx):
+    _fem_in_front(nx)
+    summary = run(nx, "nx_get_model_summary", part="beam_fem1.fem")
+    assert summary.error["code"] == "NX_WRONG_PART_CONTEXT", summary
+    assert summary.error["field"] == "/part" and "work.prt" in summary.error["hint"]
