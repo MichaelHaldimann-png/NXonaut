@@ -1,0 +1,28 @@
+{
+  "covers": {"nx_convert_files": ["step", "iges", "x_t", "x_b", "stl", "jt", "prt"]},
+  "fixture": "fixtures/parts_files_block_mm.prt",
+  "part": "new",
+  "steps": [
+    {"call": "nx_open_part", "setup": true, "args": {"path": "$fixture"}},
+    {"call": "nx_export_model", "setup": true, "args": {"path": "$run/cv/pf_cv_a.x_t"}},
+    {"call": "nx_export_model", "setup": true, "args": {"path": "$run/cv/sub/pf_cv_b.igs"}},
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part"}},
+    {"call": "nx_convert_files", "args": {"to": "step", "folder": "$run/cv", "recursive": true, "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "step", "data.counts.converted": 2, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$run/cv_out/pf_cv_a.step", "format": "step"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 8000, "tol": 0.01}, "data.bounds.max": {"close": [40, 20, 10], "tol": 0.001}}},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$run/cv_out/sub/pf_cv_b.step", "format": "step"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 8000, "tol": 0.01}, "data.bounds.max": {"close": [40, 20, 10], "tol": 0.001}}},
+    {"call": "nx_convert_files", "args": {"to": "step", "folder": "$run/cv", "recursive": true, "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "not_applicable", "data.counts.skipped": 2, "data.skipped.0.reason": "already_exists"}},
+    {"call": "nx_convert_files", "args": {"to": "iges", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "iges", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$run/cv_out/pf_cv_a.igs", "format": "iges"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 8000, "tol": 0.01}, "data.bounds.max": {"close": [40, 20, 10], "tol": 0.001}}},
+    {"call": "nx_convert_files", "args": {"to": "x_b", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "x_b", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$run/cv_out/pf_cv_a.x_b", "format": "parasolid"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 8000, "tol": 0.01}, "data.bounds.max": {"close": [40, 20, 10], "tol": 0.001}}},
+    {"call": "nx_convert_files", "args": {"to": "x_t", "files": ["$run/cv/sub/pf_cv_b.igs"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "x_t", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$run/cv_out/pf_cv_b.x_t", "format": "parasolid"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 8000, "tol": 0.01}, "data.bounds.max": {"close": [40, 20, 10], "tol": 0.001}}},
+    {"call": "nx_convert_files", "args": {"to": "stl", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "stl", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_convert_files", "args": {"to": "jt", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "jt", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_convert_files", "args": {"to": "prt", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "prt", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_convert_files", "args": {"to": "step", "files": ["$run/cv_out/pf_cv_a.prt"], "out_folder": "$run/cv_prt"}, "expect": {"mutation_outcome": "committed", "data.counts.converted": 1, "data.converted.0.bodies": 1}},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$run/cv_prt/pf_cv_a.step", "format": "step"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 8000, "tol": 0.01}, "data.bounds.max": {"close": [40, 20, 10], "tol": 0.001}}},
+    {"call": "nx_convert_files", "args": {"to": "step", "files": ["$run/cv_out/pf_cv_a.stl"]}, "expect": {"error.code": "NX_UNSUPPORTED_OPTION", "error.field": "/to", "mutation_outcome": "not_started"}},
+    {"call": "nx_list_parts", "args": {"path_prefix": "$run/cv_out"}, "expect": {"page.total": 0}}
+  ]
+}

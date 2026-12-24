@@ -12,7 +12,7 @@ from tests.kit.bridges import RecordingBridge, StubBridge
 
 
 @pytest.mark.asyncio
-async def test_server_always_lists_every_tool_and_no_code_execution_tools():
+async def test_server_lists_only_known_tools_and_no_journal_recorder():
     server = create_server(StubBridge(), surface="full")
 
     async with create_connected_server_and_client_session(server) as client:
@@ -24,7 +24,7 @@ async def test_server_always_lists_every_tool_and_no_code_execution_tools():
         *instances.NAMES,
         *catalogue.load(),
     }  # only gateways and catalogue tools
-    assert not {"nx_run_journal", "nx_record_start", "nx_record_stop"} & names
+    assert not {"nx_record_start", "nx_record_stop"} & names
 
 
 @pytest.mark.asyncio

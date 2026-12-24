@@ -20,7 +20,8 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
 - `kit/`: shared NX know-how, one module per subject (architecture.md 1.4): analysis_objects,
   args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, curve,
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan and freecad_sketch
-  (FreeCAD files, NX-free), features, files, geom, kinematics, licenses, massprops, measure,
+  (FreeCAD files, NX-free), freecad_read, freecad_constraints and freecad_write (NX to
+  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, kinematics, licenses, massprops, measure,
   mesh, model, parts, pose, positioning, readback, records, result, scripting, select,
   selftest, sketch, snapshots, surface, switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,
@@ -29,7 +30,8 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
 - `host/dispatch.py` -> `core/kernel.py`, with `host/services.py` (`NXServices`),
   `host/quiet.py` (no NX prompts), `host/dialogs.py` (modal dialogs) and
   `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/buttons.py`
-  (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; `button_plan.py`
+  (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; the drawing recipe is
+  `domains/drawing/recipe.py`, shared with `nx_create_part_drawing`; `button_plan.py`
   is NX-free, `button_input.py` asks for the FEM faces and force).
   Hosts: `nx_app/startup/nx_mcp_startup.py` (startup app, any NX build; `nx_app/journals/start.py`
   plays the same bootstrap, `start_2406.py`/`start_2606.py` are shims for it),

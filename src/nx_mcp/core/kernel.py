@@ -1957,6 +1957,8 @@ def run_child(
         if mode == "script" and not scriptable(spec):
             fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run from a script",
                  field="/tool", hint="Scripts call batchable tools and NX reads")  # fmt: skip
+        if mode == "recipe" and not (spec.runs == "nx" and spec.effect in ("model", "read")):
+            fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run in a recipe", field="/tool")
         if mode == "preview" and not spec.previewable:
             fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run in a preview", field="/tool")
         if parent.mark is None:

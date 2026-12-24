@@ -917,7 +917,8 @@ class Tx:
     ) -> dict:
         """Run a catalogue tool as a child of this call (batch or preview).
 
-        ``mode`` ``"batch"`` admits batchable tools, ``"preview"`` previewable ones
+        ``mode`` ``"batch"`` admits batchable tools, ``"preview"`` previewable ones,
+        ``"recipe"`` any model or read tool, for a tool's own fixed list of steps
         (default: preview inside ``tx.preview()`` or under a session tool, else batch).
         """
         from nx_mcp.core import catalogue, kernel

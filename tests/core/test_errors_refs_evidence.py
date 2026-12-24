@@ -282,6 +282,34 @@ def test_read_only_mode_keeps_reads_on_untested_builds(monkeypatch):
     assert evidence.untested_mode() == "offer"
 
 
+def test_a_builds_first_evidence_does_not_make_it_a_tested_build(monkeypatch):
+    """The live run of one tool on NX 2512 must not switch off that build's protections."""
+    monkeypatch.delenv("NX_MCP_UNTESTED", raising=False)
+    tools = {f"nx_{i}": {"v2406": {"variants": ["a"]}} for i in range(4)}
+    tools["nx_v"] = {"v2406": {"variants": ["a"]}, "v2512": {"variants": ["a"]}}
+    monkeypatch.setattr(evidence, "_CACHE", tools)
+    model = _variant_spec("model")
+    assert evidence.known_build("v2406") and not evidence.known_build("v2512")
+    assert evidence.available(model, "v2512", "a")  # the tool itself is tested there
+    try:
+        evidence.set_self_test({"state": "failed", "reason": "the undo failed"})
+        assert not evidence.offered(model, "v2512", "a")  # it relies on that undo too
+        assert evidence.offered(_variant_spec("read"), "v2512", "a")
+        assert evidence.offered(model, "v2406", "a")
+    finally:
+        evidence.set_self_test(None)
+    for i in range(2):
+        tools[f"nx_{i}"]["v2512"] = {"variants": ["a"]}
+    assert evidence.known_build("v2512")  # 3 of 5 tools
+    assert not evidence.known_build(None)
+    monkeypatch.setattr(evidence, "_CACHE", {})
+    assert not evidence.known_build("v2406")
+
+
+def test_the_shipped_evidence_tests_nx_2406_as_a_whole():
+    assert evidence.known_build("v2406")
+
+
 def test_a_failed_self_test_leaves_reads_only(monkeypatch):
     monkeypatch.delenv("NX_MCP_UNTESTED", raising=False)
     model = _variant_spec()

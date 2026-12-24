@@ -81,6 +81,7 @@ Rules:
 | `finish` | End a mode the agent opened (sketch, preview) | session or model |
 | `open`, `close`, `save` | Part files in the NX session | session or file |
 | `import`, `export` | Translate between NX and other formats in the workspace | model or file |
+| `convert` | Translate workspace files from one format to another | file |
 | `upload`, `download` | Move bytes between client and workspace | file or read |
 | `capture` | Produce an image of the current view | view |
 | `restore` | Return to a saved state (checkpoint, display snapshot) | model or view |
@@ -493,6 +494,7 @@ Tools added after the design (3.13) are described only in the [tool reference](.
 | `nx_export_assembly` | Copy the saved assembly with all loaded prototypes as a ZIP package or as a renamed clone folder | `path, format: zip/clone, prefix? (clone), activate=false` | file |
 | `nx_export_model` | Export the work part or bodies to a neutral format; the file is read back (schema, units, solids). STEP always sets its schema explicitly (AP214 for `step`, AP242 for `step_ap242`, which needs its own license); DXF/DWG carry 3D model data (drawing sheets: `nx_export_drawing`) | `path, format?: step/step_ap242/stl/iges/parasolid/jt/dxf/dwg (default from the suffix, never step_ap242), bodies?, options?` (STL only) | file |
 | `nx_import_model` | Import a CAD file into the work part, a new part or a sketch | `path, format?: step/iges/parasolid/stl/dxf_dwg/catia_v5 (default from the suffix, never catia_v5), target: work_part/new_part/sketch, new_part_path?, sketch?, flatten=true, options?` | model |
+| `nx_convert_files` | Convert CAD files or a whole folder to one format in one call, through `nx_import_model` and `nx_export_model` in temporary parts. Existing outputs are skipped and no source is changed; a file that fails is listed under `failed` and the others go on. STL and DXF/DWG only become `prt` | `to: step/iges/x_t/x_b/stl/jt/dxf/dwg/prt, files or folder, recursive=false, out_folder? (default: beside each source)` | file |
 | `nx_export_profile` | Export a sketch or planar face as 1:1 LINE/ARC/CIRCLE DXF | `source, path, frame?: {origin, x_axis, y_axis}, layer="0", layers?` | file |
 
 ### 3.3 Feature tree and expressions (`modeling`)

@@ -15,6 +15,7 @@ import pytest
 from nx_mcp import nx_setup
 from nx_mcp.core import catalogue
 from nx_mcp.core.errors import NXError
+from nx_mcp.domains.drawing import layout as drawing_plan
 from nx_mcp.host import button_input, button_plan, buttons
 from tests.host.test_ui_recovery import _queue, host  # noqa: F401  (fixtures)
 
@@ -53,38 +54,38 @@ def view(ref, bounds, name=None, type_="base", sheet="SHT1"):
     "size", [(100, 60, 40), (30, 30, 200), (400, 300, 5), (2000, 900, 700), (12, 8, 6)]
 )
 def test_the_planned_front_view_lies_on_the_sheet_clear_of_the_title_block(size):
-    out = button_plan.drawing_layout((0, 0, 0), size)
+    out = drawing_plan.drawing_layout((0, 0, 0), size)
     w, h = (v * out["scale"] for v in out["views"][0]["size"])
     x, y = out["front"]
     width, height = out["size"]
-    assert x - w / 2 >= button_plan.BINDING and x + w / 2 <= width - button_plan.FRAME
-    assert y + h / 2 <= height - button_plan.FRAME and y - h / 2 >= button_plan.FRAME
+    assert x - w / 2 >= drawing_plan.BINDING and x + w / 2 <= width - drawing_plan.FRAME
+    assert y + h / 2 <= height - drawing_plan.FRAME and y - h / 2 >= drawing_plan.FRAME
     in_block = x + w / 2 > width - 190 and y - h / 2 < 70
     assert not in_block
 
 
 def test_the_picture_takes_a_free_place_at_a_smaller_scale_or_none():
-    layout = button_plan.drawing_layout((0, 0, 0), (100, 60, 40))
+    layout = drawing_plan.drawing_layout((0, 0, 0), (100, 60, 40))
     x, y = layout["front"]
-    (cx, cy), scale = button_plan.pictorial(layout, [(x - 50, y - 30, x + 50, y + 30)])
+    (cx, cy), scale = drawing_plan.pictorial(layout, [(x - 50, y - 30, x + 50, y + 30)])
     assert scale < layout["scale"]
     assert not (x - 55 < cx < x + 80 and y - 35 < cy < y + 60)
-    assert button_plan.pictorial(layout, [(0, 0, *layout["size"])]) is None
+    assert drawing_plan.pictorial(layout, [(0, 0, *layout["size"])]) is None
 
 
 def test_a_view_with_a_dimension_beside_it_stays_and_sizes_are_given_once():
     front = view("v:1", (50, 150, 150, 210))
     below, right = view("v:2", (50, 60, 150, 100)), view("v:3", (200, 150, 240, 210))
     dims = [{"id": "dm:1", "details": {"origin": [100, 220, 0]}}]
-    left = button_plan.undimensioned([front, below, right], dims)
+    left = drawing_plan.undimensioned([front, below, right], dims)
     assert [v["id"] for v in left] == ["v:2", "v:3"]
-    assert button_plan.axes_of([front, below, right]) == {
+    assert drawing_plan.axes_of([front, below, right]) == {
         "v:1": (True, True), "v:2": (False, True), "v:3": (False, False)}  # fmt: skip
-    assert button_plan.axes_of([front, right])["v:3"] == (True, False)
+    assert drawing_plan.axes_of([front, right])["v:3"] == (True, False)
 
 
 def test_dimension_calls_of_a_plate():
-    calls = button_plan.dimension_calls("v:1", PLATE)
+    calls = drawing_plan.dimension_calls("v:1", PLATE)
     got = [c["arguments"] for c in calls]
     assert got[0] == {"view": "v:1", "kind": "baseline", "datum": "e:3",
                       "objects": ["e:5", "e:6", "e:4"], "direction": "horizontal"}  # fmt: skip
@@ -93,8 +94,8 @@ def test_dimension_calls_of_a_plate():
                         "count": 2}  # fmt: skip
     assert got[3]["kind"] == "radius" and len(got) == 4
     # Face-on holes need both positions; without holes the shared size is left out.
-    assert button_plan.dimension_calls("v:1", PLATE, (False, False))[:2] == calls[:2]
-    plain = button_plan.dimension_calls("v:1", PLATE[:4], (False, True))
+    assert drawing_plan.dimension_calls("v:1", PLATE, (False, False))[:2] == calls[:2]
+    plain = drawing_plan.dimension_calls("v:1", PLATE[:4], (False, True))
     assert [c["arguments"]["orientation"] for c in plain] == ["vertical"]
 
 
@@ -106,7 +107,7 @@ def test_an_existing_title_block_keeps_filled_and_locked_cells():
     cells = [cell(0, 0, "Benennung:"), cell(0, 1), cell(1, 0, "Werkstoff"), cell(1, 1, "S235"),
              cell(2, 0, "Datum"), cell(2, 1, locked=True), cell(3, 0, "Freigabe"), cell(3, 1)]  # fmt: skip
     values = {"title": "Flansch", "material": "Al", "date": "01.02.2026"}
-    assert button_plan.title_edits(cells, values) == [{"label": "R0C1", "text": "Flansch"}]
+    assert drawing_plan.title_edits(cells, values) == [{"label": "R0C1", "text": "Flansch"}]
 
 
 def test_an_explosion_spreads_components_and_separates_concentric_ones():
@@ -120,9 +121,9 @@ def test_an_explosion_spreads_components_and_separates_concentric_ones():
 
 def test_dates_and_language_follow_the_profile():
     day = datetime.date(2026, 2, 1)
-    assert button_plan.date_text("ch", day) == "01.02.2026"
-    assert button_plan.date_text("iso", day) == "2026-02-01"
-    assert button_plan.title_rows({"title": "A"}, button_plan.language("ch"))[0][0] == "Benennung"
+    assert drawing_plan.date_text("ch", day) == "01.02.2026"
+    assert drawing_plan.date_text("iso", day) == "2026-02-01"
+    assert drawing_plan.title_rows({"title": "A"}, drawing_plan.language("ch"))[0][0] == "Benennung"
 
 
 # ---- recipes -----------------------------------------------------------------------------------
@@ -135,7 +136,8 @@ class Script:
         self.results = {"nx_get_attributes": {"items": [{"attributes": []}]},
                         "nx_get_material": {"items": [{"material": "Steel"}]}, **results}  # fmt: skip
         self.calls = []
-        self.run = buttons.Run("x", "X", "p:1", "plate", tmp_path, inputs)
+        self.run = buttons.Run(name="x", label="X", part="p:1", part_name="plate", root=tmp_path,
+                               inputs=inputs)  # fmt: skip
 
     def answer(self, step):
         spec = catalogue.get(step.tool)
@@ -251,7 +253,7 @@ def test_dimension_skips_views_that_have_dimensions(tmp_path):
                    {"id": "dm:8", "details": {"origin": [100, 80, 0], "sheet": "SHT2"}}],
         nx_get_drawing_view={"orientation": "front"},
     )  # fmt: skip
-    script = Script(tmp_path, results).play(buttons.dimension)
+    script = Script(tmp_path, results).play(buttons.dimension_sheet)
     made = [a["view"] for t, a in script.calls if t == "nx_create_drawing_dimension"]
     assert set(made) == {"v:2"} and "1 views already have dimensions" in script.text
 
