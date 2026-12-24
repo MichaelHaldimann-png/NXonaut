@@ -37,7 +37,8 @@ from nx_mcp.kit import capture as kcapture
 from nx_mcp.kit import display as kdisplay
 from nx_mcp.kit import files, geom, measure, result, select
 
-DEFAULT_PAIRS = 100
+# NX 2512 measured: 222 native pairs of a 52-component assembly took 4.5 s (20 ms each).
+DEFAULT_PAIRS = 2000
 MAX_PAIRS = 10000
 CONTACT = 1e-7  # part units: at or below this minimum distance a pair touches
 # Part units cubed: NX reports coincident faces as an interference whose bodies have no

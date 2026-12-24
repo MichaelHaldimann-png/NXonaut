@@ -100,7 +100,7 @@ def _check(run: Run) -> Recipe:
 def _clashes(run: Run) -> Recipe:
     data = yield Step(
         "nx_check_interference",
-        {"include_contact": False, "max_pairs": 2000},
+        {"include_contact": False},
         "Checking the assembly for clashes",
     )
     pairs = [p for p in data["pairs"] if float(p.get("overlap_volume") or 0) > 0]

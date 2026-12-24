@@ -1900,7 +1900,7 @@ Check interference and clearance between the solid bodies of objects. No objects
 | --- | --- | --- | --- |
 | `objects` | array[2-500] of Ref | optional |  |
 | `clearance` | number or string | `0` | Minimum clearance, part units; 0 = interference only |
-| `max_pairs` | integer | `100` | Native pair checks allowed |
+| `max_pairs` | integer | `2000` | Native pair checks allowed |
 | `include_clear` | boolean | `false` |  |
 | `include_contact` | boolean | `true` |  |
 
@@ -1970,7 +1970,7 @@ Write a .zip of interference and clearance results (index.html, report.json, PNG
 | `path` | string | required | Workspace path (.zip) |
 | `objects` | array[2-500] of Ref | optional |  |
 | `clearance` | number or string | `0` | Minimum clearance, part units; 0 = interference only |
-| `max_pairs` | integer | `100` | Native pair checks allowed |
+| `max_pairs` | integer | `2000` | Native pair checks allowed |
 | `section_planes` | array[1-6] of object {origin, normal} | optional |  |
 | `capture` | boolean | `true` |  |
 | `include_clear` | boolean | `false` | Check and list clear pairs too |
