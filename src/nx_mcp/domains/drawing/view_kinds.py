@@ -25,7 +25,7 @@ from typing import Literal, TypedDict
 from nx_mcp.core.errors import fail
 from nx_mcp.core.types import EdgeRef, forbid_extra
 from nx_mcp.domains.drawing.common import edge_facts, geometry, uf_types
-from nx_mcp.kit import builders, drawing, geom, readback, units
+from nx_mcp.kit import builders, drawing, facts, geom, readback, units
 
 DEFAULT_GAP_MM = 10.0
 AXES = {"x": 0, "y": 1}
@@ -54,6 +54,39 @@ def edge_point(tx, edge_ref, at, field, at_field):
              field=at_field)  # fmt: skip
     point = found["center"] if at == "center" else found[at]
     return edge, at, [float(v) for v in point]
+
+
+def edge_at(tx, point, field) -> tuple[str, str]:
+    """``(edge ref, cut_point)`` of the work part's edge whose arc centre or end lies at
+    model ``point``: a section cut given as a point (live: agents had the hole centre, not
+    an edge). Arc centres first; none there fails naming the nearest such points."""
+    tol = 1e-4 * max(1.0, geom.norm(point))
+    near: list[tuple[float, list[float]]] = []
+    best = None
+    for body in getattr(tx.part, "Bodies", ()) or ():
+        for edge in body.GetEdges():
+            try:
+                found = facts.edge(tx, edge)
+            except Exception:  # noqa: BLE001 - an edge NX cannot evaluate is skipped
+                continue
+            spots = [("center", found["center"])] if found["kind"] == "arc" else []
+            if not found.get("closed"):
+                spots += [("start", found["start"]), ("end", found["end"])]
+            for at, spot in spots:
+                gap = math.dist(spot, point)
+                near.append((gap, [round(float(v), 4) for v in spot]))
+                if gap <= tol and (best is None or (best[1] != "center" and at == "center")):
+                    best = (edge, at)
+    if best is None:
+        near.sort(key=lambda row: row[0])
+        fail(
+            "NX_INVALID_ARGUMENT",
+            "No arc centre or edge end of the part lies at this point",
+            field=field,
+            hint="Cut through one of these points, or give cut (an edge) and cut_point",
+            details={"nearest": [p for _gap, p in near[:6]]},
+        )
+    return tx.ref(best[0], "edge")["id"], best[1]
 
 
 def drf_object(tx, edge, at, view):
