@@ -307,12 +307,15 @@ def status(tx, sk):
     return {"status": name, "dof": dof if name in SOLVED_DOF_STATUSES else None, "native_dof": dof}
 
 
-def solve(tx, sk, expressions=()):
-    """Solve the sketch and verify it; returns ``status()``.
+def solve(tx, sk, expressions=(), *, check=True):
+    """Solve the sketch and verify it; returns ``status()`` (None with ``check`` false).
 
     Each driving dimension whose expression is in ``expressions`` (or depends
     on one) must measure its value afterwards, else ``NX_CONSTRAINT_UNSATISFIED``.
     An over- or inconsistently constrained sketch is ``NX_SKETCH_OVERCONSTRAINED``.
+    ``check`` false skips the solver status (an undo mark, a work-region build and
+    ``CalculateStatus``, about 0.13 s live): for a caller that checks it once after
+    several dimensions (``common.require_solved``).
     """
     s = _sketch_of(sk)
     update(tx, s)
@@ -333,6 +336,8 @@ def solve(tx, sk, expressions=()):
                     "NX could not solve the sketch to the new dimension value",
                     details={"expression": exp.Name, "requested": wanted, "measured": measured},
                 )
+    if not check:
+        return None
     state = status(tx, s)
     if state["status"] in FAILED_STATUSES:
         fail(

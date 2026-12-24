@@ -1458,7 +1458,9 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
     if value is not None and not reference:
         with native(default="NX_INVALID_FORMULA"):
             tx.part.Expressions.EditExpression(exp, expr.rhs(value))
-        ksketch.solve(tx, sk, [exp])
+        # the solver status once per call (require_solved), not per dimension: 72 ms of
+        # CalculateStatus plus its undo mark and work-region build each, live NX 2512
+        ksketch.solve(tx, sk, [exp], check=False)
     measured = dim.measure()
     if not dim.matches(measured, target):
         fail(
