@@ -296,7 +296,7 @@ class Surface:
         if jobs is not None:
             refused = {*gateways.NAMES, *design_rules.NAMES, *nx_instances.NAMES}
             try:
-                checked = nx_instances.check_jobs(jobs, refused)
+                checked = nx_instances.check_jobs(jobs, refused, self.router.root)
             except NXError as problem:
                 return result(failure(nx_instances.NAME, problem, "not_started"))
             if arguments.get("start"):

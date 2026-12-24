@@ -99,11 +99,15 @@ class PolygonCurve(_Polygon, total=False):
     rotation: Annotated[float, Range(ge=-3600, le=3600), Doc("Direction of the first vertex")]
 
 
-class SlotCurve(TypedDict):
+class _Slot(TypedDict):
     type: Literal["slot"]
     center: Point2
     width: Annotated[float, Range(gt=0), Doc("Overall length along sketch x")]
     height: Annotated[float, Range(gt=0), Doc("Width across; end radius is height/2")]
+
+
+class SlotCurve(_Slot, total=False):
+    rotation: Annotated[float, Range(ge=-3600, le=3600), Doc("Turns the slot about center, deg")]
 
 
 class _Polyline(TypedDict):
@@ -443,12 +447,13 @@ def plan(item, field):
         if w <= h:
             fail("NX_INVALID_ARGUMENT", "A slot needs width > height", field=field + "/width")
         r = h / 2
-        return [
+        slot = [
             ("line", [left + r, bottom], [right - r, bottom]),
             ("arc", [right - r, cy], r, -90.0, 90.0),
             ("line", [right - r, top], [left + r, top]),
             ("arc", [left + r, cy], r, 90.0, 270.0),
-        ], "loop"
+        ]
+        return _turned(slot, (cx, cy), float(item.get("rotation", 0.0))), "loop"
     r = item["radius"]
     if r >= min(w, h) / 2:
         fail(
@@ -466,6 +471,26 @@ def plan(item, field):
         ("line", [left, top - r], [left, bottom + r]),
         ("arc", [left + r, bottom + r], r, 180.0, 270.0),
     ], "loop"
+
+
+def _turned(segments, center, degrees):
+    """``segments`` (lines and arcs) turned ``degrees`` about ``center``."""
+    if not degrees % 360:
+        return segments
+    t = math.radians(degrees)
+    c, s = math.cos(t), math.sin(t)
+
+    def turn(p):
+        dx, dy = p[0] - center[0], p[1] - center[1]
+        return [center[0] + c * dx - s * dy, center[1] + s * dx + c * dy]
+
+    out = []
+    for seg in segments:
+        if seg[0] == "line":
+            out.append(("line", turn(seg[1]), turn(seg[2])))
+        else:
+            out.append(("arc", turn(seg[1]), seg[2], seg[3] + degrees, seg[4] + degrees))
+    return out
 
 
 def _arc_end(c, r, angle):

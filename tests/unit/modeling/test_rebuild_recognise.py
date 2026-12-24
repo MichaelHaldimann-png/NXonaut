@@ -59,10 +59,11 @@ def test_stepped_shaft_is_one_revolved_half_profile():
     assert pts[0] == [0.0, 0.0]  # the fixed vertex is on the axis
     steps = rz.plan(shape)
     tools = [s["tool"] for s in steps]
-    assert tools == ["nx_create_sketch", "nx_create_sketch_constraints",
-                     "nx_create_sketch_dimensions", "nx_finish_sketch", "nx_create_revolve"]  # fmt: skip
-    cons = steps[1]["arguments"]["constraints"]
-    dims = steps[2]["arguments"]["dimensions"]
+    assert tools == ["nx_create_sketch", "nx_create_revolve"]  # one call makes the sketch
+    sketch = steps[0]["arguments"]
+    assert sketch["finish"] is True
+    cons, dims = sketch["constraints"], sketch["dimensions"]
+    assert cons[0]["points"][0]["curve"] == "$0"  # curves of the same call
     # 6 vertices = 12 DOF: fixed (2) + 6 horizontal/vertical lines + x at 30, 50 and
     # radius 10, 6 (4 dimensions)
     assert cons[0]["type"] == "fixed"
@@ -125,9 +126,9 @@ def test_cross_hole_in_a_shaft_becomes_a_cut_across_it():
     assert math.isclose(hole["length"], 20) and hole["origin"] == [-10.0, 0.0, 0.0]
     steps = rz.plan(shape, "SHAFT")
     cut = steps[-1]["arguments"]
-    assert cut["combine"] == {"operation": "subtract", "targets": ["$4.data.bodies.0"]}
-    assert steps[5]["arguments"]["name"] == "SHAFT_1"
-    assert steps[5]["arguments"]["curves"] == [{"type": "circle", "center": [0.0, 15.0],
+    assert cut["combine"] == {"operation": "subtract", "targets": ["$1.data.bodies.0"]}
+    assert steps[2]["arguments"]["name"] == "SHAFT_1"
+    assert steps[2]["arguments"]["curves"] == [{"type": "circle", "center": [0.0, 15.0],
                                                "radius": 2.0}]  # fmt: skip
 
 
@@ -167,7 +168,7 @@ def test_plate_with_hole_is_one_extrude():
     steps = rz.plan(shape)
     assert steps[-1]["tool"] == "nx_create_extrude"
     assert steps[-1]["arguments"]["end"] == 5.0
-    dims = steps[2]["arguments"]["dimensions"]
+    dims = steps[0]["arguments"]["dimensions"]
     # diameter, centre x/y, width 40, height 20
     assert sorted((d["kind"], d["value"]) for d in dims) == [
         ("diameter", 6.0), ("horizontal", 10.0), ("horizontal", 40.0),
@@ -214,7 +215,7 @@ def test_a_pocket_becomes_a_cut_from_its_floor_to_the_top():
     ]
     steps = rz.plan(shape)
     assert [s["tool"] for s in steps].count("nx_create_extrude") == 2
-    assert steps[-1]["arguments"]["combine"]["targets"] == ["$4.data.bodies.0"]
+    assert steps[-1]["arguments"]["combine"]["targets"] == ["$1.data.bodies.0"]
 
 
 def test_a_part_machined_from_below_builds_downwards():
@@ -451,3 +452,12 @@ def test_rebuild_hands_the_blend_direction_to_the_edge_search(monkeypatch):
     tx.run = run
     rebuild._rebuild(tx, object(), shape, None, "add")
     assert got["blends"][0]["along"] == [0, 0, 1]
+
+
+def test_a_sketch_too_large_for_one_call_takes_four():
+    big = {"plane": "xy", "origin": [0, 0, 0], "x_axis": [1, 0, 0], "op": "extrude",
+           "direction": [0, 0, 1], "length": 1.0, "loops": [], "arcs": [],
+           "circles": [{"center": [3.0 * i, 1.0 * i], "radius": 1.0} for i in range(rz.INLINE + 1)]}  # fmt: skip
+    steps = rz.plan({"features": [big], "tol": 1e-6, "blends": []})
+    assert [s["tool"] for s in steps][:2] == ["nx_create_sketch", "nx_create_sketch_constraints"]
+    assert steps[1]["arguments"]["constraints"][0]["points"][0]["curve"] == "$0.data.curves.0"
