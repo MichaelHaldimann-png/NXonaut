@@ -299,6 +299,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Faster fully constrained sketches: a horizontal, vertical or point-on-curve constraint that
   the drawn geometry already meets is created without a drag and solve of its own; one solve
   after all items, and every item is still checked. Live, such items cost 0.7-0.9 s each.
+- A one-call sketch asks NX for its solver status once per change instead of three times:
+  the dimension pre-check and the finish reuse the status an earlier step computed for the
+  same constraints and geometry (0.23 s each, live NX 2512).
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.

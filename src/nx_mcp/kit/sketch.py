@@ -304,7 +304,51 @@ def status(tx, sk):
         session.UndoToMark(mark, None)
         session.DeleteUndoMark(mark, None)
     name = enum_name(value, nx.Sketch.Status)
-    return {"status": name, "dof": dof if name in SOLVED_DOF_STATUSES else None, "native_dof": dof}
+    row = {"status": name, "dof": dof if name in SOLVED_DOF_STATUSES else None, "native_dof": dof}
+    _remember(tx, s, row)
+    return row
+
+
+# The solver status costs a work-region build, CalculateStatus and an undo (about 0.23 s
+# live, NX 2512). Within one top-level call (a one-call sketch, a batch, a script) a sketch
+# whose constraints and geometry are the very same objects has the same status, so a
+# check that only needs to know it (the dimension tool's pre-check) reuses it.
+
+
+def _root(tx):
+    while getattr(tx, "parent", None) is not None:
+        tx = tx.parent
+    return tx
+
+
+def _signature(tx, s) -> tuple:
+    return (
+        int(s.Tag),
+        frozenset(int(c.Tag) for c in constraints(tx, s)),
+        frozenset(int(c.Tag) for c in s.GetAllGeometry()),
+    )
+
+
+def _remember(tx, s, row) -> None:
+    try:
+        memo = _root(tx).__dict__.setdefault("_sketch_status", {})
+        memo[int(s.Tag)] = (_signature(tx, s), dict(row))
+    except Exception:  # a status is still returned; only the reuse is lost
+        return
+
+
+def known_status(tx, sk):
+    """``status()``, reused when this top-level call already computed it for exactly the
+    same constraints and geometry (see above); else computed now."""
+    s = _sketch_of(sk)
+    try:
+        memo = _root(tx).__dict__.get("_sketch_status", {})
+        hit = memo.get(int(s.Tag))
+        if hit is not None and hit[0] == _signature(tx, s):
+            return dict(hit[1])
+    except Exception:
+        pass
+    return status(tx, s)
 
 
 def solve(tx, sk, expressions=(), *, check=True):
