@@ -315,6 +315,7 @@ sketch, `fc:88` face, `e:90` edge, `d:7` datum, `o:5` component).
 | `bodies` | Which bodies a call covers: `of(tx, obj)` (body, feature, component occurrence bodies), `scope(tx, "auto")`, `occurrences(component)`, `solids(found, field)`, `measurable(found, scoped)` (faceless bodies and, in a scope, topology optimization results are skipped). Body health after a build: `faulty`/`expect_sound` (UF consistency faults), `face_clashes`/`clashing_faces`/`clashing`/`expect_no_clash` (faces cutting other faces of the body, which UF consistency passes: a tube wider than its helix pitch), each `NX_BUILD_FAILED` with rollback; `scale_note` (bodies over 10 m) |
 | `brep`, `brep_step` | NX-free: OpenCASCADE BREP text as a `Model` (`edges`, `faces`, `vertices`, `placed`, exact `volume`), and models as an AP214 STEP file with exact geometry |
 | `capture` | `studio_png(tx, path, w, h, style=...)` (Studio Image Capture at the exact pixel size) and `viewport_png(tx, path, w, h)` (rasterises the graphics window at its own size; returns the actual size) |
+| `clash` | Bodies running into each other: `overlap(tx, a, b)` (solid interference, always rolled back), `box_gap(a, b)`, and `Watch(tx, components, poses)`, the collisions of a moving assembly: `look(poses)` checks only pairs that moved against each other |
 | `curve` | UF `Eval` on curves and edges: `evaluator(tx, curve)` (an `Evaluator`: `at`, `closest`, `fraction`), `ends`, `point_at`, `closest` (foot and unit tangent), `along` (pieces sorted from the source's start), `min_distance`, `point_distance` |
 | `deform` | Deformed components: `definition(part)` (the part's deformable definition), `ranges` (the min/max recorded with it), `deformation(tx, asm, c)`, `bodies_of(tx, c)` (the assembly bodies a deformation made), `out_of_range`/`range_messages(tx, asm)` (deformed values outside their range, as rows or warning texts for `nx_update_model`, `nx_update_assembly` and `nx_check_model`) |
 | `display` | Display state of the displayed part: `shown_part`, `model_view`, `camera`/`set_camera`, styles, appearance, datums, dynamic sections, and the `Snapshots` behind `restore_id` |
@@ -387,16 +388,22 @@ class DatumPlaneData(TypedDict):
 @tool(
     effect="model",
     label="Create datum plane",
-    summary={"offset": "Datum plane {distance} from {reference}",
-             "point_normal": "Datum plane through {origin}",
-             "three_points": "Datum plane through 3 points"},
+    summary={
+        "offset": "Datum plane {distance} from {reference}",
+        "point_normal": "Datum plane through {origin}",
+        "three_points": "Datum plane through 3 points",
+    },
     keywords=("datum plane", "reference plane", "offset plane", "construction plane", "work plane"),
     requires=("work_part", "no_active_sketch"),
-    variants="method", cost="light", previewable=True, invalidates="deleted",
+    variants="method",
+    cost="light",
+    previewable=True,
+    invalidates="deleted",
     example={"method": "offset", "reference": "fc:7", "distance": "15 mm"},
 )
 def nx_create_datum_plane(
-    tx: Tx, *,
+    tx: Tx,
+    *,
     method: Literal["offset", "point_normal", "three_points"],
     reference: Annotated[str, RefTo("datum_plane", "face")] | None = None,
     distance: Length | None = None,
@@ -416,18 +423,19 @@ def nx_create_datum_plane(
         want = geom.unit(normal, field="/normal")
     else:
         args.need(points=points)
-        want = geom.plane_through(points, field="/points")       # rejects collinear points
+        want = geom.plane_through(points, field="/points")  # rejects collinear points
     # 2. NX work; distance is already a float in part units.
     if method == "offset":
-        target, ref_origin, want = select.planar(tx, reference)   # planar + work-part owned
+        target, ref_origin, want = select.planar(tx, reference)  # planar + work-part owned
         geometry, nx_method = [target], "Distance"
     elif method == "point_normal":
         geometry = [builders.point(tx, origin), builders.direction(tx, want, origin)]
         nx_method = "PointDir"
     else:
         geometry, nx_method = [builders.point(tx, p) for p in points], "ThreePoints"
-    with builders.build(tx, tx.part.Features.CreateDatumPlaneBuilder,
-                        tx.nx.Features.Feature.Null) as b:
+    with builders.build(
+        tx, tx.part.Features.CreateDatumPlaneBuilder, tx.nx.Features.Feature.Null
+    ) as b:
         plane = b.GetPlane()
         plane.SetUpdateOption(tx.nx.SmartObject.UpdateOption.WithinModeling)
         plane.SetMethod(getattr(tx.nx.PlaneTypes.MethodType, nx_method))
@@ -447,8 +455,12 @@ def nx_create_datum_plane(
         readback.expect_on_plane(p, got_origin, got_normal, check=f"on_plane[{i}]")
     if name:
         result.rename(tx, feature, name)
-    return {"feature": tx.ref(feature), "datum_plane": tx.ref(datum, kind="datum_plane"),
-            "origin": got_origin, "normal": got_normal}
+    return {
+        "feature": tx.ref(feature),
+        "datum_plane": tx.ref(datum, kind="datum_plane"),
+        "origin": got_origin,
+        "normal": got_normal,
+    }
 ```
 
 The handler holds no undo, receipt, path, unit, ownership, panel or envelope code: the kernel
@@ -471,9 +483,10 @@ conversion, `Destroy()`, rollback on a read-back mismatch, and the outcome.
 ```python
 from tests.kit import fake_nx, run
 
+
 def test_offset_converts_units_and_rolls_back_on_readback_mismatch():
     nx = fake_nx(units="in")
-    top = nx.block(2, 1, 1).face(normal=(0, 0, 1))                       # top face at z = 1 in
+    top = nx.block(2, 1, 1).face(normal=(0, 0, 1))  # top face at z = 1 in
     nx.on_commit("DatumPlaneBuilder", lambda b: nx.datum_plane(origin=(0, 0, 2), normal=(0, 0, 1)))
     ok = run(nx, "nx_create_datum_plane", method="offset", reference=top.ref, distance="25.4 mm")
     assert ok.mutation_outcome == "committed" and ok.units["length"] == "in"
@@ -482,7 +495,9 @@ def test_offset_converts_units_and_rolls_back_on_readback_mismatch():
 
     nx.on_commit("DatumPlaneBuilder", lambda b: nx.datum_plane(origin=(0, 0, 3), normal=(0, 0, 1)))
     bad = run(nx, "nx_create_datum_plane", method="offset", reference=top.ref, distance=1)
-    assert bad.error["category"] == "verification_failed" and bad.error["details"]["check"] == "offset"
+    assert (
+        bad.error["category"] == "verification_failed" and bad.error["details"]["check"] == "offset"
+    )
     assert bad.mutation_outcome == "rolled_back" and nx.undo_marks == [] and nx.live_builders == 0
 ```
 
@@ -1306,9 +1321,9 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,797 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,198.5 over 307 tools (367,946, about 96.8K tokens) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200 over 307 tools (368,413, about 97.0K tokens) |
 | Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (210 plain tools), 2,999 (90 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,050.8, union 1,827.5 |
+| Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,050.8, union 1,858.8 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
 | `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.9 |

@@ -72,6 +72,11 @@ def drive(tx, constraint, value: float, mark=None) -> list:
         model.update(tx, mark)
     except Exception:
         return [constraint]
+    return unsolved(tx)
+
+
+def unsolved(tx) -> list:
+    """The unsuppressed constraints of the work part that do not report Solved."""
     failed = []
     for other in positioning.all_constraints(tx.part):
         try:
@@ -80,6 +85,58 @@ def drive(tx, constraint, value: float, mark=None) -> list:
         except Exception:
             failed.append(other)
     return failed
+
+
+def followers(tx, group) -> tuple[list, list]:
+    """``(components, constraints)``: what the constraints of the work part drag along when
+    ``group`` moves, up to the fixed components, and the constraints that tie them. Nothing
+    without a fixed component: what stays would be a guess."""
+    fixed = positioning.fixed(tx, tx.part)
+    if not fixed:
+        return [], []
+    links = []
+    for c in positioning.all_constraints(tx.part):
+        with contextlib.suppress(Exception):
+            if not c.Suppressed:
+                links.append((c, {int(o.Tag): o for o in positioning.components(c)}))
+    driven = {int(c.Tag) for c in group}
+    found: dict[int, object] = {}
+    queue = list(driven)
+    while queue:
+        tag = queue.pop()
+        for _c, tied in links:
+            if tag in tied:
+                for other, component in tied.items():
+                    if other not in found and other not in driven and other not in fixed:
+                        found[other] = component
+                        queue.append(other)
+    return list(found.values()), [c for c, tied in links if set(tied) & set(found)]
+
+
+def follow(tx, moving, constraints, mark=None) -> list:
+    """Solve ``constraints`` in one network in which only the ``moving`` components move;
+    the constraints of the work part that do not solve then (empty: all followed)."""
+    positioner = tx.part.ComponentAssembly.Positioner
+    try:
+        positioner.BeginAssemblyConstraints()
+        try:
+            net = positioner.EstablishNetwork()
+            net.MoveObjectsState = True
+            net.SetMovingGroup(moving)
+            net.NonMovingGroupGrounded = True
+            for c in constraints:
+                net.AddConstraint(c)
+            net.Solve()
+            net.ApplyToModel()
+        finally:
+            with contextlib.suppress(Exception):
+                positioner.ClearNetwork()
+            with contextlib.suppress(Exception):
+                positioner.EndAssemblyConstraints()
+        model.update(tx, mark)
+    except Exception:
+        return unsolved(tx) or list(constraints)
+    return unsolved(tx)
 
 
 def constraint_value(constraint) -> float | None:
@@ -128,6 +185,28 @@ def angle_about(before, after, axis) -> float:
     return math.degrees(math.atan2(sine, cosine))
 
 
+def turning_axis(before, poses, about=None):
+    """The unit axis a component turns about on its way through ``poses`` (``about``, when it
+    turns about that one), or None when it only shifts."""
+    best, size = None, 1e-6
+    for now in poses:
+        relative = geom.matmul(now[1], geom.transpose(before[1]))
+        vee = [
+            relative[2][1] - relative[1][2],
+            relative[0][2] - relative[2][0],
+            relative[1][0] - relative[0][1],
+        ]
+        if geom.norm(vee) > size * 1.001:
+            best, size = vee, geom.norm(vee)
+    if best is None:
+        return None
+    unit = geom.unit(best)
+    if about is not None and abs(geom.dot(unit, about)) > 0.999:
+        return list(about)
+    lead = max(unit, key=abs)  # the same sense whichever way it turns
+    return geom.scale(unit, math.copysign(1.0, lead))
+
+
 def unwrap(previous: float | None, angle: float) -> float:
     """``angle`` shifted by whole turns to the value closest to ``previous`` (continuous
     angle histories past +-180 degrees)."""
@@ -145,8 +224,12 @@ __all__ = [
     "carry",
     "constraint_value",
     "drive",
+    "follow",
+    "followers",
     "gap",
     "place",
     "pose",
+    "turning_axis",
+    "unsolved",
     "unwrap",
 ]

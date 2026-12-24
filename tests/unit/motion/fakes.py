@@ -9,6 +9,9 @@
   function of the current poses) returning ``(distance, point_a, point_b)``;
 - a ``Positioner`` whose network ``Solve`` calls ``nx.solve(constraint, value)``: the test
   places the components and returns the solver status of every constraint;
+- a network with a moving group calls ``nx.follow(moving, constraints)`` instead, which
+  places the followers the same way;
+- ``nx.overlap(body_a, body_b)``: the overlap volume of two bodies ``nx.gap`` puts at 0;
 - undo marks that also restore component poses and constraint values (``nx.undos``
   counts ``UndoToMark`` calls).
 """
@@ -36,6 +39,7 @@ def rz(deg, translation=(0.0, 0.0, 0.0)):
 class Component(Object):
     def __init__(self, nx, name, pose, parent):
         super().__init__(name)
+        self.nx = nx
         self.Parent = parent
         self.IsSuppressed = False
         self.IsOccurrence = True
@@ -67,17 +71,21 @@ class Component(Object):
 
 
 class Constraint(Object):
-    def __init__(self, nx, kind, value=None):
+    def __init__(self, nx, kind, value=None, tied=()):
         super().__init__(f"{kind} constraint")
         self.nx = nx
         self.ConstraintType = getattr(TYPES, kind)
         self.Suppressed = False
         self.Expression = NS(Value=float(value) if value is not None else 0.0)
         self.status = STATUS.Solved
+        self.tied = list(tied)
         self.OwningPart = nx.asm
 
     def SetExpression(self, text):
         self.Expression.Value = float(text)
+
+    def GetReferences(self):
+        return [NS(GetMovableObject=lambda c=c: c) for c in self.tied]
 
     def GetConstraintStatus(self):
         return STATUS.Suppressed if self.Suppressed else self.status
@@ -87,12 +95,22 @@ class Network:
     def __init__(self, nx):
         self.nx = nx
         self.added = []
-        self.MoveObjectsState = False
+        self.moving = None
+        self.MoveObjectsState = self.NonMovingGroupGrounded = False
+
+    def SetMovingGroup(self, components):
+        self.moving = list(components)
 
     def AddConstraint(self, c):
         self.added.append(c)
 
     def Solve(self):
+        if self.moving is not None:
+            assert self.NonMovingGroupGrounded
+            statuses = self.nx.follow(self.moving, self.added) or {}
+            for constraint in self.nx.constraints:
+                constraint.status = statuses.get(constraint, STATUS.Solved)
+            return
         for c in self.added:
             statuses = self.nx.solve(c, c.Expression.Value) or {}
             for constraint in self.nx.constraints:
@@ -131,6 +149,9 @@ def motion_nx():
     nx.constraints = []
     nx.solve = lambda constraint, value: {}
     nx.gap = lambda a, b: (100.0, [0.0, 0.0, 0.0], [0.0, 0.0, 100.0])
+    nx.follow = lambda moving, constraints: {}
+    nx.overlap = lambda a, b: 0.0
+    nx.uf.ModlGeneral = NS(AskBoundingBox=lambda tag: [-1e3] * 3 + [1e3] * 3)
     nx.undos = 0
     root = Component(nx, "ROOT", ([0.0, 0.0, 0.0], geom.IDENTITY), None)
     nx.root = root
@@ -141,7 +162,9 @@ def motion_nx():
         c.r = geom.matmul(delta, c.r)
 
     asm.ComponentAssembly = NS(RootComponent=root, MoveComponent=move, Positioner=Positioner(nx))
-    nx.nx.Positioning = NS(Constraint=NS(Type=TYPES, SolverStatus=STATUS))
+    nx.nx.Positioning = NS(
+        Constraint=NS(Type=TYPES, SolverStatus=STATUS, Alignment=NS(InferAlign=0))
+    )
     session = nx.session
     session.UpdateManager = NS(DoUpdate=lambda mark: 0)
 
@@ -192,8 +215,8 @@ def motion_nx():
         c.body_ref = nx.ref_of(c.body, "body")
         return c
 
-    def constraint(kind, value=None):
-        c = Constraint(nx, kind, value)
+    def constraint(kind, value=None, tied=()):
+        c = Constraint(nx, kind, value, tied)
         nx.constraints.append(c)
         c.ref = nx.ref_of(c, "assembly_constraint")
         return c

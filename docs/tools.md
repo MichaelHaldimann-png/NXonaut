@@ -159,12 +159,15 @@ Make the work part deformable: its listed expressions may vary per component in 
 
 **Create explosion** · effect `model` · NX 2406: tested; 184 checks in `acceptance/assembly/explosions.json`
 
-Create a named explosion of the work assembly and show it in its work view. placements (as in nx_edit_explosion) move components at once; the others stay assembled.
+Create a named explosion of the work assembly and show it in its work view. auto takes any assembly apart by itself: screws along their axes, parts in assembly order (returned), the fixed or largest one stays. placements (as in nx_edit_explosion) move components, also after auto; the others stay assembled.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `name` | string | required | Object name |
 | `placements` | array[1-1000] of object {component, offset, pose} | optional |  |
+| `auto` | `components` \| `parts` | optional | parts: subassemblies apart too |
+| `spacing` | number | `1.0` | Scales the gaps of auto |
+| `picture` | string | optional | New .png, isometric |
 | `display` | boolean | `true` | Show it in the work view; false keeps the view as it is |
 
 ### `nx_create_explosion_trace`
@@ -3040,7 +3043,7 @@ No arguments.
 
 **Sweep mechanism motion** · effect `read` · NX 2406: tested (all variants); 38 checks in `acceptance/motion/steering_linkage.json`
 
-Sweep a hinge, slider or driven assembly constraint through its range of motion. Per step: tracked points, angles, pair gaps; first contact and limit. Components move for the sweep only and are put back. Angles are signed, right hand about the track axis from the start pose (a driven angle constraint's value is unsigned: flip the axis to flip the sign). A gap of 0 is touching or overlapping (no depth): nx_check_interference at that pose tells them apart.
+Sweep a hinge, slider or driven assembly constraint through its range of motion. What constraints tie to the moving parts follows (linkages, crank slides; fix the frame). Per step: positions and angles, pair gaps; which parts collide, from which value; where the mechanism stops. Everything is put back. Angles are signed, right hand about the axis from the start pose. A gap of 0 is touching or overlapping.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3054,6 +3057,7 @@ Sweep a hinge, slider or driven assembly constraint through its range of motion.
 | `track` | array[0-10] of object {component, point, axis} | optional | Points/angles to follow |
 | `pairs` | array[0-10] of object {a, b} | optional | Clearance pairs |
 | `min_clearance` | number or string | `0` | Required gap; 0: contact |
+| `collisions` | boolean | `true` | Overlaps of all moving parts |
 
 ## optimization
 
