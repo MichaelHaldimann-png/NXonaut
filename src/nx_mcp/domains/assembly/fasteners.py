@@ -8,8 +8,8 @@ and constrains each with align/lock (axis) and touch (seat).
 - Parts are found again by file name and the attribute ``NXONAUT_STANDARD_PART``; each
   carries its ISO designation as ``DESCRIPTION``, so a second call, another assembly in the
   folder and the bill of materials share one part per size.
-- All constraints go into one positioner network solved once: the occurrences already sit
-  right, so nothing else may move (read back).
+- Each new part is constrained in a positioner network of its own, everything else grounded:
+  the occurrences already sit right, so nothing else may move (read back).
 - Further occurrences are added from the loaded part object (``AddComponent`` with a
   ``BasePart``): a part made in this call has no file until it is saved.
 - A hole face is a cylinder whose UF normal sign is negative (as in ``nx_create_thread``).
@@ -19,6 +19,7 @@ and constrains each with align/lock (axis) and touch (seat).
 from __future__ import annotations
 
 import contextlib
+import itertools
 from collections import Counter
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict
@@ -422,21 +423,28 @@ def _insert(tx, library: _Library, hole: _Hole, joint: planner.Joint, standard: 
 
 
 def _constrain(tx, rows) -> None:
-    """All constraints in one network, solved once."""
+    """Constrain the new parts one after another, each in a network of its own in which only
+    that part may move: in one network NX moved a component without constraints of its own
+    and turned washers about their axis (live NX 2512)."""
     kinds = tx.nx.Positioning.Constraint
     made = []
-    with constraints.network(tx) as (positioner, net):
-        with native(default="NX_BUILD_FAILED"):
-            for kind, moving, face, target, target_face in rows:
-                c = positioner.CreateConstraint(True)
-                c.ConstraintType = getattr(kinds.Type, constraints.TYPES[kind])
-                c.ConstraintAlignment = kinds.Alignment.InferAlign
-                axis = kind == "align_lock"
-                c.CreateConstraintReference(moving, face, axis, False)
-                c.CreateConstraintReference(target, target_face, axis, False)
-                net.AddConstraint(c)
-                made.append(c)
-        constraints.solve(tx, net)
+    for _tag, group in itertools.groupby(rows, key=lambda row: int(row[1].Tag)):
+        tx.checkpoint()
+        with constraints.network(tx) as (positioner, net):
+            with native(default="NX_BUILD_FAILED"):
+                for n, (kind, moving, face, target, target_face) in enumerate(group):
+                    if n == 0:
+                        net.SetMovingGroup([moving])
+                        net.NonMovingGroupGrounded = True
+                    c = positioner.CreateConstraint(True)
+                    c.ConstraintType = getattr(kinds.Type, constraints.TYPES[kind])
+                    c.ConstraintAlignment = kinds.Alignment.InferAlign
+                    axis = kind == "align_lock"
+                    c.CreateConstraintReference(moving, face, axis, False)
+                    c.CreateConstraintReference(target, target_face, axis, False)
+                    net.AddConstraint(c)
+                    made.append(c)
+            constraints.solve(tx, net)
     bad = [i for i, c in enumerate(made) if not constraints.solved(tx, c)]
     if bad:
         fail(
@@ -445,6 +453,15 @@ def _constrain(tx, rows) -> None:
             hint="Check the assembly's own constraints first (nx_check_model scope assembly)",
             details={"unsolved": [f"{rows[i][0]} of {rows[i][1].Name}" for i in bad[:10]]},
         )
+
+
+def _expect_seated(got, wanted, name) -> None:
+    """The part stays on its seat, along the hole's axis. Its angle about that axis is
+    NX's choice (align/lock turned washers by 90 degrees, live NX 2512): screws, washers
+    and nuts sit the same at any angle."""
+    readback.expect_close(got[0], wanted[0], f"{name}.translation", tol=geom.tol(wanted[0]))
+    axis, want = ([row[2] for row in pose[1]] for pose in (got, wanted))
+    readback.expect_close(axis, want, f"{name}.axis", 1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -547,7 +564,7 @@ def nx_create_fasteners(
         sets[i]["components"] = [tx.ref(c, "component") for c in components]
     _constrain(tx, rows)
     for component, pose in placed:
-        structure.expect_pose(structure.pose(component), pose, component.Name)
+        _expect_seated(structure.pose(component), pose, component.Name)
     for component, pose in before.values():
         readback.expect(kpose.close(structure.pose(component), pose, 1e-6), "moved",
                         f"The solver moved {component.Name}")  # fmt: skip

@@ -36,6 +36,17 @@
       ]
     }
   },
+  "nx_create_cable": {
+    "v2512": {
+      "checks": 18,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T09:34:36Z",
+      "scenario": "acceptance/modeling/cable.json",
+      "scenario_sha256": "ca96c1fe6d94050cbeca7dec8cc6e285355287d82db9ebdd0f61e7701bb32af7",
+      "source_sha256": "3b5f0284bbb7eb22189c488e21d375ec545a7a33546cccb1038db1d7954aacc5",
+      "variants": []
+    }
+  },
   "nx_create_chamfer": {
     "v2406": {
       "checks": 8,
