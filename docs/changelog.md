@@ -5,6 +5,8 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Reverse engineering builds each sketch in one `nx_create_sketch` call (curves,
+  constraints, dimensions and finish) instead of four.
 - Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time
   budget per item on top of the light 30 s (35 constraints took 45 s and were cancelled), and
   a slot takes `rotation` (degrees about its center), which agents kept asking for.
