@@ -24,6 +24,7 @@ import io
 import sys
 import time
 import traceback
+import types
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
@@ -163,7 +164,7 @@ def _script_line(filename: str) -> int | None:
     """The script line that is calling now (its innermost own frame)."""
     if not filename:
         return None
-    frame = sys._getframe(1)
+    frame: types.FrameType | None = sys._getframe(1)
     while frame is not None:
         if frame.f_code.co_filename == filename:
             return frame.f_lineno
