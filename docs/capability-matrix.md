@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `2218faf00da43fd95321203d738dcab92f62c15c239d87c2119dd6bab2a16ee0`.
+Canonical SHA-256 (catalogue evidence): `a01a0d0566e121e313d51cd20458887cc65fe9dd1bfb1434a4564fae59e45be1`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 277 |
-| Experimental | 23 |
+| Native-tested | 278 |
+| Experimental | 22 |
 
 ## Catalogue tools
 
@@ -82,7 +82,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_face_label | Native-tested | modeling | model | v2406: all variants; 8 checks in acceptance/modeling/sync_labels.json |
 | nx_create_face_paste | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
 | nx_create_fasteners | Native-tested | assembly | model | v2512: tested; 25 checks in acceptance/assembly/fasteners.json |
-| nx_create_features_from_body | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
+| nx_create_features_from_body | Native-tested | modeling | model | v2512: tested; 17 checks in acceptance/modeling/features_from_body.json |
 | nx_create_fill_hole | Native-tested | freeform | model | v2406: all variants; 29 checks in acceptance/freeform/fill_hole.json |
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
 | nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json |

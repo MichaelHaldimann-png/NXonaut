@@ -9,6 +9,18 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
   at once.
+- Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
+  any sketch axis) stay arcs in the fully constrained sketch.
+- Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
+  reads the file in Python and NX only builds the features, without importing the file
+  first (NX's STEP translator took 17 to 21 s for a small part). Each rebuild is checked
+  against the file's surfaces (`matches`). A cross hole that cuts a pocket floor or recess
+  in two no longer splits its outline.
+- Reverse engineering: drilled holes with their point, countersinks and counterbores (one
+  revolved cut each), parts milled from both sides (cuts from the top and from the base)
+  and chamfers between an end face and a wall (rebuilt sharp, then chamfered) are now
+  rebuilt by `nx_create_features_from_body` as well; the sketch goes on the part's largest
+  face.
 - Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
   parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
   extrude, then one cut per floor level) and round cross holes in milled and turned parts

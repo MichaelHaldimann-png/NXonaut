@@ -238,6 +238,17 @@
       ]
     }
   },
+  "nx_create_features_from_body": {
+    "v2512": {
+      "checks": 17,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T10:52:19Z",
+      "scenario": "acceptance/modeling/features_from_body.json",
+      "scenario_sha256": "29ec7bfab1cde520bc17f53fb80790e7a79a0d14b86c6f1108bc29c5669bf04d",
+      "source_sha256": "46308b1d9cb2d5a945d9a7220f47e6eda8533614c898e634147d81ffff0b4028",
+      "variants": []
+    }
+  },
   "nx_create_helix": {
     "v2406": {
       "checks": 9,
