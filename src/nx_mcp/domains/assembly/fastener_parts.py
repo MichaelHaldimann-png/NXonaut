@@ -15,9 +15,12 @@ the minor diameter) and hexagons have no 30 degree chamfer.
 
 from __future__ import annotations
 
-from nx_mcp.domains.assembly import standard_parts as std
+import re
 
-REFERENCE_SET = "SOLID"  # the body alone: the assembly shows no sketches or datums
+from nx_mcp.domains.assembly import standard_parts as std
+from nx_mcp.domains.assembly.standard_item import REFERENCE_SET, Item
+
+_NAME = re.compile(r"iso(\d+)_(m\d+)(?:x([\d_]+))?", re.IGNORECASE)
 HALF_E = "0.57735026919"  # half the width across corners of a hexagon of width 1
 QUARTER_E = "0.28867513459"
 
@@ -96,6 +99,22 @@ def _dimension(first: str, kind: str, second: str, value: str, point: str = "sta
         "second": {"curve": second, "point": "start"},
         "value": value,
     }
+
+
+def item(standard: str, size: str, length: float | None) -> Item:
+    return Item(
+        std.designation(standard, size, length), std.part_name(standard, size, length),
+        lambda: steps(standard, size, length), lambda: values(standard, size, length),
+    )  # fmt: skip
+
+
+def identify(stem: str) -> Item | None:
+    """The fastener a part file name stands for."""
+    found = _NAME.fullmatch(stem)
+    if found is None:
+        return None
+    number, size, length = found.groups()
+    return item(f"ISO {number}", size.upper(), float(length.replace("_", ".")) if length else None)
 
 
 def steps(standard: str, size: str, length: float | None) -> list[dict]:

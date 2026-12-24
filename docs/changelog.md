@@ -196,6 +196,13 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   are not modelled. A standard part made once and saved is
   copied into the next assembly instead of being modelled again. Acceptance:
   `assembly/fasteners`, run on live NX 2512.
+- `nx_create_bearings`: puts rolling bearings on shafts or in housing bores in one call. It
+  reads the seat's diameter and shoulder, chooses the bearing (deep groove 60, 62, 63, 618,
+  619 and small sizes; needle NA49; drawn cup HK) or takes a designation such as `6204-2RS`,
+  models it beside the assembly, places and constrains it, and names the recommended fits,
+  shoulder heights, fillet and alternatives. Up to 20 seats a call; `insert: false` only shows
+  the choice. Outside dimensions are the standard's (ISO 15, 1206, 3245); the inside is
+  simplified. Saved bearings are reused in the next assembly. Acceptance: `assembly/bearings`.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
