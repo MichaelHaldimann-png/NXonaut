@@ -11,6 +11,7 @@ and constrains each with align/lock (axis) and touch (seat).
 - All occurrences are added first and shown by one model update; one positioner network then
   solves every constraint, with only the new parts free to move: they already sit right, so
   nothing else may move (read back).
+- A part made once is reused: ``fastener_library`` copies it beside the next assembly.
 - A new part is modelled with one switch of the work part, not one per step.
 - Further occurrences are added from the loaded part object (``AddComponent`` with a
   ``BasePart``): a part made in this call has no file until it is saved.
@@ -30,13 +31,14 @@ from nx_mcp.core.errors import fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, FaceRef, Items
 from nx_mcp.domains.assembly import common, constraints, fastener_parts, structure
+from nx_mcp.domains.assembly import fastener_library as library
 from nx_mcp.domains.assembly import fastener_plan as planner
 from nx_mcp.domains.assembly import standard_parts as std
 from nx_mcp.kit import args, builders, facts, geom, model, parts, readback, records, result, select
 from nx_mcp.kit import bodies as kbodies
 from nx_mcp.kit import pose as kpose
 
-MARK = "NXONAUT_STANDARD_PART"
+MARK = library.MARK
 AXIS_TOL = 0.02  # mm: holes of one axis; clearance holes hide more, but then a nut binds
 ANGLE_TOL = 1e-4
 MAX_HOLES = 50
@@ -47,7 +49,7 @@ class FastenerPart(TypedDict, total=False):
     quantity: int
     part: result.Row
     part_path: str
-    created: Annotated[bool, Doc("Modelled by this call; false: the part was there")]
+    created: Annotated[bool, Doc("Modelled by this call; false: reused")]
 
 
 class FastenerSet(TypedDict, total=False):
@@ -279,9 +281,12 @@ class _Library:
         row = self.rows.get(name)
         if row is None:
             row = self.rows[name] = {"quantity": 0, "part": self._loaded(path), "created": False}
+            if row["part"] is not None:
+                with contextlib.suppress(Exception):  # saved since: the library may want it
+                    library.keep(tx, row["part"])
         if row["part"] is not None:
             component = self._occurrence(row["part"], path.stem, pose)
-        elif path.is_file():
+        elif path.is_file() or library.fetch(tx, path):
             made = tx.run("nx_create_component", {
                 "mode": "from_file", "path": str(path), "pose": _pose_args(pose)}, mode="batch")  # fmt: skip
             component = tx.resolve(made["data"]["component"]["id"], "component")
@@ -326,8 +331,7 @@ class _Library:
                 done.append(tx.run(step["tool"], arguments, prior=done, mode="batch"))
         name = std.designation(standard, size, length)
         with native(default="NX_BUILD_FAILED"):
-            for title in ("DESCRIPTION", MARK):
-                records.set_text(tx, part, title, name)
+            library.sign(tx, part, name)
         readback.expect(records.get_text(tx, part, MARK) == name, "attributes")
         _show_body(tx, component)
         return component
@@ -415,7 +419,7 @@ class _Placed(NamedTuple):
     hole: _Hole
 
 
-def _insert(tx, library: _Library, hole: _Hole, joint: planner.Joint, standard: str):
+def _insert(tx, stock: _Library, hole: _Hole, joint: planner.Joint, standard: str):
     """Add one set, head first."""
     head, tail = joint.core[0], joint.core[-1]
     ends = {
@@ -429,7 +433,7 @@ def _insert(tx, library: _Library, hole: _Hole, joint: planner.Joint, standard: 
         side = "nut" if role.startswith("nut") else "head"
         at, normal, layer, seat = ends[side]
         point = geom.add(at, geom.scale(normal, offset))
-        component = library.add(kind, joint.size, length, _pose(point, normal))
+        component = stock.add(kind, joint.size, length, _pose(point, normal))
         washer = role.endswith("washer")
         out.append(_Placed(component, side, washer, point, normal, layer, seat, hole))
     return out
@@ -574,10 +578,10 @@ def nx_create_fasteners(
                      field=field, details={"component": tx.ref(hole.filled, "component")})  # fmt: skip
             jobs.append((hole, _plan(tx, hole, field, standard=standard, size=size, length=length,
                                      washers=washers, flip=flip)))  # fmt: skip
-        library = _Library(tx, Path(file).parent)
+        stock = _Library(tx, Path(file).parent)
         for _hole, joint in jobs:
             for _role, kind, long, _offset in planner.pieces(joint, standard):
-                library.check(kind, joint.size, long)
+                stock.check(kind, joint.size, long)
     for note in dict.fromkeys(n for _h, joint in jobs for n in joint.notes):
         tx.warn("NX_NOTE", note)
     sets = [_row(tx, hole, joint, standard) for hole, joint in jobs]
@@ -588,7 +592,7 @@ def nx_create_fasteners(
     added = []
     for i, (hole, joint) in enumerate(jobs):
         tx.checkpoint(done=i, total=len(jobs))
-        added.append(_insert(tx, library, hole, joint, standard))
+        added.append(_insert(tx, stock, hole, joint, standard))
         sets[i]["components"] = [tx.ref(p.component, "component") for p in added[-1]]
     model.update(tx)  # the occurrences show the parts as modelled
     placed = [(p.component, structure.pose(p.component)) for one in added for p in one]
@@ -600,10 +604,10 @@ def nx_create_fasteners(
     for component, pose in before.values():
         readback.expect(kpose.close(structure.pose(component), pose, 1e-6), "moved",
                         f"The solver moved {component.Name}")  # fmt: skip
-    if any(row["created"] for row in library.rows.values()):
+    if any(row["created"] for row in stock.rows.values()):
         tx.warn("NX_NOTE", "The new standard parts are not on disk yet: save each with "
                 "nx_save_part(part=<parts[].part>), or all with nx_save_all")  # fmt: skip
-    return {"sets": sets, "parts": library.data(), "constraints": len(rows), "skipped": skipped}
+    return {"sets": sets, "parts": stock.data(), "constraints": len(rows), "skipped": skipped}
 
 
 def _plan(tx, hole: _Hole, field: str, **options) -> planner.Joint:

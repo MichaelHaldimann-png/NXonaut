@@ -202,6 +202,7 @@ def verified_save(tx, part) -> SaveAudit:
     if updated:
         audit["updated_views"] = updated
         note_updated(tx, updated)
+    parts.saved(tx, part)
     return audit
 
 
