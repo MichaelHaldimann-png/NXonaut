@@ -1,5 +1,5 @@
 """The one-click drawing as a recipe of catalogue calls: sheet, views, picture, frame,
-title block, dimensions and tolerances.
+title block, dimensions and tolerances, and a last check of the finished sheet.
 
 A recipe is a generator that yields :class:`Step`, gets each step's ``data`` back and
 writes what happened to its :class:`Report`. Two callers run the same recipe: the ribbon
@@ -50,6 +50,7 @@ class Report:
     lines: list[str] = field(default_factory=list)
     problems: int = 0
     dimensions: list[dict] = field(default_factory=list)  # id, kind, value, tolerance
+    notes: list[str] = field(default_factory=list)  # ids of the notes it made
     taken: list[list[float]] = field(default_factory=list)  # sheet rectangles in use
 
     def say(self, text: str) -> None:
@@ -387,6 +388,73 @@ def _deviations(run: Report, texts: list[str]) -> Recipe:
         run.problem("NX refused the note with the deviations: " + "; ".join(texts))
     else:
         run.taken.append(made.get("bounds") or placing.around(place, w, h))
+        if made.get("annotation"):
+            run.notes.append(made["annotation"]["id"])
+
+
+FAULTS = {
+    "covered": "covered by {by}",
+    "off_middle": "not in the middle of its dimension line",
+    "outside_frame": "outside the frame",
+    "in_table": "over a table",
+}
+
+
+def _fault(row: dict) -> str:
+    by = ["another text or line" if ":" in b else b for b in row.get("by", [])]
+    text = FAULTS.get(row["kind"], row["kind"]).format(by=" and ".join(dict.fromkeys(by)))
+    return f"{row.get('text') or row['id']}: {text}"
+
+
+def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
+    """The last look at the sheet as NX drew it: moves the texts of this run that cannot be
+    read well, adds sizes still missing (``own``: on a sheet the recipe made), looks once
+    more and reports what is left."""
+    title = "Checking the drawing"
+    look = Step("nx_check_drawing", {"sheet": sheet["id"]}, title, optional=True)
+    found = yield look
+    if found is None:
+        run.problem("The finished sheet could not be checked: look at it once yourself")
+        return
+    drawing_own = own and not run.inputs.get("assembly")
+    changed = added = 0
+    if drawing_own:
+        for want in found.get("missing", []):
+            if "edge" not in want:
+                continue
+            asked = {"view": want["view"], "kind": want["kind"], "first": want["edge"]}
+            made = yield Step("nx_create_drawing_dimension", asked, title, optional=True)
+            if made is not None and made.get("dimension"):
+                row = made["dimension"]
+                run.dimensions.append(
+                    {"id": row.get("id"), "kind": want["kind"], "value": row.get("value")}
+                )
+                added += 1
+    if added:  # the new texts need a place as well
+        found = (yield look) or found
+    mine = {d["id"] for d in run.dimensions} | set(run.notes)
+    for move in found.get("fixes", []):
+        if move["annotation"] in mine:
+            done = yield Step("nx_edit_annotation", move, title, optional=True)
+            changed += done is not None
+    if changed:
+        found = (yield look) or found
+    left = [f for f in found.get("faults", []) if f["id"] in mine]
+    others = len(found.get("faults", [])) - len(left)
+    fixed = [f"{changed} texts moved"] * bool(changed) + [f"{added} sizes added"] * bool(added)
+    run.say(f"Checked the finished sheet: {found.get('texts', 0)} texts"
+            + "".join(f", {t}" for t in fixed)
+            + ("" if left else ", all clear"))  # fmt: skip
+    for row in left:
+        run.problem(_fault(row))
+    if others:
+        run.problem(f"{others} faults on texts that were there before: nx_check_drawing lists them")
+    if drawing_own:
+        for want in found.get("missing", []):
+            sign = {"diameter": "⌀", "radius": "R"}.get(want["kind"], "")
+            run.problem(f"Missing size: {sign}{want['size']:g}")
+    if found.get("unread"):
+        run.problem(f"{found['unread']} dimensions NX gives no position for: look at them once")
 
 
 def _bounds() -> Generator[Step, Any, tuple[list[float], list[float]]]:
@@ -476,6 +544,7 @@ def drawn(run: Report) -> Generator[Step, Any, dict]:
     yield from _picture(run, sheet, layout)
     sheets = yield from listed("drawing_sheet")
     yield from fill_title_block(run, sheet, sheets, layout["projection"])
+    yield from check(run, sheet, own=True)
     return sheet
 
 
@@ -497,3 +566,4 @@ def dimension_sheet(run: Report) -> Recipe:
         run.inputs["size"] = sheet["details"]["size"]
         yield from dimension_views(run, sheet)
     yield from fill_title_block(run, sheet, sheets)
+    yield from check(run, sheet)

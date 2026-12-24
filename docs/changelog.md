@@ -5,6 +5,12 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Every drawing is checked at the end, as NX really drew it: `nx_create_part_drawing` and the
+  drawing buttons read the text positions back, centre dimension texts on their lines, move
+  texts that lie over a line, another text, the part, the frame or a table, add sizes nobody
+  gave, look once more and name what is left. `nx_check_drawing` does the same look for
+  drawings made by hand or step by step and gives the moves to make.
+  Acceptance: `drawing/check_drawing`.
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
   instead of a geometry failure, and a relation NX refuses at once names the constraints the
