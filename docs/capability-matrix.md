@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `32cb61ed200e69cc22c7f8b56f25f0ba625f1735a4d0fcfab1d8ae148bb20982`.
+Canonical SHA-256 (catalogue evidence): `78bc3040ea7bcedcfad93dd1407dac9748b54e84ff0ac34bc0247793c71330d8`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 282 |
-| Experimental | 21 |
+| Experimental | 22 |
 
 ## Catalogue tools
 
@@ -89,6 +89,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
 | nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json |
 | nx_create_general_conic | Native-tested | freeform | model | v2406: all variants; 42 checks in acceptance/freeform/curve_law.json |
+| nx_create_grooves | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_hatch | Native-tested | drawing | model | v2406: tested; 61 checks in acceptance/drawing/sheet_sketch_hatch.json |
 | nx_create_helix | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/shape_checks.json |
 | nx_create_hole | Native-tested | modeling | model | v2406: all variants; 48 checks in acceptance/modeling/thread_natural_args.json |
