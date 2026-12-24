@@ -152,6 +152,17 @@
       ]
     }
   },
+  "nx_create_fasteners": {
+    "v2512": {
+      "checks": 25,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T09:43:07Z",
+      "scenario": "acceptance/assembly/fasteners.json",
+      "scenario_sha256": "41d5fbe6edeaae69f486d576b0e1576baf99c64941c18fa1ebe9dabc270ee273",
+      "source_sha256": "11840446795295a53b2bf7f69e5a3d882bf221f48157d4dff64e2fb7e6304a21",
+      "variants": []
+    }
+  },
   "nx_create_interpart_link": {
     "v2406": {
       "checks": 24,

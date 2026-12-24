@@ -21,6 +21,27 @@
       "variants": []
     }
   },
+  "nx_convert_files": {
+    "v2512": {
+      "checks": 10,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T09:30:46Z",
+      "scenario": "acceptance/parts_files/convert_files_dxf.json",
+      "scenario_sha256": "53908c67b01604de63b1949c2338f76e2b9e0c52c5a290ff71145967849f41a3",
+      "source_sha256": "f44a7708a2e0d16da9046a7a53d73ea487b41962fc0d5e9f227575f042d12d3b",
+      "variants": [
+        "dwg",
+        "dxf",
+        "iges",
+        "jt",
+        "prt",
+        "step",
+        "stl",
+        "x_b",
+        "x_t"
+      ]
+    }
+  },
   "nx_create_directory": {
     "v2406": {
       "checks": 44,
