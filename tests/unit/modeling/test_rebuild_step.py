@@ -91,6 +91,48 @@ def test_keyways_and_flats_are_cut_into_the_turned_part(name, cuts):
     assert rz.plan(shape)[-1]["tool"] == "nx_create_extrude"
 
 
+def test_chained_fillets_round_the_corners_first_then_the_top_edges():
+    shape = rz.recognise(solid("chained_fillets"))
+    corners = [b for b in shape["blends"] if not b.get("order")]
+    top = [b for b in shape["blends"] if b.get("order") == 1]
+    assert len(corners) == 4 and {b["radius"] for b in corners} == {5.0}
+    assert len(top) == 8 and {b["radius"] for b in top} == {2.0}
+    around = [b for b in top if "around" in b]  # the top edge around each corner round
+    assert len(around) == 4 and all(b["around"]["origin"][2] == pytest.approx(20) for b in around)
+
+
+def test_box_chamfered_on_every_edge():
+    shape = rz.recognise(solid("all_edge_chamfers"))
+    (base,) = shape["features"]
+    assert len(base["loops"][0]) == 4  # the sharp rectangle
+    assert len(shape["chamfers"]) == 12
+    assert {round(c["offset"], 6) for c in shape["chamfers"]} == {1.0}
+
+
+def test_an_nx_blend_face_matches_the_files_torus_by_its_radius():
+    faces = solid("chained_fillets")
+    torus = next(f for f in faces if f["type"] == step_faces.TORUS)
+    blend = {**torus, "type": step_faces.BLEND, "radius": torus["minor"], "minor": 0.0}
+    made = [blend if f is torus else f for f in faces]
+    assert step_faces.same_surfaces(faces, made, 1e-6)
+    wrong = [{**blend, "radius": 3.5} if f is blend else f for f in made]
+    assert step_faces.differing_surfaces(faces, wrong, 1e-6)[0][0] == step_faces.TORUS
+
+
+def test_a_torus_is_compared_by_its_axis_and_extent_not_the_point_nx_gives():
+    faces = solid("chained_fillets")
+    torus = next(f for f in faces if f["type"] == step_faces.TORUS)
+    up = {**torus, "point": [torus["point"][0], torus["point"][1], torus["point"][2] + 1]}
+    assert step_faces.same_surfaces(faces, [up if f is torus else f for f in faces], 1e-6)
+    lifted = [{**e, "center": [*e["center"][:2], e["center"][2] + 1]} if e["kind"] == "arc" else e
+              for e in torus["edges"]]  # fmt: skip
+    moved = {**up, "edges": lifted}  # 1 mm too high: its edge circles give it away
+    assert not step_faces.same_surfaces(faces, [moved if f is torus else f for f in faces], 1e-6)
+    box = torus["box"]
+    boxed = {**up, "edges": [], "box": [box[0], box[1], box[2] + 30, box[3], box[4], box[5] + 30]}
+    assert not step_faces.same_surfaces(faces, [boxed if f is torus else f for f in faces], 1e-6)
+
+
 def test_inches_and_the_surface_check():
     mm, inch = solid("countersink"), solid("countersink", "in")
     big = max(f["box"][3] for f in mm)
