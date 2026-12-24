@@ -204,7 +204,8 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   models it beside the assembly, places and constrains it, and names the recommended fits,
   shoulder heights, fillet and alternatives. Up to 20 seats a call; `insert: false` only shows
   the choice. Outside dimensions are the standard's (ISO 15, 1206, 3245); the inside is
-  simplified. Saved bearings are reused in the next assembly. Acceptance: `assembly/bearings`.
+  simplified. Saved bearings are reused in the next assembly. Live NX 2512: three new
+  bearings in 15.6 s, one already modelled in 1.0 s. Acceptance: `assembly/bearings`.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
