@@ -10,6 +10,17 @@
       "variants": []
     }
   },
+  "nx_create_assembly": {
+    "v2512": {
+      "checks": 26,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T10:32:26Z",
+      "scenario": "acceptance/assembly/create_assembly.json",
+      "scenario_sha256": "0635d9fb400d0643c4f5c8f1ef8ce10bf0246d26ec7a827169df7a13fcea3329",
+      "source_sha256": "a83dfc8bf22519e091bb7a7a1ee09c5139c70da1b129b1b3d3ed614898eb1454",
+      "variants": []
+    }
+  },
   "nx_create_assembly_constraint": {
     "v2406": {
       "checks": 82,
