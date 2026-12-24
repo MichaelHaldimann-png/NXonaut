@@ -683,12 +683,12 @@ def nx_create_assembly(
     components: Annotated[list[NewComponent], Items(0, MAX_COMPONENTS)],
     constraints: Annotated[list[Rule], Items(0, MAX_CONSTRAINTS)],
 ) -> AssemblyData:
-    """Add saved parts to the work assembly and constrain them in one call and one solve.
-    a and b: COVER/-z, geometry in the part's coordinates: +z (outermost face that way),
+    """Add saved parts to the work assembly and constrain them in one solve.
+    a and b: COVER/-z, geometry in the part's coordinates: +z (outer face that way),
     +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints set the
-    poses: touch, distance: faces look at each other; align: the same way. Hinge: align axes
+    poses. touch, distance: faces look at each other; align: same way. Hinge: align axes
     + touch; align_lock also locks the turn. An empty assembly's first part is fixed. Call
-    again to add; what is there stays unless it is an a."""
+    again to add; the rest stays unless it is an a."""
     return _assemble(tx, components, constraints)
 
 

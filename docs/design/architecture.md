@@ -1323,8 +1323,8 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,743 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200.7 over 310 tools (372,208, about 97.9K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,623 (213 plain tools), 2,999 (90 unions) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200.6 over 310 tools (372,182, about 97.9K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (213 plain tools), 2,999 (90 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,051, union 1,858.8 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
