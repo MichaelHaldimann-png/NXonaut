@@ -2420,10 +2420,11 @@ Paste sheet bodies into a solid (synchronous Paste Face) to add or remove materi
 
 **Rebuild body as features** · effect `model` · NX 2406: untested (refused in production)
 
-Rebuild imported solids (STEP, no history) as native features beside them, in one call. Turned parts: a fully constrained half-profile revolved; milled parts: a profile extruded, one cut per pocket or step level; then cross holes and fillets. Volumes are compared. Other shapes are listed in skipped with their faces. Pass nx_import_model's bodies.
+Rebuild imported solids, or a STEP file's (path, fastest), as native features. Turned parts: a constrained half-profile revolved; milled parts: a profile extruded, one cut per pocket or step level; then holes, chamfers, fillets. Checked against the original; other shapes are listed in skipped.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
+| `path` | string | optional | Workspace path (.step/.stp) |
 | `body` | Ref | optional | Ref: body |
 | `bodies` | array[1-50] of Ref | optional | Default: every imported body of the work part |
 | `build` | boolean | `true` | false: return the plans (nx_run_batch steps) only |

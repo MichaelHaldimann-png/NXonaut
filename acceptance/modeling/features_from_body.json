@@ -344,6 +344,30 @@
    }
   },
   {
+   "call": "nx_create_features_from_body",
+   "intent": "Straight from the STEP file, no import: the file's three solids rebuilt in the empty part and checked against the file's surfaces",
+   "args": {
+    "part": "$part",
+    "path": "$run/rb/three_bodies.step",
+    "name": "RF"
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.results": {
+     "count": 3
+    },
+    "data.skipped": {
+     "count": 0
+    },
+    "data.results.0.matches": true,
+    "data.results.1.matches": true,
+    "data.results.2.matches": true,
+    "warnings": {
+     "count": 0
+    }
+   }
+  },
+  {
    "call": "nx_import_model",
    "setup": true,
    "save": "imp",
@@ -406,9 +430,9 @@
     "part": "$part",
     "kind": "body"
    },
-   "intent": "All three originals stay beside their rebuilds",
+   "intent": "The three file rebuilds, and all three originals beside their rebuilds",
    "expect": {
-    "page.total": 6
+    "page.total": 9
    }
   }
  ]

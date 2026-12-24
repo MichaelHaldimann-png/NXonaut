@@ -6,6 +6,11 @@ Not yet run on live NX: new tools stay hidden until their acceptance scenarios h
 live NX.
 
 **Added**
+- Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
+  reads the file in Python and NX only builds the features, without importing the file
+  first (NX's STEP translator took 17 to 21 s for a small part). Each rebuild is checked
+  against the file's surfaces (`matches`). A cross hole that cuts a pocket floor or recess
+  in two no longer splits its outline.
 - Reverse engineering: drilled holes with their point, countersinks and counterbores (one
   revolved cut each), parts milled from both sides (cuts from the top and from the base)
   and chamfers between an end face and a wall (rebuilt sharp, then chamfered) are now
