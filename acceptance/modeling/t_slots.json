@@ -1,0 +1,182 @@
+{
+ "covers": {
+  "nx_create_t_slots": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "shape": "block",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "length": 200,
+    "width": 120,
+    "height": 40
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "t",
+   "args": {
+    "owner": "$b.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     100,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "call": "nx_create_t_slots",
+   "save": "s",
+   "args": {
+    "face": "$t.data.items.0.id",
+    "size": 14,
+    "count": 2,
+    "pitch": 60
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.standard": "DIN 650 - 14",
+    "data.bolt": "M12",
+    "data.head_width": {
+     "close": 23,
+     "tol": 1e-06
+    },
+    "data.volume_removed": {
+     "close": 161200,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$s.data.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "TSLOT1_h",
+    "value": "28"
+   },
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "bodies": [
+     "$s.data.bodies.0.id"
+    ]
+   },
+   "expect": {
+    "data.volume": {
+     "close": 770800,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "d",
+   "args": {
+    "shape": "block",
+    "origin": [
+     300,
+     0,
+     0
+    ],
+    "length": 100,
+    "width": 100,
+    "height": 40
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "e",
+   "args": {
+    "owner": "$d.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     350,
+     50,
+     40
+    ]
+   }
+  },
+  {
+   "call": "nx_create_t_slots",
+   "save": "q",
+   "args": {
+    "face": "$e.data.items.0.id",
+    "size": 14,
+    "direction": [
+     1,
+     1,
+     0
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.count": 1,
+    "data.volume_removed": {
+     "close": 53240.307,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$q.data.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "data.healthy": true
+   }
+  }
+ ]
+}

@@ -1,13 +1,17 @@
-"""Standard groove sizes: retaining rings DIN 471 / DIN 472 and parallel keys DIN 6885-1.
+"""Standard groove sizes: retaining rings DIN 471 / DIN 472, parallel keys DIN 6885-1, O-ring
+grooves, undercuts DIN 509 and T-slots DIN 650 / ISO 299.
 
     ring_groove("shaft", 25)   # {"designation": "DIN 471 - 25 x 1.2", "d2": 23.9, "m": 1.3, ...}
     ring_groove("bore", 47)    # DIN 472; None when the standard has no ring for that size
     key_size(25)               # {"b": 8, "h": 7, "t1": 4.0, "t2": 3.3, ...}
     key_length(37)             # 36: the longest standard key that is not longer
+    o_ring_groove(2.62)        # {"b": 3.6, "t": 2.0, "r": 0.6, ...}: static, radial
+    undercut(25)               # {"r": 0.8, "t1": 0.3, "f": 2.5, "t2": 0.2, ...}
+    t_slot(14)                 # {"a": 14, "b": 23, "c": 9, "h": 23, "bolt": "M12"}
 
 NX-free, millimetres. The one source for these sizes: ``nx_create_grooves`` cuts them, the
-bearing tools name them. Nominal sizes of the normal (light) ring series, collected from
-published supplier tables; sizes in ``UNCHECKED`` were not found in a second table
+bearing tools name them. Nominal sizes (rings: the normal, light series), collected from
+published supplier tables; ring sizes in ``UNCHECKED`` were not found in a second table
 (2026-12-24) and are reported with ``checked`` false. A size that is not listed is refused,
 never interpolated.
 """
@@ -122,3 +126,108 @@ def key_size(diameter: float) -> KeySize | None:
 def key_length(longest: float) -> float | None:
     """The longest standard key length (mm) not over ``longest``, or None."""
     return next((float(v) for v in reversed(KEY_LENGTHS) if v <= longest + SAME), None)
+
+
+# -- O-ring grooves ------------------------------------------------------------------------
+
+# O-ring section d2 (ISO 3601-1 and 3 mm): width b, depth static, depth sliding, corner
+# radius r. Radial sealing, no back-up ring. Published seal supplier tables (COG, arcus, ERIKS).
+O_RINGS: dict[float, tuple[float, float, float, float]] = {
+    1.78: (2.4, 1.3, 1.45, 0.4), 2.62: (3.6, 2.0, 2.25, 0.6), 3: (4.0, 2.3, 2.6, 0.6),
+    3.53: (4.8, 2.7, 3.1, 1.0), 5.33: (7.1, 4.3, 4.7, 1.2), 6.99: (9.5, 5.8, 6.1, 1.5),
+}  # fmt: skip
+O_RINGS_UNCHECKED = frozenset({3})  # tables give 2.3 to 2.4 static and 2.5 to 2.6 sliding
+CORD_SAME = 0.021  # mm: 1.8 is the metric name of 1.78, 7 of 6.99
+
+
+class ORingGroove(TypedDict):
+    designation: str
+    b: float
+    t: float  # from the sealing surface opposite to the groove floor
+    r: float
+    checked: bool
+
+
+def o_ring_groove(cord: float, dynamic: bool = False) -> ORingGroove | None:
+    """The groove for an O-ring of section ``cord`` (mm), or None."""
+    d2 = next((d for d in O_RINGS if abs(d - cord) <= CORD_SAME), None)
+    if d2 is None:
+        return None
+    b, still, sliding, r = O_RINGS[d2]
+    return {"designation": f"O-ring section {d2:g}, {'sliding' if dynamic else 'static'}",
+            "b": b, "t": sliding if dynamic else still, "r": r,
+            "checked": d2 not in O_RINGS_UNCHECKED}  # fmt: skip
+
+
+# -- undercuts DIN 509 ---------------------------------------------------------------------
+
+# (r, t1): width f, form F's width g on the shoulder (about), form F's depth t2
+UNDERCUTS: dict[tuple[float, float], tuple[float, float, float]] = {
+    (0.2, 0.1): (1, 0.9, 0.1), (0.4, 0.2): (2, 1.1, 0.1), (0.6, 0.2): (2, 1.4, 0.1),
+    (0.6, 0.3): (2.5, 2.1, 0.2), (0.8, 0.3): (2.5, 2.3, 0.2), (1, 0.2): (2.5, 1.8, 0.1),
+    (1, 0.4): (4, 3.2, 0.3), (1.2, 0.2): (2.5, 2.0, 0.1), (1.2, 0.4): (4, 3.4, 0.3),
+    (1.6, 0.3): (4, 3.1, 0.2), (2.5, 0.4): (5, 4.8, 0.3), (4, 0.5): (7, 6.4, 0.3),
+}  # fmt: skip
+# diameter over, up to, r, t1, load: the preferred radii (series 1); the design rules' table
+UNDERCUT_CHOICE: tuple[tuple[float, float, float, float, str], ...] = (
+    (1.6, 3, 0.2, 0.1, "normal"), (3, 18, 0.4, 0.2, "normal"), (18, 80, 0.8, 0.3, "normal"),
+    (80, 500, 1.2, 0.4, "normal"), (18, 50, 1.2, 0.2, "fatigue"), (50, 80, 1.6, 0.3, "fatigue"),
+    (80, 125, 2.5, 0.4, "fatigue"), (125, 500, 4, 0.5, "fatigue"),
+)  # fmt: skip
+
+
+class Undercut(TypedDict):
+    r: float
+    t1: float
+    f: float
+    g: float
+    t2: float
+
+
+def undercut(diameter: float, fatigue: bool = False) -> Undercut | None:
+    """The DIN 509 undercut for a shaft or bore ``diameter`` (mm), or None."""
+    load = "fatigue" if fatigue else "normal"
+    for over, to, r, t1, kind in UNDERCUT_CHOICE:
+        if kind == load and over + SAME < diameter <= to + SAME:
+            return undercut_size(r, t1)
+    return None
+
+
+def undercut_size(r: float, t1: float) -> Undercut | None:
+    """The listed undercut ``r x t1``, or None."""
+    row = UNDERCUTS.get((r, t1))
+    if row is None:
+        return None
+    return {"r": float(r), "t1": float(t1), "f": float(row[0]), "g": row[1], "t2": row[2]}
+
+
+# -- T-slots DIN 650 / ISO 299 -------------------------------------------------------------
+
+# slot width a: head width b, head height c, depth h (least values), greatest h, bolt
+T_SLOTS: dict[float, tuple[float, float, float, float, str]] = {
+    5: (10, 3.5, 8, 10, "M4"), 6: (11, 5, 11, 13, "M5"), 8: (14.5, 7, 15, 18, "M6"),
+    10: (16, 7, 17, 21, "M8"), 12: (19, 8, 20, 25, "M10"), 14: (23, 9, 23, 28, "M12"),
+    18: (30, 12, 30, 36, "M16"), 22: (37, 16, 38, 45, "M20"), 28: (46, 20, 48, 56, "M24"),
+    36: (56, 25, 61, 71, "M30"), 42: (68, 32, 74, 85, "M36"), 48: (80, 36, 84, 95, "M42"),
+    54: (90, 40, 94, 106, "M48"),
+}  # fmt: skip
+
+
+class TSlot(TypedDict):
+    designation: str
+    a: float
+    b: float
+    c: float
+    h: float
+    h_max: float
+    bolt: str
+
+
+def t_slot(a: float) -> TSlot | None:
+    """The T-slot of nominal width ``a`` (mm), or None."""
+    size = next((v for v in T_SLOTS if abs(v - a) <= SAME), None)
+    if size is None:
+        return None
+    b, c, h, h_max, bolt = T_SLOTS[size]
+    return {"designation": f"DIN 650 - {size:g}", "a": float(size), "b": float(b), "c": float(c),
+            "h": float(h), "h_max": float(h_max), "bolt": bolt}  # fmt: skip

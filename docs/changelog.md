@@ -5,6 +5,14 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- O-ring grooves, undercuts and T-slots in one call each. `nx_create_grooves` takes `o_ring`
+  with the ring's section (`cord`, `dynamic` for a sliding seal) and rounds the groove floor;
+  `nx_create_undercuts` finds the shoulder of a shaft or bore and cuts DIN 509 form E or F by
+  the diameter; `nx_create_t_slots` cuts one DIN 650 T-slot or a row through a body. Fully
+  constrained, every size a named expression. Acceptance: `modeling/grooves_o_ring`,
+  `modeling/undercuts`, `modeling/t_slots`.
+- Fixed: the design rules' DIN 509 table named too large undercuts for alternating load; it now
+  also lists the width and form F's depth.
 - Keyways and circlip grooves in one call: `nx_create_grooves` takes the cylindrical face of
   a shaft or bore and picks the size from its diameter: parallel keys DIN 6885-1, retaining
   rings DIN 471 and DIN 472, or your own width and depth for any turned groove. Turned

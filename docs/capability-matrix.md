@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `7b238c536b2a46f937c5db7d8e1a993482b16ee7e420405d1754513a9ed87445`.
+Canonical SHA-256 (catalogue evidence): `3025609dba6e6365040f18c8a3aca7b281c2c321a1b041f0a5ed73564f619438`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 283 |
-| Experimental | 21 |
+| Experimental | 23 |
 
 ## Catalogue tools
 
@@ -150,6 +150,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_sweep | Native-tested | modeling | model | v2406: tested; 29 checks in acceptance/modeling/sweep.json |
 | nx_create_sweep_along_guide | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/sweep_guide.json |
 | nx_create_swept_volume | Native-tested | freeform | model | v2406: tested; 32 checks in acceptance/freeform/swept_volume.json |
+| nx_create_t_slots | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_text | Native-tested | modeling | model | v2406: tested; 22 checks in acceptance/modeling/text.json |
 | nx_create_thicken | Native-tested | freeform | model | v2406: tested; 41 checks in acceptance/freeform/surface_checks.json |
 | nx_create_thread | Native-tested | modeling | model | v2406: tested; 48 checks in acceptance/modeling/thread_natural_args.json |
@@ -161,6 +162,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_trim_curve | Native-tested | freeform | model | v2406: all variants; 91 checks in acceptance/freeform/curve_edit.json |
 | nx_create_trim_sheet | Native-tested | freeform | model | v2406: tested; 31 checks in acceptance/freeform/trim_sheet.json |
 | nx_create_tube | Native-tested | modeling | model | v2406: tested; 3 checks in acceptance/modeling/tube_inch.json |
+| nx_create_undercuts | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_unsew | Native-tested | modeling | model | v2406: all variants; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_untrim | Native-tested | modeling | model | v2406: tested; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_variable_offset | Native-tested | freeform | model | v2406: tested; 36 checks in acceptance/freeform/variable_offset.json |
