@@ -321,12 +321,18 @@ def surfaces(faces: list[dict]) -> list[tuple]:
 
 
 def _along(face: dict, n: list) -> tuple:
-    """The face's extent along ``n`` (from its box corners): ``(low, high)``."""
+    """The face's extent along ``n``: from its circular edges about the axis (exact on both
+    sides), else from its box corners (NX's box may be loose: then only overlap counts)."""
+    levels = [geom.dot(e["center"], n) for e in face.get("edges", [])
+              if e.get("kind") == "arc" and e.get("normal") is not None
+              and geom.norm(geom.cross(geom.unit(e["normal"]), n)) < 1e-6]  # fmt: skip
+    if levels:
+        return (min(levels), max(levels), 1.0)
     box = face.get("box")
     if not box or len(box) != 6:
-        return (-math.inf, math.inf)
+        return (-math.inf, math.inf, 0.0)
     ends = [geom.dot([box[i], box[j], box[k]], n) for i in (0, 3) for j in (1, 4) for k in (2, 5)]
-    return (min(ends), max(ends))
+    return (min(ends), max(ends), 0.0)
 
 
 def same_surfaces(a: list[dict], b: list[dict], tol: float) -> bool:
@@ -341,7 +347,7 @@ def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
     sa, sb = surfaces(a), surfaces(b)
 
     def radius_of(x):  # a torus' minor radius, a cylinder's or sphere's radius
-        return {TORUS: x[-3], CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
+        return {TORUS: x[8], CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
 
     def found(x, pool):
         if x == (0,):
@@ -354,7 +360,11 @@ def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
                     return True
             elif x[0] == y[0] == TORUS:  # same axis and radii, overlapping along the axis
                 same = all(abs(u - v) <= tol for u, v in zip(x[1:9], y[1:9], strict=True))
-                if same and x[9] <= y[10] + tol and y[9] <= x[10] + tol:
+                if x[11] and y[11]:  # both from edges: the same ends
+                    same = same and abs(x[9] - y[9]) <= tol and abs(x[10] - y[10]) <= tol
+                else:  # a box: overlapping is all it can tell
+                    same = same and x[9] <= y[10] + tol and y[9] <= x[10] + tol
+                if same:
                     return True
             elif (
                 len(x) == len(y)

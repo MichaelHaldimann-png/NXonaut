@@ -124,9 +124,13 @@ def test_a_torus_is_compared_by_its_axis_and_extent_not_the_point_nx_gives():
     torus = next(f for f in faces if f["type"] == step_faces.TORUS)
     up = {**torus, "point": [torus["point"][0], torus["point"][1], torus["point"][2] + 1]}
     assert step_faces.same_surfaces(faces, [up if f is torus else f for f in faces], 1e-6)
-    box = torus["box"]
-    moved = {**up, "box": [box[0], box[1], box[2] + 30, box[3], box[4], box[5] + 30]}
+    lifted = [{**e, "center": [*e["center"][:2], e["center"][2] + 1]} if e["kind"] == "arc" else e
+              for e in torus["edges"]]  # fmt: skip
+    moved = {**up, "edges": lifted}  # 1 mm too high: its edge circles give it away
     assert not step_faces.same_surfaces(faces, [moved if f is torus else f for f in faces], 1e-6)
+    box = torus["box"]
+    boxed = {**up, "edges": [], "box": [box[0], box[1], box[2] + 30, box[3], box[4], box[5] + 30]}
+    assert not step_faces.same_surfaces(faces, [boxed if f is torus else f for f in faces], 1e-6)
 
 
 def test_inches_and_the_surface_check():
