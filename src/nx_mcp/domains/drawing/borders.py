@@ -20,6 +20,7 @@ NX 2406 findings encoded here (``DraftingManager.BordersAndZonesObjects``, reach
 from __future__ import annotations
 
 import contextlib
+import re
 import string
 from typing import Annotated, Literal, TypedDict
 
@@ -28,6 +29,7 @@ from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Items, SheetLength
 from nx_mcp.domains.drawing.common import SheetArg, open_or_only_sheet, sheet_of, update
+from nx_mcp.domains.drawing.sheets import _standard
 from nx_mcp.kit import builders, drawing, licenses, readback, result
 
 ORIGINS = {
@@ -38,6 +40,7 @@ ORIGINS = {
 }
 MARGINS = ("LeftTrimmedMargin", "BottomTrimmedMargin", "RightTrimmedMargin", "TopTrimmedMargin")
 MAX_MM = 200.0
+SIDES = re.compile(r"\d+(?:[.,]\d+)? ?[xX\u00d7] ?\d+(?:[.,]\d+)?")
 
 
 class BordersData(TypedDict, total=False):
@@ -99,6 +102,19 @@ def _shown(tx, sh):
                     at = sh.to_sheet(obj.AnnotationOrigin)
                 labels[int(obj.Tag)] = (text[0].strip(), at)
     return lines, labels
+
+
+def _name_size(tx, sh, size: str | None) -> None:
+    """NX labels an A4 sheet with its sides ("210.0 x 297.0"): write the format's name."""
+    if size is None:
+        return
+    for obj in sh.sheet.View.AskVisibleObjects():
+        if type(obj).__name__ != "Note" or not hasattr(obj, "GetText"):
+            continue
+        text = [str(t).strip() for t in obj.GetText()]
+        if len(text) == 1 and SIDES.fullmatch(text[0]):
+            with contextlib.suppress(Exception):  # NX keeps its label: only less tidy
+                obj.SetText([size.upper()])
 
 
 def _has_frame(lines, box, tol):
@@ -237,6 +253,8 @@ def nx_set_sheet_borders(
         if made is None:
             fail("NX_BUILD_FAILED", "NX returned no borders and zones")
         update(tx)
+        mm = 25.4 if sh.units == "in" else 1.0
+        _name_size(tx, sh, _standard([length * mm, height * mm]))
         with builders.build(tx, collection.CreateBordersAndZonesBuilder, made) as reader:
             got = _read(tx, reader, sh)
         wanted: dict[str, object] = {

@@ -136,6 +136,9 @@ def nx_create_part_drawing(
              field="/tolerances", hint="Draw the component's own part")  # fmt: skip
     sheet = play(tx, recipe.drawn(run))
     assert sheet is not None
+    if run.checked:  # a step's overlap warning is out of date once later steps moved things:
+        # the check of the finished sheet reports what is really left
+        tx.warnings[:] = [w for w in tx.warnings if w["code"] != "NX_VIEW_OVERLAP"]
     rows = play(tx, recipe.listed("drawing_view"))
     keep = ("id", "kind", "name", "type")
     return {

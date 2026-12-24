@@ -26,6 +26,9 @@ Good to know:
 - Automatic dimensions are a start, not a release: positions from the left and bottom edge,
   hole, thread and arc sizes, pitch circles, shaft diameters and centre lines. Fits and
   tolerances are yours to add: a button cannot know what a surface is for. Assembly drawings get no dimensions.
+- At the end the button checks the finished sheet: it centres its dimension texts, moves the
+  ones something lies over, and names in the report what it could not fix. Your own texts stay
+  where they are; faults on them are only counted.
 - With Claude: ask for a drawing of the part. Claude makes the same drawing in one step and
   adds the fits of the functional surfaces; it asks when a function is unclear.
 - FEM Analysis is locked until the FEM tool has passed its first test on live NX.

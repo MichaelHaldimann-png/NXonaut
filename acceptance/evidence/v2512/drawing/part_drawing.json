@@ -1,0 +1,76 @@
+{
+  "format": 2,
+  "scenario": "acceptance/drawing/part_drawing.json",
+  "scenario_sha256": "860d773716051e9ba4a183ab988a364873ccbc98ef28449d580febac186dfbd6",
+  "domain": "drawing",
+  "covers": {
+    "nx_create_part_drawing": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_create_part_drawing": "f0f5154189add883692392f6941526071c75f5ad953d906fe4ad2db9de4e36ce"
+  },
+  "recorded": "2026-12-24T13:13:27Z",
+  "passed": true,
+  "checks": 19,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 4,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 5,
+      "call": "nx_create_part_drawing",
+      "setup": false,
+      "passed": true,
+      "checks": 3
+    },
+    {
+      "index": 6,
+      "call": "nx_create_part_drawing",
+      "setup": false,
+      "passed": true,
+      "checks": 12
+    },
+    {
+      "index": 7,
+      "call": "nx_get_dimension",
+      "setup": false,
+      "passed": true,
+      "checks": 3
+    },
+    {
+      "index": 8,
+      "call": "nx_list_objects",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    }
+  ]
+}

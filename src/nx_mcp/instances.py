@@ -71,8 +71,16 @@ def state_dir(root, instance: str | None = None) -> Path:
     return base / f"{PREFIX}{instance}"
 
 
-def alive(pid: Any) -> bool:
-    """Whether NX process ``pid`` runs; unknown (off Windows) counts as running."""
+def alive(pid: Any, claimed_at: Any = None) -> bool:
+    """Whether NX process ``pid`` runs; unknown (off Windows) counts as running.
+
+    ``claimed_at`` (the slot's claim time): a process started after it only reuses the
+    number of an NX that ended (Windows gave a crashed NX's pid to an Edge process, and
+    the next NX became "NX 2"), so it does not count."""
+    started = _started(pid)
+    with contextlib.suppress(TypeError, ValueError):
+        if started is not None and claimed_at is not None and started > float(claimed_at) + 1:
+            return False
     try:
         number = int(pid)
     except (TypeError, ValueError):
@@ -92,6 +100,24 @@ def alive(pid: Any) -> bool:
     from nx_mcp.host import dialogs
 
     return dialogs.process_alive(number) is not False
+
+
+def _since(entry: dict) -> Any:
+    """When the slot's NX was known to run: its claim, else its bridge registration."""
+    return entry.get("claimed_at") or entry.get("started_at")
+
+
+def _started(pid: Any) -> float | None:
+    """When process ``pid`` started (Unix seconds); None: unknown."""
+    try:
+        number = int(pid)
+    except (TypeError, ValueError):
+        return None
+    if number <= 0 or sys.platform != "win32":
+        return None
+    from nx_mcp.host import dialogs
+
+    return dialogs.process_started(number)
 
 
 def _read(path: Path) -> dict | None:
@@ -127,7 +153,7 @@ def claim(pid: int | None = None, *, folder: Path | None = None) -> str:
             handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             current = _read(path)
-            if current is not None and alive(current.get("pid")):
+            if current is not None and alive(current.get("pid"), _since(current)):
                 continue
             _write(path, entry)  # an ended NX's slot (or an unreadable file)
             time.sleep(CLAIM_SETTLE)
@@ -205,7 +231,7 @@ def live(root=None, *, folder: Path | None = None, starting: bool = False) -> li
             and (_folder_key(entry["workspace"]) != _folder_key(Path(root)))
         ):
             continue
-        if not alive(entry.get("pid")):
+        if not alive(entry.get("pid"), _since(entry)):
             continue
         rows.append(entry)
     return rows
