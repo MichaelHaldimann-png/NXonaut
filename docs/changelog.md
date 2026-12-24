@@ -20,6 +20,9 @@ live NX.
 - Fewer failed calls to retry: a component rotation with rounded entries (0.7071) is made
   exactly orthonormal instead of refused, `nx_list_objects` lists in full when `compact`
   does not apply instead of refusing, and `nx_create_primitive` runs in `nx_run_batch`.
+- `nx_run_journal` checks every sketch a script made: `loose_sketches` and a note name those
+  that are not fully constrained, so a fast script keeps the rule that sketches are fully
+  constrained and parametric.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
