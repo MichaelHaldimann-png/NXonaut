@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
+  before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,
+  asked 135; the shape flipped silently and the build failed two features later, 180 s lost).
+  It replaces the note added for this earlier.
 - A failing `nx_run_journal` script names the `nx.*` call that failed and its line, the ids
   the calls just before it made, and passes on that call's hint (`details.steps` lists the
   last six calls). Seen live: a pattern failed on a parent two steps back and nothing said which.
