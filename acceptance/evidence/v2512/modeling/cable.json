@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "scenario": "acceptance/modeling/cable.json",
+  "scenario_sha256": "ca96c1fe6d94050cbeca7dec8cc6e285355287d82db9ebdd0f61e7701bb32af7",
+  "domain": "modeling",
+  "covers": {
+    "nx_create_cable": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_create_cable": "3b5f0284bbb7eb22189c488e21d375ec545a7a33546cccb1038db1d7954aacc5"
+  },
+  "recorded": "2026-12-24T09:34:36Z",
+  "passed": true,
+  "checks": 18,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_save_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 4,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 5,
+      "call": "nx_create_cable",
+      "setup": false,
+      "passed": true,
+      "checks": 7
+    },
+    {
+      "index": 6,
+      "call": "nx_measure_bounds",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    },
+    {
+      "index": 7,
+      "call": "nx_create_component",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 8,
+      "call": "nx_create_cable",
+      "setup": false,
+      "passed": true,
+      "checks": 3
+    },
+    {
+      "index": 9,
+      "call": "nx_undo_operation",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 10,
+      "call": "nx_create_cable",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    },
+    {
+      "index": 11,
+      "call": "nx_create_cable",
+      "setup": false,
+      "passed": true,
+      "checks": 4
+    }
+  ]
+}
