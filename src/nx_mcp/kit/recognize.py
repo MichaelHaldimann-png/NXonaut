@@ -27,9 +27,9 @@ Two shapes are recognised, the ones most imported parts are made of:
 
 Fillets (a torus in a profile, an arc between two lines of a cap) and chamfers between a
 cap and a wall come back as sharp corners and are listed (``blends``, ``chamfers``) for
-``nx_create_blend`` / ``nx_create_chamfer`` after the rebuild; an arc between parallel
-lines (a slot end), a chamfer on a corner or freeform is refused with the faces that do
-not fit. Each sketch is fully constrained: the first vertex fixed, lines along the sketch
+``nx_create_blend`` / ``nx_create_chamfer`` after the rebuild. A half circle between two
+parallel lines of a cap (a slot end) stays an arc in the sketch, tangent to both lines. A
+chamfer on a corner or freeform is refused with the faces that do not fit. Each sketch is fully constrained: the first vertex fixed, lines along the sketch
 axes horizontal or vertical, and one driving dimension from the fixed vertex for every
 other x and y position (circles: their centre and diameter).
 
@@ -180,11 +180,18 @@ def _across(d):
 # Profiles: segments -> closed loops -> sharp polygons
 
 
-def _sharpen(segs, tol, blends, where):
+def _slot_end(prev, arc, tol) -> bool:
+    """``arc`` is a half circle from the end of line ``prev`` (a slot end)."""
+    chord = math.dist(arc["a"], arc["b"])
+    return abs(chord - 2 * arc["radius"]) <= tol * 10 and math.dist(prev["b"], arc["a"]) <= tol * 10
+
+
+def _sharpen(segs, tol, blends, where, arcs=None):
     """Replace each fillet segment (``kind`` ``arc``) between two lines by the lines'
     corner; ``blends`` gets its radius and corner. Then merge collinear lines. ``segs`` is
     one closed loop in order: ``[{"kind", "a", "b", "radius", "face"}]``; returns the
-    polygon's points."""
+    polygon's points. With ``arcs`` (a list) a half circle between two parallel lines (a
+    slot end) stays an arc: the polygon gets its chord and ``arcs`` the arc."""
     segs = [dict(s) for s in segs]
     n = len(segs)
     if all(s["kind"] == "arc" for s in segs):
@@ -203,6 +210,14 @@ def _sharpen(segs, tol, blends, where):
             raise Unsupported("Two fillets meet: rebuild of chained arcs is not supported",
                               [s["face"]])  # fmt: skip
         corner = _intersect(prev["a"], prev["b"], nxt["a"], nxt["b"])
+        if corner is None and arcs is not None and _slot_end(prev, s, tol):
+            centre = [(s["a"][0] + s["b"][0]) / 2, (s["a"][1] + s["b"][1]) / 2]
+            d = [prev["b"][0] - prev["a"][0], prev["b"][1] - prev["a"][1]]
+            k = s["radius"] / math.hypot(*d)
+            arcs.append({"a": s["a"], "b": s["b"], "center": centre, "radius": s["radius"],
+                         "mid": [centre[0] + d[0] * k, centre[1] + d[1] * k]})  # fmt: skip
+            s["kind"] = "chord"
+            continue
         if corner is None:
             raise Unsupported(
                 "An arc joins parallel lines (a slot end or full round): not supported yet",
@@ -706,13 +721,14 @@ def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None, ski
     if skip:
         segs = _bridge(segs, tol)
     first = len(blends)
-    loops = [_sharpen(loop, tol, blends, where) for loop in _loops(segs, tol)] if segs else []
+    arcs: list = []
+    loops = [_sharpen(loop, tol, blends, where, arcs) for loop in _loops(segs, tol)] if segs else []
     for b in blends[first:]:  # the fillet's sharp edge runs along the extrude direction
         b["along"] = geom.cross(x0, y0)
     if not loops and not circles:
         raise Unsupported("An end face has no edges", [i for _, i in members])
     loops.sort(key=lambda pts: -abs(_area(pts)))
-    return [_first(pts, lambda p: (p[0], p[1])) for pts in loops], circles
+    return [_first(pts, lambda p: (p[0], p[1])) for pts in loops], circles, arcs
 
 
 def _bridge(segs, tol):
@@ -764,9 +780,11 @@ def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol, 
 
     def cut(members, level, start, length):
         origin, where = at(level)
-        loops, circles = _region(faces, members, x0, y0, tol, blends, where, axes, swaps, skip)
+        loops, circles, arcs = _region(faces, members, x0, y0, tol, blends, where, axes, swaps,
+                                       skip)  # fmt: skip
         return {"op": "cut", "plane": name, "origin": at(start)[0], "x_axis": x0,
-                "direction": e, "length": length, "loops": loops, "circles": circles}  # fmt: skip
+                "direction": e, "length": length, "loops": loops, "circles": circles,
+                "arcs": arcs}  # fmt: skip
 
     ceilings = [cut(m, m[0][0], low, m[0][0] - low)
                 for k, m in sorted(down.items(), key=lambda kv: kv[1][0][0])
@@ -776,7 +794,7 @@ def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol, 
               if m[0][0] < top - tol * 10]  # fmt: skip
     base = next(m for m in down.values() if abs(m[0][0] - low) <= tol * 10)
     origin, where = at(low)
-    loops, circles = _region(faces, base, x0, y0, tol, blends, where, axes, swaps, skip)
+    loops, circles, arcs = _region(faces, base, x0, y0, tol, blends, where, axes, swaps, skip)
     probes = [p for c in ceilings for p in (c["loops"][0] if c["loops"] else
               [c["circles"][0]["center"]])]  # fmt: skip
     outer = [pts for pts in loops if not any(pts is not o and _inside(pts[0], o, tol, edge=False) and
@@ -787,7 +805,7 @@ def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol, 
     circles = [c for c in circles
                if not any(geom.dist(p, c["center"]) < c["radius"] for p in probes)]  # fmt: skip
     feats = [{"op": "extrude", "plane": name, "origin": origin, "x_axis": x0, "direction": e,
-              "length": top - low, "loops": kept, "circles": circles}]  # fmt: skip
+              "length": top - low, "loops": kept, "circles": circles, "arcs": arcs}]  # fmt: skip
     return {
         "kind": "prismatic",
         "features": feats + floors + ceilings + extra,
@@ -869,15 +887,56 @@ def _constrain(shape, tol, step=0):
     verts = []  # (ref point, [x, y])
     lines = []  # (row, vertex a, vertex b)
     row = 0
+    chords = {}
+    for arc in shape.get("arcs") or []:
+        chords[(_key(arc["a"], tol), _key(arc["b"], tol))] = arc
+        chords[(_key(arc["b"], tol), _key(arc["a"], tol))] = arc
     for pts in shape["loops"]:
-        curves.append({"type": "polyline", "points": [[_r(x), _r(y)] for x, y in pts],
-                       "closed": True})  # fmt: skip
+        n = len(pts)
+        found = [chords.get((_key(pts[j], tol), _key(pts[(j + 1) % n], tol))) for j in range(n)]
         base = len(verts)
+        if not any(found):
+            curves.append({"type": "polyline", "points": [[_r(x), _r(y)] for x, y in pts],
+                           "closed": True})  # fmt: skip
+            for j, p in enumerate(pts):
+                verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": "start"}, p))
+            for j in range(n):
+                lines.append((row + j, base + j, base + (j + 1) % n))
+            row += n
+            continue
+        # a loop with slot ends: one line or arc per side, joined and the arcs tangent
+        ends = []  # per side: (point name at vertex j, point name at vertex j + 1)
+        for j in range(n):
+            a, b, arc = pts[j], pts[(j + 1) % n], found[j]
+            if arc is None:
+                curves.append({"type": "line", "start": [_r(v) for v in a],
+                               "end": [_r(v) for v in b]})  # fmt: skip
+                ends.append(("start", "end"))
+                lines.append((row + j, base + j, base + (j + 1) % n))
+                continue
+            c = arc["center"]
+
+            def angle(p, c=c):
+                return math.degrees(math.atan2(p[1] - c[1], p[0] - c[0])) % 360
+
+            sa, sb, sm = angle(a), angle(b), angle(arc["mid"])
+            ccw = (sm - sa) % 360 < (sb - sa) % 360  # from a to b counter-clockwise
+            start = sa if ccw else sb
+            sweep = (sb - sa) % 360 if ccw else (sa - sb) % 360
+            curves.append({"type": "arc", "center": [_r(v) for v in c], "radius": _r(arc["radius"]),
+                           "start_angle": _r(start), "end_angle": _r(start + sweep)})  # fmt: skip
+            ends.append(("start", "end") if ccw else ("end", "start"))
         for j, p in enumerate(pts):
-            verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": "start"}, p))
-        for j in range(len(pts)):
-            lines.append((row + j, base + j, base + (j + 1) % len(pts)))
-        row += len(pts)
+            verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": ends[j][0]}, p))
+        for j in range(n):
+            k = (j + 1) % n
+            cons.append({"type": "coincident", "points": [
+                {"curve": f"${step}.data.curves.{row + j}", "point": ends[j][1]},
+                {"curve": f"${step}.data.curves.{row + k}", "point": ends[k][0]}]})  # fmt: skip
+            if found[j] is not None:
+                cons.append({"type": "tangent", "curves": [
+                    f"${step}.data.curves.{row + (j - 1) % n}", f"${step}.data.curves.{row + j}"]})  # fmt: skip
+        row += n
     centres = []
     for c in shape["circles"]:
         curves.append({"type": "circle", "center": [_r(v) for v in c["center"]],
