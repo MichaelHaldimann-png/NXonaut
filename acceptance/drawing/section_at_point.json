@@ -1,0 +1,217 @@
+{
+ "covers": {
+  "nx_create_drawing_view": [
+   "section"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "sk",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch_curves",
+   "setup": true,
+   "args": {
+    "sketch": "$sk.data.sketch.id",
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       0
+      ],
+      "corner2": [
+       200,
+       30
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$sk.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "save": "blk",
+   "args": {
+    "sketch": "$sk.data.sketch.id",
+    "end": {
+     "type": "distance",
+     "value": 40
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top",
+   "args": {
+    "owner": "$blk.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "setup": true,
+   "args": {
+    "face": "$top.data.items.0.id",
+    "positions": [
+     [
+      40,
+      10,
+      40
+     ]
+    ],
+    "form": "simple",
+    "diameter": 8,
+    "depth": {
+     "type": "distance",
+     "value": 25
+    }
+   }
+  },
+  {
+   "call": "nx_create_drawing_sheet",
+   "setup": true,
+   "save": "sh",
+   "args": {
+    "name": "SHT1",
+    "size": "a2",
+    "projection": "first_angle"
+   }
+  },
+  {
+   "call": "nx_create_drawing_view",
+   "setup": true,
+   "save": "front",
+   "args": {
+    "type": "base",
+    "sheet": "$sh.data.sheet.id",
+    "orientation": "front",
+    "position": [
+     150,
+     360
+    ]
+   }
+  },
+  {
+   "call": "nx_create_drawing_view",
+   "setup": true,
+   "save": "topv",
+   "args": {
+    "type": "projected",
+    "parent": "$front.data.view.id",
+    "direction": "bottom",
+    "position": [
+     150,
+     280
+    ]
+   }
+  },
+  {
+   "call": "nx_create_drawing_view",
+   "args": {
+    "type": "section",
+    "parent": "$topv.data.view.id",
+    "step_direction": [
+     1,
+     0
+    ],
+    "arrow_direction": [
+     0,
+     1
+    ],
+    "position": [
+     150,
+     200
+    ],
+    "center": [
+     40,
+     10,
+     40
+    ]
+   },
+   "expect": {
+    "data.position": {
+     "close": [
+      150,
+      200
+     ],
+     "tol": 1e-06
+    },
+    "data.cut_planes.0.normal": {
+     "close": [
+      0,
+      1,
+      0
+     ],
+     "tol": 1e-06
+    },
+    "data.cut_planes.0.offset": {
+     "close": 10,
+     "tol": 1e-06
+    },
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_create_drawing_view",
+   "args": {
+    "type": "section",
+    "parent": "$topv.data.view.id",
+    "center": [
+     5,
+     5,
+     5
+    ],
+    "arrow_direction": [
+     0,
+     1
+    ],
+    "position": [
+     150,
+     120
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "not_started",
+    "error.field": "/center",
+    "error.details.nearest": {
+     "count": 6
+    }
+   }
+  }
+ ]
+}

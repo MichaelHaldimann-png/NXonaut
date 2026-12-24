@@ -12,6 +12,8 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
   cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
   `align_lock` also locks the turn).
+- A section view can cut through a model point (`center`): the part's arc centre or edge end
+  there sets the cut; none there names the nearest such points.
 - A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
   the same call: parallel sides, equal ends, and named dimensions of the end diameter and
   the distance between the end centres (a slot held by one fixed constraint read "fully
@@ -72,6 +74,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
   at once.
+- Reverse engineering of pocket floor fillets: the rounded edge between a pocket's floor
+  and its walls (also around rounded pocket corners) is rebuilt sharp and blended after the
+  corner rounds.
 - Reverse engineering of chained edges: fillets on the end-face edges that run around
   rounded corners are rebuilt after the corner rounds (one blend over the whole chain), and
   a block chamfered on every edge gets one chamfer on its sharp edges, corners included.
