@@ -35,7 +35,7 @@ Create a named arrangement of the work assembly as a copy of an existing one (po
 
 **Create assembly** · effect `model` · NX 2406: untested (refused in production)
 
-Add saved parts to the work assembly and constrain them in one call and one solve. a and b: COVER/-z, geometry in the part's own coordinates, no lookups: +z (outermost face that way), +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints set the poses: touch and distance make faces look at each other, align the same way. An empty assembly's first component is fixed. Call again to add more; what is there stays unless it is an a.
+Add saved parts to the work assembly and constrain them in one solve. a and b: COVER/-z, geometry in the part's coordinates: +z (outer face that way), +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints set the poses. touch, distance: faces look at each other; align: same way. Hinge: align axes + touch; align_lock also locks the turn. An empty assembly's first part is fixed. Call again to add; the rest stays unless it is an a.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -159,12 +159,15 @@ Make the work part deformable: its listed expressions may vary per component in 
 
 **Create explosion** · effect `model` · NX 2406: tested; 184 checks in `acceptance/assembly/explosions.json`
 
-Create a named explosion of the work assembly and show it in its work view. placements (as in nx_edit_explosion) move components at once; the others stay assembled.
+Create a named explosion of the work assembly and show it in its work view. auto takes any assembly apart by itself: screws along their axes, parts in assembly order (returned), the fixed or largest one stays. placements (as in nx_edit_explosion) move components, also after auto; the others stay assembled.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `name` | string | required | Object name |
 | `placements` | array[1-1000] of object {component, offset, pose} | optional |  |
+| `auto` | `components` \| `parts` | optional | parts: subassemblies apart too |
+| `spacing` | number | `1.0` | Scales the gaps of auto |
+| `picture` | string | optional | New .png, isometric |
 | `display` | boolean | `true` | Show it in the work view; false keeps the view as it is |
 
 ### `nx_create_explosion_trace`

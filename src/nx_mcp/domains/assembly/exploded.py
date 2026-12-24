@@ -126,6 +126,21 @@ def apply(tx, explosion, placements) -> dict:
     return placed
 
 
+def spread_out(tx, explosion, offsets) -> dict:
+    """:func:`apply` for a new explosion: ``offsets`` is ``{tag: shift}`` in assembly axes.
+    Nothing is exploded yet and no listed component is another's parent, so every base is the
+    assembled pose and nothing has to be read back in between."""
+    api = uf(tx)
+    placed = {}
+    for tag, (_child, component, _names, _hidden) in tree(explosion).items():
+        if tag in offsets:
+            base = structure.pose(component)
+            placed[tag] = pose = shifted(offsets[tag])(base)
+            with native(default="NX_BUILD_FAILED"):
+                api.ExplodeComponent(explosion.Tag, component.Tag, kpose.local_delta(base, pose))
+    return placed
+
+
 def reset(tx, explosion, tags):
     entries = tree(explosion)
     for tag in sorted(tags, key=lambda t: len(entries[t][2])):

@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `775c6c11472743535ae2dc4929a162dc29106a7b748756165a6ef2d56a368d41`.
+Canonical SHA-256 (catalogue evidence): `4c368a5deb01d44a687bbe025cd6d16557c0dbefaed2ad6cc66b04713840d658`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -75,8 +75,8 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_drawing_view | Native-tested | drawing | model | v2406: all variants; 38 checks in acceptance/drawing/view_visibility.json |
 | nx_create_emboss | Native-tested | modeling | model | v2406: all variants; 28 checks in acceptance/modeling/refusals_before_nx.json |
 | nx_create_emboss_body | Native-tested | modeling | model | v2406: tested; 40 checks in acceptance/modeling/input_checks.json |
-| nx_create_explosion | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
-| nx_create_explosion_trace | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_create_explosion | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_create_explosion_trace | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
 | nx_create_extract | Native-tested | assembly | model | v2406: all variants; 79 checks in acceptance/assembly/wave_links.json |
 | nx_create_extrude | Native-tested | modeling | model | v2406: tested; 55 checks in acceptance/modeling/extrude.json |
 | nx_create_face_blend | Native-tested | modeling | model | v2406: tested; 21 checks in acceptance/modeling/face_blend.json |
@@ -187,8 +187,8 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_edit_drawing_table | Native-tested | drawing | model | v2406: all variants; 57 checks in acceptance/drawing/title_block.json |
 | nx_edit_drawing_view | Native-tested | drawing | model | v2406: tested; 38 checks in acceptance/drawing/view_visibility.json |
 | nx_edit_edges | Native-tested | modeling | model | v2406: all variants; 14 checks in acceptance/modeling/sync_edges.json |
-| nx_edit_explosion | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
-| nx_edit_explosion_trace | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_edit_explosion | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_edit_explosion_trace | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
 | nx_edit_face_region | Native-tested | modeling | model | v2406: all variants; 10 checks in acceptance/modeling/sync_region.json |
 | nx_edit_face_relation | Native-tested | modeling | model | v2406: all variants; 36 checks in acceptance/modeling/sync_relate.json |
 | nx_edit_faces | Native-tested | modeling | model | v2406: all variants; 33 checks in acceptance/modeling/sync_edits.json |
@@ -199,7 +199,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_export_bend_list | Native-tested | sheet_metal | file | v2406: tested; 43 checks in acceptance/sheet_metal/default_followers.json |
 | nx_export_bill_of_materials | Experimental | assembly | file | no acceptance evidence: hidden and refused in production |
 | nx_export_drawing | Native-tested | drawing | file | v2406: tested; 19 checks in acceptance/drawing/out_of_date_views.json |
-| nx_export_explosion_animation | Native-tested | assembly | file | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_export_explosion_animation | Native-tested | assembly | file | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
 | nx_export_expressions | Native-tested | modeling | file | v2406: tested; 70 checks in acceptance/modeling/expression_files.json |
 | nx_export_flat_pattern | Native-tested | sheet_metal | file | v2406: tested; 14 checks in acceptance/sheet_metal/inch.json |
 | nx_export_freecad | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
@@ -222,7 +222,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_get_drawing_plan | Experimental | drawing | read | no acceptance evidence: hidden and refused in production |
 | nx_get_drawing_table | Native-tested | drawing | read | v2406: tested; 57 checks in acceptance/drawing/title_block.json |
 | nx_get_drawing_view | Native-tested | drawing | read | v2406: tested; 38 checks in acceptance/drawing/view_visibility.json |
-| nx_get_explosion | Native-tested | assembly | read | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_get_explosion | Native-tested | assembly | read | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
 | nx_get_feature | Native-tested | modeling | read | v2406: tested; 31 checks in acceptance/modeling/results_reported.json |
 | nx_get_kf_rules | Native-tested | parts_files | read | v2406: tested; 56 checks in acceptance/parts_files/kf_rules.json |
 | nx_get_license_borrowing | Experimental | session | read | no acceptance evidence: hidden and refused in production |
@@ -292,7 +292,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_set_component_mass | Native-tested | assembly | model | v2406: tested; 99 checks in acceptance/assembly/weight_management.json |
 | nx_set_component_pose | Native-tested | assembly | model | v2406: all variants; 69 checks in acceptance/assembly/constraint_values.json |
 | nx_set_current_feature | Native-tested | modeling | model | v2406: tested; 40 checks in acceptance/modeling/feature_tree_undo.json |
-| nx_set_explosion_display | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
+| nx_set_explosion_display | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |
 | nx_set_expression | Native-tested | modeling | model | v2406: tested; 40 checks in acceptance/modeling/feature_tree_undo.json |
 | nx_set_feature_order | Native-tested | modeling | model | v2406: tested; 40 checks in acceptance/modeling/feature_tree_undo.json |
 | nx_set_feature_suppression | Native-tested | modeling | model | v2406: tested; 40 checks in acceptance/modeling/feature_tree_undo.json |

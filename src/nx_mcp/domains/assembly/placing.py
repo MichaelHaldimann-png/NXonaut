@@ -89,7 +89,7 @@ def world(pose: Pose, geo: Geo) -> tuple[list[float], list[float]]:
     return geom.add(geom.matvec(r, geo.point), t), geom.matvec(r, geo.direction)
 
 
-def _middle(pose: Pose, geos: Sequence[Geo]) -> tuple[list[float], list[float]]:
+def middle(pose: Pose, geos: Sequence[Geo]) -> tuple[list[float], list[float]]:
     points = [world(pose, g)[0] for g in geos]
     centre = [sum(p[i] for p in points) / len(points) for i in range(3)]
     return centre, world(pose, geos[0])[1]
@@ -104,7 +104,7 @@ def _equations(link: Link, a: Pose, b: Pose) -> list[tuple[list[float], float]]:
     """``(n, miss)`` rows: ``link.a`` must shift by ``miss`` along the unit ``n``."""
     if not link.ga or not link.gb:
         return []
-    (pa, _da), (pb, db) = _middle(a, link.ga), _middle(b, link.gb)
+    (pa, _da), (pb, db) = middle(a, link.ga), middle(b, link.gb)
     kinds = {link.ga[0].kind, link.gb[0].kind}
     delta = geom.sub(pb, pa)
     if link.type == "concentric":
@@ -169,7 +169,7 @@ def _goal(links: Sequence[Link], poses: Mapping[Hashable, Pose]) -> _Goal:
         if way is None:
             continue
         b = poses[link.b]
-        point, direction = _middle(b, link.gb)
+        point, direction = middle(b, link.gb)
         goal.turns.append((list(link.ga[0].direction), direction, way))
         if link.type in AXIAL and link.gb[0].kind != "plane":
             own = [sum(g.point[i] for g in link.ga) / len(link.ga) for i in range(3)]

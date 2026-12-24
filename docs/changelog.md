@@ -5,6 +5,13 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Exploded views by themselves: `nx_create_explosion` with `auto` takes any assembly apart in
+  one call. Screws leave along their axes, parts in the reverse order of assembly (returned),
+  shafts with their bearings stay in line, the fixed or largest part stays put. `picture`
+  writes the isometric view as a PNG.
+- `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
+  cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
+  `align_lock` also locks the turn).
 - Drawings a workshop can make the part from: `nx_create_part_drawing` takes the functional
   surfaces along (`surfaces`): roughness Ra with the process (ground, honed), datum letters,
   and form and position tolerances, also to a common datum A-B; `general_roughness` puts the

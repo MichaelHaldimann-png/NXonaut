@@ -18,7 +18,7 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   engineer's objects made between agent calls: change note, delete refusal),
   `changelog.py` (the per-part change log `<workspace>/nxonaut-changelog/<part>.md`).
 - `kit/`: shared NX know-how, one module per subject (architecture.md 1.4): analysis_objects,
-  args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, curve,
+  args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, clash, curve,
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan, freecad_sketch,
   freecad_form and freecad_formula (FreeCAD files, NX-free), freecad_read, freecad_constraints,
   freecad_expressions and freecad_write (NX to
