@@ -204,6 +204,9 @@ class Centerlines(list):
     def CreateCenterMarkBuilder(self, existing):
         return self.nx.builder("CenterMarkBuilder", existing)
 
+    def CreateCenterline2dBuilder(self, existing):
+        return self.nx.builder("Centerline2dBuilder", existing)
+
 
 def marks_nx():
     nx = notes_nx()
@@ -223,6 +226,31 @@ def marks_nx():
 
     nx.on_commit("CenterMarkBuilder", commit)
     return nx
+
+
+def test_a_shaft_gets_one_axis_between_its_end_circles_seen_edge_on():
+    nx = marks_nx()
+    ends = [arc_edge(nx, (x, 25, 0), 10, normal=(1, 0, 0)) for x in (25, 75)]
+    aside = arc_edge(nx, (75, 40, 0), 10, normal=(1, 0, 0))
+    install_eval(nx, [*ends, aside])
+    made = []
+
+    def commit(b):
+        made.append(b)
+        line = CenterMark("CENTERLINE")
+        line.OwningPart, line.IsOccurrence = nx.part, False
+        line.AnnotationOrigin = point(150, 125, 0.0)
+        nx.dependent[line.Tag] = (1, "SHT1@0")
+        return line
+
+    nx.on_commit("Centerline2dBuilder", commit)
+    ok = run(nx, "nx_create_centerline", view=nx.top.ref, kind="between_edges",
+             objects=[e.ref for e in ends])  # fmt: skip
+    assert ok.ok, ok
+    assert len(made) == 1 and made[0].Point1.SetValue.calls and made[0].Point2.SetValue.calls
+    bad = run(nx, "nx_create_centerline", view=nx.top.ref, kind="between_edges",
+              objects=[ends[0].ref, aside.ref])  # fmt: skip
+    assert bad.error["code"] == "NX_WRONG_GEOMETRY"  # not on one axis
 
 
 def test_center_marks_give_one_origin_each_and_warn_about_a_second_mark():
