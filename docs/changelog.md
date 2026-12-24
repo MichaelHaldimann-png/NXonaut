@@ -6,6 +6,11 @@ Not yet run on live NX: new tools stay hidden until their acceptance scenarios h
 live NX.
 
 **Added**
+- Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
+  parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
+  extrude, then one cut per floor level) and round cross holes in milled and turned parts
+  (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
+  chamfers, drill points and countersinks, undercuts and parts machined from both sides.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,

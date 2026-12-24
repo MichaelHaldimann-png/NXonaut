@@ -50,8 +50,9 @@ def stepped_shaft():
 def test_stepped_shaft_is_one_revolved_half_profile():
     shape = rz.recognise(stepped_shaft())
     assert shape["kind"] == "turned"
-    assert shape["plane"] in ("xz", "yz")
-    (pts,) = shape["loops"]
+    (base,) = shape["features"]
+    assert base["plane"] in ("xz", "yz")
+    (pts,) = base["loops"]
     assert sorted(map(tuple, pts)) == sorted(
         [(0.0, 0.0), (0.0, 10.0), (30.0, 10.0), (30.0, 6.0), (50.0, 6.0), (50.0, 0.0)]
     )
@@ -77,7 +78,7 @@ def test_split_cylinder_halves_and_seams_give_one_segment():
     faces[1] = {**half, "edges": [*half["edges"], seam]}
     faces.append({**half, "edges": [*half["edges"], seam]})
     shape = rz.recognise(faces)
-    assert len(shape["loops"][0]) == 6
+    assert len(shape["features"][0]["loops"][0]) == 6
 
 
 def test_torus_fillet_is_rebuilt_sharp_and_listed():
@@ -89,15 +90,44 @@ def test_torus_fillet_is_rebuilt_sharp_and_listed():
                       minor=2))  # fmt: skip
     shape = rz.recognise(faces)
     assert [b["radius"] for b in shape["blends"]] == [2]
-    assert [30.0, 10.0] in [[round(v, 6) for v in p] for p in shape["loops"][0]]
+    assert [30.0, 10.0] in [[round(v, 6) for v in p] for p in shape["features"][0]["loops"][0]]
 
 
-def test_cross_hole_is_refused_with_its_face():
+def test_a_chamfer_on_a_shaft_is_refused_with_its_face():
     faces = stepped_shaft()
-    faces.append(face(rz.CYLINDER, (0, 0, 15), (1, 0, 0), [], radius=2))
+    faces.append(face(rz.PLANE, (9, 0, 15), (1, 0, 1), []))
     with pytest.raises(rz.Unsupported) as caught:
         rz.recognise(faces)
     assert 5 in caught.value.faces
+
+
+def cross_hole(at, axis, radius, half, edges):
+    """A concave full cylinder (a hole) along ``axis`` through ``at``, ``half`` long each way."""
+    lo = [at[k] - (half if axis[k] else radius) for k in range(3)]
+    hi = [at[k] + (half if axis[k] else radius) for k in range(3)]
+    f = face(rz.CYLINDER, at, axis, edges, radius=radius)
+    f.update(sense=-1, box=lo + hi)
+    return f
+
+
+def test_cross_hole_in_a_shaft_becomes_a_cut_across_it():
+    faces = stepped_shaft()
+    outline = [{"kind": "other", "start": [10, 0, 15], "end": [10, 0, 15], "tag": 901},
+               {"kind": "other", "start": [-10, 0, 15], "end": [-10, 0, 15], "tag": 902}]  # fmt: skip
+    faces[1]["edges"] = [*faces[1]["edges"], *outline]  # the hole cuts the D20 cylinder
+    faces.append(cross_hole((0, 0, 15), (1, 0, 0), 2, 10, outline))
+    shape = rz.recognise(faces)
+    assert shape["kind"] == "turned"
+    base, hole = shape["features"]
+    assert hole["op"] == "cut" and hole["plane"] == "yz"
+    assert hole["circles"] == [{"center": [0.0, 15.0], "radius": 2}]
+    assert math.isclose(hole["length"], 20) and hole["origin"] == [-10.0, 0.0, 0.0]
+    steps = rz.plan(shape, "SHAFT")
+    cut = steps[-1]["arguments"]
+    assert cut["combine"] == {"operation": "subtract", "targets": ["$4.data.bodies.0"]}
+    assert steps[5]["arguments"]["name"] == "SHAFT_1"
+    assert steps[5]["arguments"]["curves"] == [{"type": "circle", "center": [0.0, 15.0],
+                                               "radius": 2.0}]  # fmt: skip
 
 
 def plate(with_hole=True, rounded=False):
@@ -130,8 +160,9 @@ def plate(with_hole=True, rounded=False):
 def test_plate_with_hole_is_one_extrude():
     shape = rz.recognise(plate())
     assert shape["kind"] == "prismatic"
-    assert shape["plane"] == "xy" and math.isclose(shape["length"], 5)
-    assert shape["circles"] == [{"center": [10.0, 10.0], "radius": 3.0}]
+    (base,) = shape["features"]
+    assert base["plane"] == "xy" and math.isclose(base["length"], 5)
+    assert base["circles"] == [{"center": [10.0, 10.0], "radius": 3.0}]
     steps = rz.plan(shape)
     assert steps[-1]["tool"] == "nx_create_extrude"
     assert steps[-1]["arguments"]["end"] == 5.0
@@ -147,16 +178,66 @@ def test_plate_with_hole_is_one_extrude():
 def test_rounded_corner_comes_back_sharp():
     shape = rz.recognise(plate(with_hole=False, rounded=True))
     assert shape["kind"] == "prismatic"
-    assert len(shape["loops"][0]) == 4
+    assert len(shape["features"][0]["loops"][0]) == 4
     assert shape["blends"][0]["radius"] == 4
     assert shape["blends"][0]["corner"] == [40.0, 20.0, 0.0]
 
 
-def test_three_cap_levels_are_refused():
-    faces = plate()  # the hole fixes the direction to z
-    faces.append(face(rz.PLANE, (0, 0, 3), Z, []))
-    with pytest.raises(rz.Unsupported, match="levels"):
+def pocket(faces, floor=3.0, box=(10, 5, 30, 15), corner=None):
+    """A pocket from the top down to ``floor`` (the plate is 5 thick)."""
+    x0, y0, x1, y1 = box
+    pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    edges = [line((*pts[i], floor), (*pts[(i + 1) % 4], floor)) for i in range(4)]
+    if corner:  # round the (x1, y1) corner
+        r = corner
+        edges[1] = line((x1, y0, floor), (x1, y1 - r, floor))
+        edges[2] = line((x1 - r, y1, floor), (x0, y1, floor))
+        edges.insert(2, arc((x1, y1 - r, floor), (x1 - r, y1, floor), (x1 - r, y1 - r, floor), r))
+    faces.append(face(rz.PLANE, (x0, y0, floor), Z, edges))
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1], strict=True):
+        faces.append(face(rz.PLANE, (ax, ay, floor), [by - ay, -(bx - ax), 0], []))
+    return faces
+
+
+def test_a_pocket_becomes_a_cut_from_its_floor_to_the_top():
+    shape = rz.recognise(pocket(plate(), corner=2))
+    assert shape["kind"] == "prismatic"
+    base, cut = shape["features"]
+    assert base["op"] == "extrude" and math.isclose(base["length"], 5)
+    assert cut["op"] == "cut" and math.isclose(cut["length"], 2)
+    assert cut["origin"] == [0.0, 0.0, 3.0] and cut["direction"] == [0.0, 0.0, 1.0]
+    assert sorted(map(tuple, cut["loops"][0])) == [(10, 5), (10, 15), (30, 5), (30, 15)]
+    assert shape["blends"] == [{"radius": 2, "corner": [30.0, 15.0, 3.0], "face": 7}]
+    steps = rz.plan(shape)
+    assert [s["tool"] for s in steps].count("nx_create_extrude") == 2
+    assert steps[-1]["arguments"]["combine"]["targets"] == ["$4.data.bodies.0"]
+
+
+def test_a_part_machined_from_below_builds_downwards():
+    faces = pocket(plate(), floor=3.0)
+    for f in faces:  # mirror z: the pocket now opens downwards
+        f["point"] = [f["point"][0], f["point"][1], 5 - f["point"][2]]
+        f["dir"] = [f["dir"][0], f["dir"][1], -f["dir"][2]]
+        for e in f["edges"]:
+            for k in ("start", "end", "center"):
+                if k in e:
+                    e[k] = [e[k][0], e[k][1], 5 - e[k][2]]
+    shape = rz.recognise(faces)
+    base, cut = shape["features"]
+    assert base["direction"] == [0.0, 0.0, -1.0] and base["origin"] == [0.0, 0.0, 5.0]
+    assert math.isclose(cut["length"], 2) and cut["origin"] == [0.0, 0.0, 2.0]
+
+
+def test_undercuts_and_chamfers_are_refused():
+    faces = pocket(plate())
+    faces.append(face(rz.PLANE, (0, 0, 1), (0, 0, -1), []))  # a face facing down at z=1
+    with pytest.raises(rz.Unsupported, match="one side"):
         rz.recognise(faces)
+    faces = plate()
+    faces.append(face(rz.PLANE, (0, 0, 5), (1, 1, 1), []))  # a corner chamfer
+    with pytest.raises(rz.Unsupported) as caught:
+        rz.recognise(faces)
+    assert len(faces) - 1 in caught.value.faces
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +267,7 @@ def test_tool_refuses_other_shapes_and_names_the_faces(monkeypatch):
     nx = modeling_nx()
     body = nx.block(40, 20, 5)
     faces = stepped_shaft()
-    faces.append(face(rz.CYLINDER, (0, 0, 15), (1, 0, 0), [], radius=2))
+    faces.append(face(rz.PLANE, (9, 0, 15), (1, 0, 1), []))  # a chamfer
     monkeypatch.setattr(rz, "read_faces", lambda tx, b: faces)
     bad = run(nx, "nx_create_features_from_body", body=body.ref)
     assert bad.error["code"] == "NX_UNSUPPORTED_GEOMETRY"
@@ -200,7 +281,7 @@ def test_tool_lists_bodies_it_cannot_rebuild_and_rebuilds_the_rest(monkeypatch):
     nx = modeling_nx()
     good, bad = nx.block(40, 20, 5), nx.block(10, 10, 10, origin=(100, 0, 0))
     cross = stepped_shaft()
-    cross.append(face(rz.CYLINDER, (0, 0, 15), (1, 0, 0), [], radius=2))
+    cross.append(face(rz.PLANE, (9, 0, 15), (1, 0, 1), []))  # a chamfer
     by_body = {int(good.Tag): plate(), int(bad.Tag): cross}
     monkeypatch.setattr(rz, "read_faces", lambda tx, b: by_body[int(b.Tag)])
     ok = run(nx, "nx_create_features_from_body", bodies=[good.ref, bad.ref], build=False,
