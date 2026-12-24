@@ -790,7 +790,9 @@ Added after the design and listed only in the [tool reference](../tools.md), by 
   a sheet, e.g. a logo).
 - **sheet_metal:** `nx_get_bend_list` and `nx_export_bend_list` (CSV).
 - **display:** visual (render) materials `nx_list_visual_materials`,
-  `nx_get_visual_material`, `nx_set_visual_material`; `nx_get_true_shading`,
+  `nx_get_visual_material`, `nx_set_visual_material`, `nx_set_looks` (everyday looks such
+  as chrome on a whole assembly in one call), `nx_capture_studio_views` (Studio pictures
+  from several directions in one call); `nx_get_true_shading`,
   `nx_set_true_shading`; decals `nx_create_decal` and `nx_delete_decal`; scene lights
   `nx_list_lights`, `nx_set_light` (switch, intensity, colour, placement) and
   `nx_set_lighting_preset`.

@@ -15,6 +15,16 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   at), and positions and angles come back without naming points first.
 - `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
   cranks) and leaves their joints free to move.
+- Realistic materials in one call: `nx_set_looks` gives a part or a whole assembly looks such
+  as chrome, brushed steel, cast iron, rubber or red paint, by ref or by component name
+  (`SCREW*`), with one look for the `rest`. The materials come from the library of the
+  installed NX; components take them in the assembly, so their files stay unmodified.
+  `nx_set_true_shading` says when it hides them.
+  `nx_set_visual_material` understands the same everyday words.
+- Studio pictures from several directions in one call: `nx_capture_studio_views` renders up to
+  12 views (named directions, own directions, close-ups on components) in the Studio style, without
+  edge lines and view triad, lit from all sides and with fine facets, on a plain
+  colour, a gradient or an own PNG image, and puts the engineer's camera and style back.
 - Reverse engineering builds each sketch in one `nx_create_sketch` call (curves,
   constraints, dimensions and finish) instead of four.
 - Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time

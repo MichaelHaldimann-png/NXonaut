@@ -1,4 +1,15 @@
 {
+  "nx_capture_studio_views": {
+    "v2512": {
+      "checks": 25,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T12:20:45Z",
+      "scenario": "acceptance/display/looks.json",
+      "scenario_sha256": "cadef6dfd1ec8ca3cff3663345b59593bda6901d65e80affc2400b5a7a51a5dd",
+      "source_sha256": "ebd533269e4db0f8e789b0a73b4f952d174ecdbbecef119b2af12b439e8fbd8e",
+      "variants": []
+    }
+  },
   "nx_capture_view": {
     "v2406": {
       "checks": 65,
@@ -212,6 +223,17 @@
       "scenario": "acceptance/display/lights_background.json",
       "scenario_sha256": "4daa1a76f84937b9197284af9672b7d444c25a868b4a03d5933820191c79d663",
       "source_sha256": "e4d1fd71524675dd7b3e7b8681da3696d6da6861bedcd71e989c29bdfa30beee",
+      "variants": []
+    }
+  },
+  "nx_set_looks": {
+    "v2512": {
+      "checks": 25,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T12:20:45Z",
+      "scenario": "acceptance/display/looks.json",
+      "scenario_sha256": "cadef6dfd1ec8ca3cff3663345b59593bda6901d65e80affc2400b5a7a51a5dd",
+      "source_sha256": "d6b48929905f4b483d1cafc377028bee3f0662e7546ce6efd61bf8a7d0ddaa38",
       "variants": []
     }
   },
