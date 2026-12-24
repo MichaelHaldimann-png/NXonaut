@@ -126,8 +126,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
   missing parts parametrically beside the assembly, places and constrains them.
   `equal_holes` fills a whole hole pattern; `insert: false` only shows the choice. Threads
-  are not modelled. Acceptance: `assembly/fasteners`, run on
-  live NX 2512.
+  are not modelled. A standard part made once and saved is
+  copied into the next assembly instead of being modelled again. Acceptance:
+  `assembly/fasteners`, run on live NX 2512.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).

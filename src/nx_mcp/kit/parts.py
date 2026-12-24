@@ -86,6 +86,17 @@ from nx_mcp.core.errors import fail
 from nx_mcp.core.references import deleted
 from nx_mcp.kit import drawing
 
+# ``fn(tx, part)`` hooks run after a part was saved and its save verified.
+SAVED_HOOKS: list = []
+
+
+def saved(tx, part) -> None:
+    """Run every :data:`SAVED_HOOKS` hook for a saved ``part``; the save stands whatever
+    they do."""
+    for hook in list(SAVED_HOOKS):
+        with contextlib.suppress(Exception):
+            hook(tx, part)
+
 
 def file_of(part) -> str:
     """The part's full path ('' for None or a part NX has no file name for).
