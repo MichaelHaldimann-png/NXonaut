@@ -15,6 +15,22 @@ and `workspace`. It runs under one undo mark named after the intent: if it raise
 answer carries the traceback. The NX panel shows "Custom Script" and the intent. Reusable
 code is saved with `nx_save_snippet` to `.nxonaut/snippets/` and found by `nx_find_tools`.
 
+**Built-in recipes.** Common parts come in one call, built from NXonaut's own tools with
+fully constrained sketches and named expressions (edit them later like any NX part):
+
+| Snippet | Arguments | Builds |
+|---|---|---|
+| `shaft` | `sections` `[[diameter, length], ...]` | stepped shaft, half profile revolved about X |
+| `plate` | `length`, `width`, `thickness`, optional `holes` (`diameter` or `thread`, `positions` or `grid`, `counterbore`) | plate with a hole pattern |
+| `flange` | `outer`, `bore`, `thickness`, optional `bolts` (`count`, `pitch`, `diameter` or `thread`) | round flange with bolt circle |
+
+```json
+{"tool": "nx_run_journal", "intent": "Shaft 20/30/16",
+ "arguments": {"snippet": "shaft", "args": {"sections": [[20, 30], [30, 50], [16, 20]]}}}
+```
+
+A snippet you save under the same name replaces the built-in one.
+
 **Safety.** Scripts are on by default. Turn them off with `NXONAUT_ALLOW_SCRIPTS=0` or with
 `{"allow_scripts": false}` in `<workspace>/.nxonaut/config.json`. While a script runs, a guard
 refuses processes, the network, `ctypes` and files outside the workspace, and every run is
