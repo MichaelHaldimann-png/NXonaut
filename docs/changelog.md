@@ -53,6 +53,13 @@ live NX.
   Plain modelling, no NX Routing licence. Listed once its acceptance scenario
   (`modeling/cable`) has run on live NX.
 
+**Fixed**
+- `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no
+  `os.__file__`. The script tools (`nx_run_journal`, `nx_save_snippet`) have now passed on
+  live NX 2512 and are offered; turn scripts off with `NXONAUT_ALLOW_SCRIPTS=0`.
+- An NX build counts as tested only once most tools have run on it. Until then it keeps the
+  undo self-test and the read-only mode, also for the few tools already tested there.
+
 ## 1.4.0 (2026-12-21)
 
 Not yet run on live NX: tested on the simulated NX only.

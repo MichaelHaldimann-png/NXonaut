@@ -246,8 +246,7 @@ def environment():
 
         build = detect_nx_version(NXOpen.Session.GetSession())
         key = evidence.build_key(build)
-        tested = {b for builds in evidence.load().values() for b in builds}
-        if key in tested:
+        if evidence.known_build(key):
             status = "tested"
         else:
             status = "not tested by NX MCP: see the support policy in README.md"
