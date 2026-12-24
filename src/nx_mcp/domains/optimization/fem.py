@@ -50,8 +50,10 @@ NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; confirmed on live NX
   ``CreateResultAccess(...).AskMinMaxLocation()`` (location, min, max, min id, max id,
   min sub id, max sub id): a nodal maximum's id is a node index, an element-nodal one's sub
   id; an element maximum is placed at its nodes' centre (``AskElementNodes``,
-  ``AskNodeCoordinates``). Nastran writes stresses at element centres (``CENTER``), so
-  the peak is a little below a hand value at a sharp root (27 vs 30 MPa on the test bar).
+  ``AskNodeCoordinates``). Stresses are requested at element corners ("Stress -
+  Location" 1: ``STRESS(...,CORNER)``) and read from the element-nodal result type: at the
+  centres a coarse automatic mesh read 28 instead of 60 MPa at a clamped root. NX's
+  automatic element size is capped at half the body's smallest extent.
 """
 
 from __future__ import annotations
@@ -67,7 +69,7 @@ from nx_mcp.core.errors import fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import AxisName, BodyRef, Doc, FaceRef, Items, Length, PathTo, Range, Vec3
 from nx_mcp.domains.optimization import common
-from nx_mcp.kit import files, licenses, massprops, parts, readback, select, units
+from nx_mcp.kit import files, licenses, massprops, measure, parts, readback, select, units
 
 # CAE licenses (NXOpen reference of the constraint classes: nx_masterfem or nx_design_sim).
 LICENSES = (  # any one: the live probe names the one a Simcenter seat serves
@@ -96,6 +98,7 @@ DESCRIPTORS = {
     "pressure": ("2DPressureLoad", "PressureLoad", "Pressure", "pressure"),
     "gravity": ("gravity", "Gravity", "gravityLoad"),
 }
+STRESS_LOCATION, CORNER = "Stress - Location", 1  # output request: STRESS(...,CORNER)
 READY = frozenset({"fixed", "pinned", "force"})  # names NX 2512 takes (module notes)
 # Property names: the candidates first, then any listed property whose name holds a key
 # word (``BasePropertyTable.GetPropertyCount`` / ``GetPropertyNameByIndex``).
@@ -318,11 +321,15 @@ def _unit_named(part, name):
     return part.UnitCollection.FindObject(name)
 
 
-def _mesh(tx, fem, cae_body, element, size):
+def _mesh(tx, fem, cae_body, element, size, thinnest=None):
+    """Mesh the CAE body; NX's automatic size, at most half the body's smallest extent
+    (``thinnest``, mm), so a thin part has two elements through its thickness."""
     cae = _cae(tx)
     manager = fem.BaseFEModel.MeshManager
     if size is None:
         size = float(manager.GetAutoElementSize([cae_body]))
+        if thinnest:
+            size = min(size, thinnest / 2)
     builder = manager.CreateMesh3dTetBuilder(cae.Mesh3d.Null)
     try:
         builder.ElementType.ElementTypeName = ELEMENTS[element]
@@ -528,6 +535,8 @@ def _peak(tx, sim, result, quantity, component, unit_name):
                  if getattr(t, "Quantity", None) == quantity]  # fmt: skip
     if not types:
         return None, None
+    corners = [t for t in types if getattr(t, "Location", None) == cae.Result.Location.ElementNodal]
+    types = corners or types  # corner stresses, never the element centres when NX has both
     parameters = manager.CreateResultParameters()
     parameters.SetGenericResultType(types[0])
     parameters.SetResultComponent(component)
@@ -634,6 +643,10 @@ def nx_run_fem_analysis(
         licenses.require(tx, LICENSES, "Simcenter FEM is not licensed on this NX seat",
                          hint=LICENSE_HINT)  # fmt: skip
         size_mm = None if element_size is None else float(element_size) * units.MM_PER[unit]
+        thinnest = None
+        with contextlib.suppress(Exception):  # no box: NX's automatic size as it is
+            low, high = measure.bounds(tx, solid)
+            thinnest = min(b - a for a, b in zip(low, high, strict=True)) * units.MM_PER[unit]
     started = time.monotonic()
     session_parts = tx.session.Parts
     display, work = session_parts.Display, session_parts.Work
@@ -651,7 +664,7 @@ def nx_run_fem_analysis(
             _finalize_fem(tx, fem, master, solid)
             cae_body = _polygon_body(fem, solid)
             tx.checkpoint(1, STEPS)
-            size = _mesh(tx, fem, cae_body, ELEMENT, size_mm)
+            size = _mesh(tx, fem, cae_body, ELEMENT, size_mm, thinnest)
             nodes, elements = _counts(fem)
             by_face = _cae_faces(fem, cae_body)
         tx.checkpoint(2, STEPS)
@@ -679,6 +692,9 @@ def nx_run_fem_analysis(
             requests = sim.ModelingObjectPropertyTables.CreateModelingObjectPropertyTable(
                 "Structural Output Requests", " - ".join(SOLVER), SOLVER[0],
                 "Structural Output Requests1", 1)  # fmt: skip
+            # Stresses at the element corners: at the centres a coarse mesh reads a root
+            # stress at half its value (28 instead of 60 MPa on the test bar), unsafe.
+            requests.PropertyTable.SetIntegerPropertyValue(STRESS_LOCATION, CORNER)
             solution.PropertyTable.SetNamedPropertyTablePropertyValue("Output Requests", requests)
             occurrence = simulation.Femodel
         for i, (support, faces) in enumerate(zip(supports, held, strict=True)):

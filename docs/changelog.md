@@ -7,6 +7,8 @@
   property names, the solve manager and Nastran's output requests are the ones NX takes;
   node and element counts and where the peaks sit are read back. Pressure and gravity loads
   are refused before NX for now (NX did not take any name tried for them).
+  Stresses are read at the element corners and NX's automatic element size is capped at
+  half the body's smallest extent: a coarse mesh read only half the stress at a clamped root.
 - NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
   display and work part reads there ("Part file is not a .prt file"), which failed every
   call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to

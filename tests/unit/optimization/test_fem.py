@@ -44,6 +44,7 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     solution = sim.solutions[0]
     assert solution.requests[0] == "Output Requests"  # else Nastran writes no results
     assert solution.requests[1].kind == "Structural Output Requests"
+    assert solution.requests[1].values == {"Stress - Location": 1}  # CORNER
     assert nx.solve_session is nx.session  # NX's own session, not the wrapper
     calls = dict(fem.created.calls)
     assert calls["SetCadData"] == (master, "") and calls["SetAutoGenIdeal"] == (False,)
@@ -158,3 +159,11 @@ def test_fem_names_the_listed_properties_when_none_fits():
     *_rest, bad = _call(nx)
     assert bad.error["code"] == "NX_UNSUPPORTED_OPTION"
     assert bad.error["details"]["listed"] == ["Something"]
+
+
+def test_fem_auto_size_gives_two_elements_through_the_thickness(monkeypatch):
+    nx = fem_nx()
+    monkeypatch.setattr(fem_module.measure, "bounds", lambda tx, body: ([0, 0, 0], [100, 20, 6]))
+    *_rest, ok = _call(nx)
+    assert ok.ok, ok
+    assert ok.data["element_size"] == 3.0  # NX's 4.0, capped at half of 6 mm

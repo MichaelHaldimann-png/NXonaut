@@ -161,7 +161,9 @@ def _sim(nx, part):
         return made
 
     def request_table(kind, solver, language, name, label):
-        return NS(kind=kind, solver=solver, Name=name)
+        values = {}
+        table = NS(SetIntegerPropertyValue=lambda n, v: values.__setitem__(n, v))
+        return NS(kind=kind, solver=solver, Name=name, values=values, PropertyTable=table)
 
     part.FinalizeCreation = finalize
     part.ModelingObjectPropertyTables = NS(CreateModelingObjectPropertyTable=request_table)
@@ -196,8 +198,12 @@ def _file_new(nx):
 
 
 def _result_types(nx):
+    """As NX 2512 after a CORNER request: stress at element centres listed first."""
     quantity = nx.nx.CAE.Result.Quantity
-    return [NS(Quantity=quantity.Stress), NS(Quantity=quantity.Displacement)]
+    where = nx.nx.CAE.Result.Location
+    return [NS(Quantity=quantity.Stress, Location=where.Element, centre=True),
+            NS(Quantity=quantity.Stress, Location=where.ElementNodal),
+            NS(Quantity=quantity.Displacement, Location=where.Nodal)]  # fmt: skip
 
 
 def fem_nx():
@@ -250,6 +256,8 @@ def fem_nx():
     def access(result, parameters):
         quantity = parameters.type.Quantity
         peak, node = nx.cae_peaks[quantity]
+        if getattr(parameters.type, "centre", False):
+            peak = peak / 2  # what a coarse mesh reads at the element centres
         where = nx.peak_locations[quantity]
         if where == "Nodal":  # (location, min, max, min id, max id, min sub id, max sub id)
             found = (location.Nodal, 0.0, peak, 1, node, -1, -1)
