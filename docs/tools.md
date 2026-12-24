@@ -3968,14 +3968,16 @@ Diagnose a sketch's constraints. Under-constrained: free lists every curve not f
 
 **Create sketch** · effect `model` · NX 2406: tested (all variants); 26 checks in `acceptance/sketch/sketch_one_call.json`
 
-Create a sketch on a principal plane, a planar face or datum plane, or normal to an edge path. It stays open (parked: deactivated between calls) for the sketch tools; curves and finish make a profile in one call (loops reports closure): each closed loop is a region, a loop inside another makes a hollow profile. Finish before modeling. Default name: SKETCH_000, SKETCH_001...
+Create a sketch on a principal plane, planar face or datum plane, or normal to an edge path. Open (parked) for the sketch tools; curves, constraints, dimensions, finish: a fully constrained profile in one call. A closed loop is a region; one inside, a hole.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `placement` | object {principal, origin, x_axis} or object {on, x_direction} or object {path, help_point, percent, orienting_face, reverse_normal, reverse_axis} or string | required | 'xy' \| {principal, origin?, x_axis?} \| {on, x_direction?} \| {path, help_point..} |
 | `name` | string | optional | Object name |
-| `curves` | array[1-100] of object | optional | Profile: nx_create_sketch_curves items, e.g. {type: polyline, points} |
-| `finish` | boolean | `false` | Finish the sketch after the curves, ready for modeling |
+| `curves` | array[1-100] of object | optional | nx_create_sketch_curves items |
+| `constraints` | List | optional | nx_create_sketch_constraints items; $2: curves[2] |
+| `dimensions` | List | optional | nx_create_sketch_dimensions items |
+| `finish` | boolean | `false` | Finish it, ready for modeling |
 
 ### `nx_create_sketch_constraints`
 

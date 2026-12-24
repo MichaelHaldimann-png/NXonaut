@@ -104,7 +104,9 @@ SCHEMA_OVERHEAD, SCHEMA_OVERHEAD_MEAN = 250, 85
 # -- Per task ----------------------------------------------------------------------------
 # A typical modeling task's discovery: the overview, three searches and four schemas in one
 # fetch (TYPICAL_FINDS, TYPICAL_SCHEMAS). 2026-10-13: 12,202 characters, about 3.2K tokens.
-TYPICAL_TASK = 13_650
+# 2026-12-24: 13,800 for nx_create_sketch's constraints and dimensions (one call instead of
+# four per sketch; about 60 characters of schema, Windows counts about 80 more).
+TYPICAL_TASK = 13_800
 
 # One task per query, as agents search (budget review 2026-10-13): a word, two words, a
 # typo, a multi-task sentence, words of other CAD systems.

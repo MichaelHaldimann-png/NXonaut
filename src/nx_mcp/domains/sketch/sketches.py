@@ -159,6 +159,8 @@ class SketchData(TypedDict, total=False):
     curves: Annotated[list[result.Row], Doc("The created curves, in order (with curves)")]
     loops: Annotated[list[sketch_curves.Loop], Doc("Connected curve chains (with curves)")]
     fully_constrained: Annotated[bool, Doc("With finish: no degree of freedom left")]
+    constraints: Annotated[list, Doc("With constraints: nx_create_sketch_constraints rows")]
+    dimensions: Annotated[list, Doc("With dimensions: nx_create_sketch_dimensions rows")]
 
 
 def _create_summary(a, say):
@@ -371,18 +373,31 @@ def nx_create_sketch(
     curves: Annotated[
         list[Annotated[dict, Json(max_keys=8, max_chars=8000)]],
         Items(1, 100),
-        Doc("Profile: nx_create_sketch_curves items, e.g. {type: polyline, points}"),
+        Doc("nx_create_sketch_curves items"),
     ]
     | None = None,
-    finish: Annotated[bool, Doc("Finish the sketch after the curves, ready for modeling")] = False,
+    constraints: Annotated[
+        list[Annotated[dict, Json(max_keys=8, max_chars=2000)]],
+        Items(1, 200),
+        Doc("nx_create_sketch_constraints items; $2: curves[2]"),
+    ]
+    | None = None,
+    dimensions: Annotated[
+        list[Annotated[dict, Json(max_keys=8, max_chars=2000)]],
+        Items(1, 200),
+        Doc("nx_create_sketch_dimensions items"),
+    ]
+    | None = None,
+    finish: Annotated[bool, Doc("Finish it, ready for modeling")] = False,
 ) -> SketchData:
-    """Create a sketch on a principal plane, a planar face or datum plane, or normal to an edge
-    path. It stays open (parked: deactivated between calls) for the sketch tools; curves and
-    finish make a profile in one call (loops reports closure): each closed loop is a region,
-    a loop inside another makes a hollow profile. Finish before modeling. Default name:
-    SKETCH_000, SKETCH_001..."""
+    """Create a sketch on a principal plane, planar face or datum plane, or normal to an edge
+    path. Open (parked) for the sketch tools; curves, constraints, dimensions, finish: a
+    fully constrained profile in one call. A closed loop is a region; one inside, a hole."""
     where = normal_placement(placement)
     plans = sketch_curves.check_curves(curves) if curves else []
+    if (constraints or dimensions) and not plans:
+        fail("NX_INVALID_ARGUMENT", "constraints and dimensions go with curves",
+             field="/constraints" if constraints else "/dimensions")  # fmt: skip
     want = _principal_frame(where) if "principal" in where else None
     with tx.checks():  # refusals before anything is built: not_started
         if name:
@@ -424,6 +439,24 @@ def nx_create_sketch(
             raise
         data["curves"] = [r["curve"] for r in made["curves"]]
         data["loops"] = made["loops"]
+        ids = [row["id"] for row in data["curves"]]
+        try:
+            for tool_name, items, key in (
+                ("nx_create_sketch_constraints", constraints, "constraints"),
+                ("nx_create_sketch_dimensions", dimensions, "dimensions"),
+            ):
+                if items:
+                    args = {"sketch": data["sketch"]["id"], key: _curve_slots(items, ids, key)}
+                    try:
+                        child = tx.run(tool_name, args, mode="batch")
+                    except NXError as error:  # name this call's field, not a batch step's
+                        error.field = re.sub(r"^/operations/[0-9]+/arguments", "",
+                                             error.field or "") or "/" + key  # fmt: skip
+                        raise
+                    data[key] = child.get("data", {}).get(key, [])  # type: ignore[literal-required]
+        except BaseException:
+            _leave(tx, sketch)
+            raise
     if finish:
         data.update(_constraint_note(tx, sketch))  # type: ignore[typeddict-item]
         _deactivate(tx, sketch)
@@ -434,6 +467,28 @@ def nx_create_sketch(
         readback.expect(tx.session.ActiveSketch is None, "parked")
         data["parked"] = True
     return data
+
+
+SLOT = re.compile(r"^\$([0-9]+)$")
+
+
+def _curve_slots(items, ids: list[str], key: str):
+    """``items`` with every ``"$n"`` replaced by the id of the n-th curve this call made."""
+
+    def walk(value, path):
+        if isinstance(value, str) and (m := SLOT.match(value)):
+            n = int(m.group(1))
+            if n >= len(ids):
+                fail("NX_INVALID_ARGUMENT", f"{value}: the call made {len(ids)} curves "
+                     f"($0..${len(ids) - 1})", field=path)  # fmt: skip
+            return ids[n]
+        if isinstance(value, dict):
+            return {k: walk(v, f"{path}/{k}") for k, v in value.items()}
+        if isinstance(value, list):
+            return [walk(v, f"{path}/{i}") for i, v in enumerate(value)]
+        return value
+
+    return walk(list(items), "/" + key)
 
 
 # NX 2406: "Sketch already exists with specified name" when a sketch is named after another.

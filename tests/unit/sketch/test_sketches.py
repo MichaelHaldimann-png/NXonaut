@@ -403,3 +403,37 @@ def test_finishing_nothing_says_so_and_commits_nothing():
     sk = nx.sketch(active=True)
     done = run(nx, "nx_finish_sketch", sketch=sk.ref)
     assert done.ok and any("no curves" in w["message"] for w in done.warnings), done
+
+
+def test_one_call_makes_a_constrained_dimensioned_finished_profile():
+    """curves, constraints and dimensions ('$n' = the n-th curve made) and finish in one
+    call instead of four (rebuild and fastener threads, 2026-12-24)."""
+    nx = sketch_nx()
+    ok = run(
+        nx,
+        "nx_create_sketch",
+        placement={"principal": "xy"},
+        curves=[
+            {"type": "polyline", "points": [[0, 0], [40, 0], [40, 20], [0, 20]], "closed": True}
+        ],  # fmt: skip
+        constraints=[
+            {"type": "fixed", "points": [{"curve": "$0", "point": "start"}]},
+            {"type": "horizontal", "curves": ["$0"]},
+            {"type": "horizontal", "curves": ["$2"]},
+            {"type": "vertical", "curves": ["$1"]},
+            {"type": "vertical", "curves": ["$3"]},
+        ],
+        dimensions=[
+            {"kind": "length", "first": "$0", "value": 40, "name": "plate_l"},
+            {"kind": "length", "first": "$1", "value": 20, "name": "plate_w"},
+        ],
+        finish=True,
+    )
+    assert ok.ok, ok
+    assert len(ok.data["constraints"]) == 5 and len(ok.data["dimensions"]) == 2
+    assert ok.data["active"] is False and ok.data["free_curves"] == 0
+    bad = run(nx, "nx_create_sketch", placement={"principal": "xy"},
+              curves=[{"type": "line", "start": [0, 0], "end": [1, 0]}],
+              dimensions=[{"kind": "length", "first": "$5", "value": 1}])  # fmt: skip
+    assert not bad.ok and bad.error["field"].startswith("/dimensions/0/first"), bad
+    assert bad.mutation_outcome == "rolled_back", bad
