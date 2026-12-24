@@ -18,6 +18,11 @@ live NX.
   needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
   executed. Acceptance:
   `parts_files/import_freecad*`.
+- `nx_create_part_variants`: several new parts from one parametric part and a list or CSV
+  table of expression values. Each variant is a copy of the saved file, updated, checked
+  and saved; the source part stays unchanged. The result compares size, volume and mass
+  with the source, also as a CSV file. A variant NX cannot build is listed with its error
+  and leaves no file. Acceptance: `parts_files/part_variants`.
 - `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
   holes in line through the assembly, reads the size (M3-M20, ISO 273 or tap drill), picks
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
