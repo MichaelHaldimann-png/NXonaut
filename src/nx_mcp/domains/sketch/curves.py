@@ -47,10 +47,14 @@ from nx_mcp.kit import sketch as ksketch
 # Curve items: one flat schema in the listing, one sub-schema per type
 
 
-class LineCurve(TypedDict):
+class _Line(TypedDict):
     type: Literal["line"]
     start: Point2
     end: Point2
+
+
+class LineCurve(_Line, total=False):
+    construction: Annotated[bool, Doc("nx_create_sketch: a centreline or reference line")]
 
 
 Diameter = Annotated[Size, Doc("Instead of radius")]
@@ -811,9 +815,17 @@ def _connect(tx, sk, plans, made) -> int:
     return count
 
 
-def add_curves(tx, sketch, plans, construction=False, connect=False, keep=False) -> CurvesData:
+def construction_items(curves) -> frozenset[int]:
+    """The items of ``curves`` (nx_create_sketch) that are construction lines."""
+    return frozenset(i for i, item in enumerate(curves or []) if item.get("construction"))
+
+
+def add_curves(
+    tx, sketch, plans, construction=False, connect=False, keep=False, helpers=frozenset()
+) -> CurvesData:
     """Create planned curves in ``sketch`` (a ref or live sketch, activated for the call
     unless already active), join and read them back; ``loops`` covers the whole sketch.
+    ``helpers`` are the items that become construction curves (``construction``: all).
     ``connect`` also joins coinciding ends of separate items; ``keep`` keeps what the
     call added for the compensating undo (``undo.note``)."""
     with ksketch.editing(tx, sketch) as sk:
@@ -830,8 +842,11 @@ def add_curves(tx, sketch, plans, construction=False, connect=False, keep=False)
         with native(default="NX_UPDATE_FAILED"):
             sk.sketch.Update()
         flat = [c for group in made for c in group]
-        if construction:
-            ksketch.set_construction(tx, flat, True)
+        reference = [
+            c for i, group in enumerate(made) for c in group if construction or i in helpers
+        ]
+        if reference:
+            ksketch.set_construction(tx, reference, True)
         rows = []
         for i, ((prims, _join_kind), group) in enumerate(zip(plans, made, strict=True)):
             for k, (prim, curve) in enumerate(zip(prims, group, strict=True)):
@@ -839,8 +854,9 @@ def add_curves(tx, sketch, plans, construction=False, connect=False, keep=False)
                 _check(prim, row, f"curves/{i}/{k}")
                 if prim[0] == "spline":
                     _check_spline(tx, sk, curve, prim, f"curves/{i}/{k}")
-                readback.expect(row["construction"] == construction, f"curves/{i}/construction")
-                if not construction:
+                wanted = construction or i in helpers
+                readback.expect(row["construction"] == wanted, f"curves/{i}/construction")
+                if not wanted:
                     del row["construction"]  # the default; shown only when true
                 rows.append(row)
         out: CurvesData = {

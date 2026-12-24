@@ -315,12 +315,14 @@ sketch, `fc:88` face, `e:90` edge, `d:7` datum, `o:5` component).
 | `bodies` | Which bodies a call covers: `of(tx, obj)` (body, feature, component occurrence bodies), `scope(tx, "auto")`, `occurrences(component)`, `solids(found, field)`, `measurable(found, scoped)` (faceless bodies and, in a scope, topology optimization results are skipped). Body health after a build: `faulty`/`expect_sound` (UF consistency faults), `face_clashes`/`clashing_faces`/`clashing`/`expect_no_clash` (faces cutting other faces of the body, which UF consistency passes: a tube wider than its helix pitch), each `NX_BUILD_FAILED` with rollback; `scale_note` (bodies over 10 m) |
 | `brep`, `brep_step` | NX-free: OpenCASCADE BREP text as a `Model` (`edges`, `faces`, `vertices`, `placed`, exact `volume`), and models as an AP214 STEP file with exact geometry |
 | `capture` | `studio_png(tx, path, w, h, style=...)` (Studio Image Capture at the exact pixel size) and `viewport_png(tx, path, w, h)` (rasterises the graphics window at its own size; returns the actual size) |
+| `clash` | Bodies running into each other: `overlap(tx, a, b)` (solid interference, always rolled back), `box_gap(a, b)` |
 | `curve` | UF `Eval` on curves and edges: `evaluator(tx, curve)` (an `Evaluator`: `at`, `closest`, `fraction`), `ends`, `point_at`, `closest` (foot and unit tangent), `along` (pieces sorted from the source's start), `min_distance`, `point_distance` |
 | `deform` | Deformed components: `definition(part)` (the part's deformable definition), `ranges` (the min/max recorded with it), `deformation(tx, asm, c)`, `bodies_of(tx, c)` (the assembly bodies a deformation made), `out_of_range`/`range_messages(tx, asm)` (deformed values outside their range, as rows or warning texts for `nx_update_model`, `nx_update_assembly` and `nx_check_model`) |
 | `display` | Display state of the displayed part: `shown_part`, `model_view`, `camera`/`set_camera`, styles, appearance, datums, dynamic sections, and the `Snapshots` behind `restore_id` |
 | `facts` | `edge(tx, edge)` (line/arc data), `face_point(tx, face)` (a point inside a trimmed face), `on_object` |
 | `fcstd`, `freecad_sketch`, `freecad_form`, `freecad_formula`, `freecad_plan` | NX-free: a FreeCAD file's objects (`fcstd.read`: size limits, no entities, nothing executed), a sketch as NX sketch items (`convert`), tapers, flat faces and paths read from saved shapes, formulas and spreadsheet cells in NX's words (`Book.of`, checked against the saved value) and the document as ordered modelling steps (`make`) for `nx_import_freecad` |
 | `freecad_read`, `freecad_constraints`, `freecad_expressions`, `freecad_write` | The way back, for `nx_export_freecad`: the work part's timeline as steps (`Reader(tx).run()`, from edit builders destroyed uncommitted), a sketch's rules as FreeCAD constraints without a redundant one (`back`, NX-free), NX formulas as FreeCAD expressions and spreadsheet cells (`Book.tie`, NX-free), and the steps as a FreeCAD document (`document`, NX-free, no FreeCAD needed) |
+| `groove_sizes` | NX-free: circlip grooves DIN 471/472 (`ring_groove`) and parallel keys DIN 6885-1 (`key_size`, `key_length`), the one source for `nx_create_grooves` and the bearing tools |
 | `freecad_app` | An installed FreeCAD, run without a window on a file NXonaut wrote (`find`, `finish`; `NXONAUT_FREECAD` names another one); `nx_mcp/freecad_finish.py` is the fixed script it runs: edge numbers of blends, fixed bodies, recompute, comparison with NX |
 | `features` | The feature timeline as the Part Navigator shows it (`timeline`, `internal`) and each feature's state (`states`) |
 | `files` | Workspace files: `metadata(path, root)` (`{path, size, sha256}`), `write_new`, `temp_path`, `png_size` |
@@ -1308,13 +1310,13 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,743 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,206.1 over 310 tools (373,888, about 98.4K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 2,358 (213 plain tools), 2,998 (90 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,070, union 1,860 | plain 1,067, union 1,827.5 |
-| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,211.1 over 312 tools (377,858, about 99.4K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 2,358 (215 plain tools), 2,998 (90 unions) |
+| Tool definition drift (75th percentile per kind) | plain 1,090, union 1,860 | plain 1,083.5, union 1,858.8 |
+| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 346, 90th percentile 1,454.5 (max 1,746) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 240, mean 58.2 |
-| Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,800 | 13,662 (about 3.6K tokens) |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 240, mean 58.1 |
+| Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,800 | 13,695 (about 3.6K tokens) |
 
 <!-- END budget table -->
 

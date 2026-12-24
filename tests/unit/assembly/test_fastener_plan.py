@@ -1,6 +1,7 @@
 """Which fastener fits (pure planning) and the modelling steps of the standard parts."""
 
 import math
+import re
 
 import pytest
 
@@ -108,7 +109,7 @@ def _refs(value, n):
         return {k: _refs(v, n) for k, v in value.items()}
     if isinstance(value, list):
         return [_refs(v, n) for v in value]
-    if isinstance(value, str) and value.startswith("$"):
+    if isinstance(value, str) and re.match(r"\$\d+\.", value):  # "$2" alone: the call's own curve
         index, path = value[1:].split(".", 1)
         assert int(index) < n, value
         kind = path.split(".")[1].rstrip("s")
@@ -132,32 +133,28 @@ def test_the_steps_are_valid_batchable_calls(standard, length, size):
 def test_dimensions_drive_every_position_and_agree_with_the_drawn_curves(standard, length, size):
     """Each sketch has as many constraints and dimensions as degrees of freedom, and every
     formula gives the coordinate the curve was drawn at."""
-    values, curves, seen = {}, {}, 0
+    values, seen = {}, 0
     steps = fastener_parts.steps(standard, size, length)
-    dof = {}
-    for n, step in enumerate(steps):
+    for step in steps:
         a = step["arguments"]
         if step["tool"] == "nx_set_expression":
             values[a["name"]] = float(a["formula"])
-        if "curves" in a:
-            row, sketch = 0, a.get("sketch", f"${n}.data.sketch")
-            # nx_create_sketch lists refs, nx_create_sketch_curves rows that hold one (live)
-            end = ".curve" if step["tool"] == "nx_create_sketch_curves" else ""
-            for c in a["curves"]:
-                if c["type"] == "circle":
-                    curves[f"${n}.data.curves.{row}{end}"] = ([0, 0], c["diameter"])
-                    dof[sketch] = dof.get(sketch, 0) + 3
-                    row += 1
-                else:
-                    for p in c["points"]:
-                        curves[f"${n}.data.curves.{row}{end}"] = (p, None)
-                        row += 1
-                    dof[sketch] = dof.get(sketch, 0) + 2 * len(c["points"])
-        for c in a.get("constraints", ()):
-            dof[a["sketch"]] -= {"fixed": 2, "concentric": 2}.get(c["type"], 1)
-        for d in a.get("dimensions", ()):
+        if step["tool"] != "nx_create_sketch":
+            continue
+        curves, dof = {}, 0
+        for c in a["curves"]:
+            if c["type"] == "circle":
+                curves[f"${len(curves)}"] = ([0, 0], c["diameter"])
+                dof += 3
+            else:
+                for p in c["points"]:
+                    curves[f"${len(curves)}"] = (p, None)
+                dof += 2 * len(c["points"])
+        for c in a["constraints"]:
+            dof -= {"fixed": 2, "concentric": 2}.get(c["type"], 1)
+        for d in a["dimensions"]:
             seen += 1
-            dof[a["sketch"]] -= 1
+            dof -= 1
             want = eval(d["value"], {"__builtins__": {}}, values)  # noqa: S307 - our formulas
             if d["kind"] == "diameter":
                 got = curves[d["first"]][1]
@@ -167,7 +164,8 @@ def test_dimensions_drive_every_position_and_agree_with_the_drawn_curves(standar
                 got = abs(p[axis] - q[axis])
             assert got == pytest.approx(want, abs=1e-6), d
             assert len(d["value"]) <= 40
-    assert seen and set(dof.values()) == {0}
+        assert dof == 0
+    assert seen
 
 
 def test_part_names_are_file_names():

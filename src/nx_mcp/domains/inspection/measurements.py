@@ -31,7 +31,7 @@ from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import BodyRef, Doc, FaceRef, Items, Range, RefTo
 from nx_mcp.domains.inspection import common
 from nx_mcp.kit import bodies as kbodies
-from nx_mcp.kit import geom, massprops, measure, result, select
+from nx_mcp.kit import clash, geom, massprops, measure, result, select
 from nx_mcp.kit import units as kunits
 
 DISTANCE_KINDS = (
@@ -106,7 +106,7 @@ def _pairs(tx, a, b):
     boxes_a = [_box(tx, x, k) for x, k in a]
     boxes_b = [_box(tx, y, k) for y, k in b]
     return sorted(
-        (common.box_gap(p, q) if p is not None and q is not None else 0.0, i, j)
+        (clash.box_gap(p, q) if p is not None and q is not None else 0.0, i, j)
         for i, p in enumerate(boxes_a)
         for j, q in enumerate(boxes_b)
     )

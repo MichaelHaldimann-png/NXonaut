@@ -160,6 +160,17 @@
         "section",
         "stepped_section"
       ]
+    },
+    "v2512": {
+      "checks": 7,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T15:10:36Z",
+      "scenario": "acceptance/drawing/section_at_point.json",
+      "scenario_sha256": "5b5b97422798c32feeb3420ff5fc2cc7993f0af519a76f57a849c5d392c9bb6b",
+      "source_sha256": "106e6df03af11e3a0605b566ec42952775761c579f15e04839b96a2b70453ef0",
+      "variants": [
+        "section"
+      ]
     }
   },
   "nx_create_gdt": {

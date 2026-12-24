@@ -85,8 +85,8 @@ WHOLE_JOB = {"nx_create_part_drawing": 2_500}
 # 2026-10-13 build rounds (explicit descriptions for 90 new tools): plain 965 (174 tools),
 # union 1,711 (87 tools); the plain cap follows at about 9% above. 2026-12-24: 1,050.75 with
 # nx_create_assembly, one tool more above the percentile; 1,067 once nx_list_view_edges
-# also tells how a view shows given faces.
-PLAIN_P75, UNION_P75 = 1_070, 1_860
+# also tells how a view shows given faces; 1,083.5 with nx_create_bearings, one more above it.
+PLAIN_P75, UNION_P75 = 1_090, 1_860
 
 # -- Per discovery call ------------------------------------------------------------------
 # nx_find_tools over FIND_QUERIES: each row and the fixed part (wrapper, call_with,

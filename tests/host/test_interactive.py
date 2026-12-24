@@ -50,7 +50,7 @@ def test_timeout_of_running_mutation_reports_unknown_without_duplicate():
 
 
 def test_conservative_bounds_gap():
-    from nx_mcp.domains.inspection.interference import _envelope_gap as envelope_gap
+    from nx_mcp.kit.clash import box_gap as envelope_gap
 
     assert envelope_gap([0, 0, 0, 10, 10, 10], [12, 0, 0, 22, 10, 10]) == 2
     assert envelope_gap([0, 0, 0, 10, 10, 10], [5, 0, 0, 15, 10, 10]) == 0
