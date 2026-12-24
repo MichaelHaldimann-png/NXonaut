@@ -5,6 +5,11 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slot
+  ends and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter,
+  datum triangles stand square, and leaders on one surface keep apart.
+  Acceptance: `drawing/undimensioned_sizes`.
 - Drawings a workshop can make the part from: `nx_create_part_drawing` takes the functional
   surfaces along (`surfaces`): roughness Ra with the process (ground, honed), datum letters,
   and form and position tolerances, also to a common datum A-B; `general_roughness` puts the
