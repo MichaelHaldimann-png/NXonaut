@@ -172,8 +172,9 @@ def test_tool_returns_the_plan_without_building(monkeypatch):
     monkeypatch.setattr(rz, "read_faces", lambda tx, b: plate())
     ok = run(nx, "nx_create_features_from_body", body=body.ref, build=False, name="PLATE")
     assert ok.ok, ok
-    assert ok.data["kind"] == "prismatic"
-    steps = ok.data["steps"]
+    (row,) = ok.data["results"]
+    assert row["kind"] == "prismatic" and ok.data["skipped"] == []
+    steps = row["steps"]
     assert steps[0]["arguments"]["name"] == "PLATE"
     assert steps[-1]["tool"] == "nx_create_extrude"
 
@@ -190,3 +191,67 @@ def test_tool_refuses_other_shapes_and_names_the_faces(monkeypatch):
     bad = run(nx, "nx_create_features_from_body", body=body.ref)
     assert bad.error["code"] == "NX_UNSUPPORTED_GEOMETRY"
     assert bad.mutation_outcome == "not_started"
+
+
+def test_tool_lists_bodies_it_cannot_rebuild_and_rebuilds_the_rest(monkeypatch):
+    from tests.kit import run
+    from tests.unit.modeling.fakes import modeling_nx
+
+    nx = modeling_nx()
+    good, bad = nx.block(40, 20, 5), nx.block(10, 10, 10, origin=(100, 0, 0))
+    cross = stepped_shaft()
+    cross.append(face(rz.CYLINDER, (0, 0, 15), (1, 0, 0), [], radius=2))
+    by_body = {int(good.Tag): plate(), int(bad.Tag): cross}
+    monkeypatch.setattr(rz, "read_faces", lambda tx, b: by_body[int(b.Tag)])
+    ok = run(nx, "nx_create_features_from_body", bodies=[good.ref, bad.ref], build=False,
+             name="PART")  # fmt: skip
+    assert ok.ok, ok
+    assert [r["kind"] for r in ok.data["results"]] == ["prismatic"]
+    assert ok.data["results"][0]["steps"][0]["arguments"]["name"] == "PART"  # one plan: no suffix
+    (skip,) = ok.data["skipped"]
+    assert "turned" in skip["reason"] or "Not" in skip["reason"]
+
+
+def test_tool_without_bodies_takes_the_bodies_without_history(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from tests.kit import run
+    from tests.unit.modeling.fakes import modeling_nx
+
+    nx = modeling_nx()
+    imported, modelled = nx.block(40, 20, 5), nx.block(10, 10, 10, origin=(100, 0, 0))
+    imported.GetFeatures = lambda: [NS(FeatureType="UNPARAMETERIZED_FEATURE")]
+    modelled.GetFeatures = lambda: [NS(FeatureType="EXTRUDE")]
+    seen = []
+
+    def read(tx, b):
+        seen.append(int(b.Tag))
+        return plate()
+
+    monkeypatch.setattr(rz, "read_faces", read)
+    ok = run(nx, "nx_create_features_from_body", build=False)
+    assert ok.ok, ok
+    assert seen == [int(imported.Tag)]
+
+
+def test_fillet_corner_finds_the_line_and_the_circle_through_it(monkeypatch):
+    from nx_mcp.domains.modeling import rebuild
+
+    edges = {
+        "wall": {"kind": "line", "start": [40, 20, 0], "end": [40, 20, 5]},
+        "other": {"kind": "line", "start": [0, 0, 0], "end": [0, 0, 5]},
+        "ring": {
+            "kind": "arc",
+            "start": [30, 10, 0],
+            "end": [30, 10, 0],
+            "center": [30, 0, 0],
+            "radius": 10,
+            "normal": [1, 0, 0],
+            "closed": True,
+        },  # fmt: skip
+    }
+    monkeypatch.setattr(rebuild.facts, "edge", lambda tx, e: edges[e])
+    assert rebuild._near(None, "wall", [40, 20, 0], 1e-3)
+    assert not rebuild._near(None, "other", [40, 20, 0], 1e-3)
+    assert rebuild._near(None, "ring", [30, 0, 10], 1e-3)  # on the circle, elsewhere
+    assert not rebuild._near(None, "ring", [30, 0, 8], 1e-3)

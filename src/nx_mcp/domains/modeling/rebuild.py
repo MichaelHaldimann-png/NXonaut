@@ -1,29 +1,41 @@
-"""``nx_create_features_from_body``: reverse engineering of an imported solid into native features.
+"""``nx_create_features_from_body``: reverse engineering of imported solids into native
+features, in one call.
 
 A STEP or Parasolid import is a dumb body: no sketches, no features, nothing to edit. This
-tool reads its faces (``kit.recognize``), recognises a turned part (one half-profile about
-one axis) or a prismatic part (one profile along one direction) and rebuilds it beside the
-original under the call's undo mark: a fully constrained sketch, then one revolve or
-extrude. The rebuilt body's volume is compared with the original's; fillets come back as
-sharp corners and are listed with their radius and corner for ``nx_create_blend``.
+tool reads each body's faces (``kit.recognize``), recognises a turned part (one half-profile
+about one axis) or a prismatic part (one profile along one direction) and rebuilds it beside
+the original under the call's one undo mark: a fully constrained sketch, one revolve or
+extrude, then the fillets (``blends`` ``add``: the sharp edges at the corners the original
+rounded get ``nx_create_blend``, one call per radius). The rebuilt volume is compared with
+the original's.
 
-The original body is left as it is (the agent hides or deletes it once the rebuild is
-right). ``build`` false returns the plan only: the ``nx_run_batch`` steps.
+Speed (the goal: an imported part to a finished native part in about 20 seconds): the
+agent needs two calls, ``nx_import_model`` and this one with the import's ``bodies`` (or
+none: every imported body of the work part). Bodies the planner does not rebuild are listed
+in ``skipped`` with the reason and faces instead of failing the call, so a mixed import
+still gets its turned and prismatic parts in one go.
+
+Without ``bodies`` the call takes the work part's solid bodies without a modelling history:
+bodies whose features are all ``UNPARAMETERIZED_FEATURE`` (NX's BREP feature of imports and
+of simplified bodies) or that have no feature. The original bodies are left as they are.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Literal, TypedDict
 
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
-from nx_mcp.core.types import BodyRef, Doc, Name
+from nx_mcp.core.types import BodyRef, Doc, Items, Name
 from nx_mcp.domains.modeling import common
-from nx_mcp.kit import measure, recognize, result
+from nx_mcp.kit import facts, geom, measure, recognize, result
 
 # Relative volume difference above which the rebuild is reported as not matching.
 MATCH_REL = 1e-3
+DUMB_FEATURES = ("UNPARAMETERIZED_FEATURE",)
+MAX_BODIES = 50
 
 
 class Blend(TypedDict):
@@ -31,23 +43,142 @@ class Blend(TypedDict):
     corner: Annotated[list[float], Doc("The sharp corner the fillet rounds (part coordinates)")]
 
 
-class RebuildData(TypedDict, total=False):
+class Rebuilt(TypedDict, total=False):
+    original: result.Row
     kind: Literal["turned", "prismatic"]
     steps: Annotated[list[dict], Doc("The nx_run_batch steps (build false)")]
     sketch: result.Row
-    feature: result.Row
+    feature: Annotated[result.Row, Doc("The revolve or extrude")]
     bodies: list[result.Row]
     volume_original: float
     volume_rebuilt: float
-    deviation: Annotated[float, Doc("Relative volume difference; fillets left out add to it")]
-    matches: Annotated[bool, Doc("Volumes agree within 0.1 % (no fillets left out)")]
-    blends: Annotated[list[Blend], Doc("Fillets rebuilt sharp: add with nx_create_blend")]
+    deviation: Annotated[float, Doc("Relative volume difference")]
+    matches: Annotated[bool, Doc("Volumes agree within 0.1 %")]
+    blends: Annotated[list[Blend], Doc("Fillets: added (blends add) or to add yourself")]
+    blended: Annotated[int, Doc("Fillet edges blended")]
+
+
+class Skipped(TypedDict):
+    original: result.Row
+    reason: str
+    faces: Annotated[list[result.Row], Doc("Faces that do not fit (at most 20)")]
+
+
+class RebuildData(TypedDict):
+    results: list[Rebuilt]
+    skipped: Annotated[list[Skipped], Doc("Bodies not rebuilt, with the reason")]
+
+
+def _summary(a, say) -> str:
+    many = a.get("bodies")
+    what = f"{len(many)} bodies" if many else (say("body") if a.get("body") else "imported bodies")
+    return f"Rebuild {what} as native features"
+
+
+def _dumb(body) -> bool:
+    """No modelling history: only BREP (import) features, or none."""
+    try:
+        features = list(body.GetFeatures() or [])
+    except Exception:  # noqa: BLE001 - a body NX cannot list features of
+        return False
+    return all(str(getattr(f, "FeatureType", "")) in DUMB_FEATURES for f in features)
+
+
+def _targets(tx, body, bodies) -> list:
+    if body is not None and bodies is not None:
+        fail("NX_INVALID_ARGUMENT", "Give body or bodies, not both", field="/bodies")
+    if body is not None:
+        return [common.solid(tx, body)]
+    if bodies is not None:
+        return [common.solid(tx, ref, f"/bodies/{i}") for i, ref in enumerate(bodies)]
+    found = [b for b in tx.part.Bodies if getattr(b, "IsSolidBody", True) and _dumb(b)]
+    if not found:
+        fail(
+            "NX_NOT_FOUND",
+            "The work part has no imported solid body (no body without a modelling history)",
+            field="/bodies",
+            hint="Import the file with nx_import_model, or pass bodies",
+        )
+    if len(found) > MAX_BODIES:
+        fail("NX_INVALID_ARGUMENT", f"{len(found)} imported bodies: pass at most "
+             f"{MAX_BODIES} in bodies", field="/bodies")  # fmt: skip
+    return found
+
+
+def _near(tx, edge, corner, tol) -> bool:
+    """``edge`` passes through ``corner`` (a line through it, or a circle through it)."""
+    try:
+        e = facts.edge(tx, edge)
+    except Exception:  # noqa: BLE001 - an edge the evaluator cannot read
+        return False
+    if e["kind"] == "line":
+        a, b = e["start"], e["end"]
+        d = geom.sub(b, a)
+        length = geom.norm(d)
+        if length <= tol:
+            return False
+        v = geom.sub(corner, a)
+        return geom.norm(geom.cross(v, d)) / length <= tol
+    if e["kind"] == "arc" and e.get("normal") is not None:
+        v = geom.sub(corner, e["center"])
+        h = geom.dot(v, e["normal"])
+        radial = geom.norm(geom.sub(v, geom.scale(e["normal"], h)))
+        return math.hypot(h, radial - e["radius"]) <= tol
+    return False
+
+
+def _add_blends(tx, made_ref, blends, tol) -> tuple[int, dict | None]:
+    """Blend the sharp edges at each fillet corner, one nx_create_blend per radius; returns
+    the edges blended and the last blend's result (or None)."""
+    by_radius: dict[float, list] = {}
+    for b in blends:
+        by_radius.setdefault(round(b["radius"], 6), []).append(b["corner"])
+    count, last = 0, None
+    for radius, corners in sorted(by_radius.items(), reverse=True):
+        body = tx.resolve(made_ref, "body")  # edge refs expire after each feature
+        edges = [e for e in body.GetEdges() if any(_near(tx, e, c, tol) for c in corners)]
+        if not edges:
+            continue
+        refs = [tx.ref(e, kind="edge")["id"] for e in edges]
+        last = tx.run("nx_create_blend", {"edges": refs, "radius": radius}, mode="batch")
+        count += len(refs)
+    return count, last
+
+
+def _rebuild(tx, solid, shape, name, blends_mode) -> Rebuilt:
+    steps = recognize.plan(shape, name)
+    blends = [Blend(radius=b["radius"], corner=b["corner"]) for b in shape["blends"]]
+    before = measure.volume(tx, solid)
+    first = len(tx.children)
+    for step in steps:  # "$0" in a step names this body's first step
+        tx.run(step["tool"], step["arguments"], mode="batch", prior=tx.children[first:])
+    sketch, made = tx.children[first]["data"], tx.children[-1]["data"]
+    rows = made.get("bodies") or []
+    blended, after = 0, float(made.get("volume") or 0.0)
+    if blends and blends_mode == "add" and rows:
+        blended, last = _add_blends(tx, rows[0]["id"], blends, shape["tol"] * 100)
+        if last is not None:
+            after = float(last["data"].get("volume") or after)
+    deviation = abs(after - before) / before if before else 0.0
+    return {
+        "original": tx.ref(solid, kind="body"),
+        "kind": shape["kind"],
+        "sketch": sketch["sketch"],
+        "feature": made["feature"],
+        "bodies": rows,
+        "volume_original": result.denoise(before),
+        "volume_rebuilt": result.denoise(after),
+        "deviation": result.denoise(deviation),
+        "matches": deviation <= MATCH_REL,
+        "blends": blends,
+        "blended": blended,
+    }
 
 
 @tool(
     effect="model",
     label="Rebuild body as features",
-    summary=lambda a, say: f"Rebuild {say('body')} as native features",
+    summary=_summary,
     keywords=(
         "reverse engineering",
         "rebuild",
@@ -60,69 +191,81 @@ class RebuildData(TypedDict, total=False):
     ),  # fmt: skip
     requires=("work_part", "no_active_sketch"),
     cost="heavy",
-    example={"body": "b:3"},
+    example={"bodies": ["b:3"]},
 )
 def nx_create_features_from_body(
     tx: Tx,
     *,
-    body: BodyRef,
-    build: Annotated[bool, Doc("false: return the plan (nx_run_batch steps) only")] = True,
+    body: BodyRef | None = None,
+    bodies: Annotated[
+        list[BodyRef], Items(1, MAX_BODIES), Doc("Default: every imported body of the work part")
+    ]
+    | None = None,
+    build: Annotated[bool, Doc("false: return the plans (nx_run_batch steps) only")] = True,
+    blends: Annotated[
+        Literal["add", "list"], Doc("add: blend the fillets too; list: only list them")
+    ] = "add",
     name: Name | None = None,
 ) -> RebuildData:
-    """Rebuild an imported solid (STEP, no history) as native features beside it. A turned
-    part becomes one fully constrained half-profile revolved, a prismatic part one profile
-    extruded; volumes are compared. Fillets come back sharp, listed for nx_create_blend.
-    Other shapes (cross holes, pockets, freeform) are refused with their faces."""
+    """Rebuild imported solids (STEP, no history) as native features beside them, in one call.
+    Turned parts get one fully constrained half-profile revolved, prismatic parts one profile
+    extruded, then their fillets; volumes are compared. Bodies of other shapes (cross holes,
+    pockets, freeform) are listed in skipped with their faces. Pass nx_import_model's bodies."""
     with tx.checks():
-        solid = common.solid(tx, body)
-        faces = recognize.read_faces(tx, solid)
-        try:
-            shape = recognize.recognise(faces)
-        except recognize.Unsupported as error:
-            all_faces = list(solid.GetFaces())
-            refs = [tx.ref(all_faces[i]) for i in error.faces[:20] if 0 <= i < len(all_faces)]
+        solids = _targets(tx, body, bodies)
+        plans, skipped = [], []
+        for solid in solids:
+            try:
+                plans.append((solid, recognize.recognise(recognize.read_faces(tx, solid))))
+            except recognize.Unsupported as error:
+                faces = list(solid.GetFaces())
+                skipped.append(
+                    Skipped(
+                        original=tx.ref(solid, kind="body"),
+                        reason=str(error),
+                        faces=[tx.ref(faces[i]) for i in error.faces[:20] if 0 <= i < len(faces)],
+                    )
+                )
+        if not plans:
             fail(
                 "NX_UNSUPPORTED_GEOMETRY",
-                f"Not rebuilt: {error}",
-                field="/body",
+                f"Not rebuilt: {skipped[0]['reason']}"
+                + (f" (and {len(skipped) - 1} more bodies)" if len(skipped) > 1 else ""),
+                field="/bodies" if body is None else "/body",
                 hint="Rebuild such parts step by step (nx_find_geometry, nx_create_sketch, "
-                "nx_create_extrude, nx_create_hole); faces lists the ones that do not fit",
-                details={"faces": refs},
+                "nx_create_extrude, nx_create_hole); details.skipped lists the faces that do "
+                "not fit",
+                details={"skipped": skipped},
             )
-        steps = recognize.plan(shape, name)
-    blends = [Blend(radius=b["radius"], corner=b["corner"]) for b in shape["blends"]]
+    many = len(plans) > 1
+    names = [f"{name}_{i + 1}" if name and many else name for i in range(len(plans))]
     if not build:
-        return {"kind": shape["kind"], "steps": steps, "blends": blends}
-    before = measure.volume(tx, solid)
-    total = len(steps)
-    tx.checkpoint(done=0, total=total)
-    for index, step in enumerate(steps):
-        tx.run(step["tool"], step["arguments"], mode="batch")
-        tx.checkpoint(done=index + 1, total=total)
-    first, last = tx.children[0], tx.children[-1]
-    made = last["data"]
-    after = float(made.get("volume") or 0.0)
-    deviation = abs(after - before) / before if before else 0.0
-    if blends:
+        return {
+            "results": [
+                {
+                    "original": tx.ref(solid, kind="body"),
+                    "kind": shape["kind"],
+                    "steps": recognize.plan(shape, nm),
+                    "blends": [
+                        Blend(radius=b["radius"], corner=b["corner"]) for b in shape["blends"]
+                    ],  # fmt: skip
+                }
+                for (solid, shape), nm in zip(plans, names, strict=True)
+            ],
+            "skipped": skipped,
+        }
+    done: list[Rebuilt] = []
+    tx.checkpoint(done=0, total=len(plans))
+    for i, ((solid, shape), nm) in enumerate(zip(plans, names, strict=True)):
+        done.append(_rebuild(tx, solid, shape, nm, blends))
+        tx.checkpoint(done=i + 1, total=len(plans))
+    off = [r for r in done if not r["matches"]]
+    if off:
         tx.warn(
             "NX_NOTE",
-            f"{len(blends)} fillet(s) were rebuilt as sharp corners: add them with "
-            "nx_create_blend (blends lists radius and corner)",
+            f"{len(off)} rebuilt bodies differ in volume from their originals by more than "
+            "0.1 % (deviation): check them before deleting the originals",
         )
-    elif deviation > MATCH_REL:
-        tx.warn(
-            "NX_NOTE",
-            f"The rebuilt volume differs by {deviation:.2%} from the original: check the "
-            "rebuild before deleting the original",
-        )
-    return {
-        "kind": shape["kind"],
-        "sketch": first["data"]["sketch"],
-        "feature": made["feature"],
-        "bodies": made.get("bodies", []),
-        "volume_original": result.denoise(before),
-        "volume_rebuilt": result.denoise(after),
-        "deviation": result.denoise(deviation),
-        "matches": not blends and deviation <= MATCH_REL,
-        "blends": blends,
-    }
+    if skipped:
+        tx.warn("NX_NOTE", f"{len(skipped)} bodies were not rebuilt: skipped lists why")
+    return {"results": done, "skipped": skipped}
