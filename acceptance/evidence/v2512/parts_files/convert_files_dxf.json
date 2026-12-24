@@ -1,0 +1,58 @@
+{
+  "format": 2,
+  "scenario": "acceptance/parts_files/convert_files_dxf.json",
+  "scenario_sha256": "53908c67b01604de63b1949c2338f76e2b9e0c52c5a290ff71145967849f41a3",
+  "domain": "parts_files",
+  "covers": {
+    "nx_convert_files": [
+      "dxf",
+      "dwg"
+    ]
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_convert_files": "f44a7708a2e0d16da9046a7a53d73ea487b41962fc0d5e9f227575f042d12d3b"
+  },
+  "recorded": "2026-12-24T09:30:46Z",
+  "passed": true,
+  "checks": 10,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_open_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_export_model",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 4,
+      "call": "nx_convert_files",
+      "setup": false,
+      "passed": true,
+      "checks": 5
+    },
+    {
+      "index": 5,
+      "call": "nx_convert_files",
+      "setup": false,
+      "passed": true,
+      "checks": 5
+    }
+  ]
+}

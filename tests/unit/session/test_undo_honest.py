@@ -417,3 +417,17 @@ def test_redo_of_an_undone_accept_runs_the_previewed_calls_again():
     assert redo.ok and counts(a) == [(1, 0)], redo
     assert redo.data["results"][0]["run_as"] == "op_a_accept_1-redo1"
     assert history(nx)[-1] == ("op_a_accept_1-redo1", False)
+
+
+def test_nx_own_mass_expressions_do_not_block_an_undo():
+    """Live NX 2512: a part template with automatic mass properties deletes MassPropMass
+    when a body appears; the call did not touch it."""
+    from nx_mcp.core import undoable
+
+    gone = {"kind": "expression", "name": "MassPropMass", "gone": True}
+    made = {"id": "f:9", "kind": "feature"}
+    unit = undoable.Unit("op", "nx_create_cable", {"created": [made], "deleted": [gone]})
+    assert undoable.creates(unit) == [made]
+    unit.changes["deleted"].append({"kind": "expression", "name": "width", "gone": True})
+    with pytest.raises(undoable.Refusal, match="deleted"):
+        undoable.creates(unit)

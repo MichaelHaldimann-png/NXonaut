@@ -15,6 +15,7 @@ Codex), and for NX where noted.
 | `NXONAUT_ALLOW_SCRIPTS` | `0` turns off `nx_run_journal` (Claude's own NX Open scripts; on by default). Set it for the client and NX, or put `{"allow_scripts": false}` in `<workspace>/.nxonaut/config.json`, which both read |
 | `NXONAUT_FREECAD` | `freecadcmd`, or the folder FreeCAD is installed in, for `nx_export_freecad`. Default: the newest FreeCAD found under Program Files or in the user's programs. Set it for NX |
 | `NXONAUT_MAX_INSTANCES` | Most NX windows NXonaut works in and starts at once (default `4`; each needs an NX licence). Or `{"max_nx_instances": 4}` in `<workspace>/.nxonaut/config.json`. See [Several NX windows](working-in-nx.md#several-nx-windows-at-once) |
+| `NXONAUT_NX_MEMORY_GB` | Free memory one more NX needs before `nx_instances` starts it (default `3.5`) |
 | `NXONAUT_NX_LAUNCHER` | The program or `.bat` that starts NX, when `nx_instances` should start more NX another way than the running one was started (e.g. a company launcher) |
 | `NXONAUT_UPDATE_CHECK` | `off`: no daily look at GitHub for a newer NXonaut release (one anonymous request; the panel shows a line when there is one) |
 | `NX_MCP_BRIDGE_DESCRIPTOR` | Only for a non-standard setup: the bridge file NX writes (for NX, `NX_MCP_UI_DESCRIPTOR` sets where it writes it) |
