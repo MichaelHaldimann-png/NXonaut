@@ -178,6 +178,11 @@ class Network:
         self.positioner = positioner
         self.added = []
         self.MoveObjectsState = False
+        self.NonMovingGroupGrounded = False
+        self.moving = []
+
+    def SetMovingGroup(self, objects):
+        self.moving = list(objects)
 
     def AddConstraint(self, c):
         self.added.append(c)

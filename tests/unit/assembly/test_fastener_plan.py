@@ -141,14 +141,16 @@ def test_dimensions_drive_every_position_and_agree_with_the_drawn_curves(standar
             values[a["name"]] = float(a["formula"])
         if "curves" in a:
             row, sketch = 0, a.get("sketch", f"${n}.data.sketch")
+            # nx_create_sketch lists refs, nx_create_sketch_curves rows that hold one (live)
+            end = ".curve" if step["tool"] == "nx_create_sketch_curves" else ""
             for c in a["curves"]:
                 if c["type"] == "circle":
-                    curves[f"${n}.data.curves.{row}"] = ([0, 0], c["diameter"])
+                    curves[f"${n}.data.curves.{row}{end}"] = ([0, 0], c["diameter"])
                     dof[sketch] = dof.get(sketch, 0) + 3
                     row += 1
                 else:
                     for p in c["points"]:
-                        curves[f"${n}.data.curves.{row}"] = (p, None)
+                        curves[f"${n}.data.curves.{row}{end}"] = (p, None)
                         row += 1
                     dof[sketch] = dof.get(sketch, 0) + 2 * len(c["points"])
         for c in a.get("constraints", ()):
