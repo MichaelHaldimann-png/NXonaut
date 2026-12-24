@@ -280,7 +280,15 @@ def _on_target(tx, checked):
         plane.Evaluate()
         b.PlaneOption = nx.Sketch.PlaneOption.NewPlane
         b.PlaneReference = plane
-        b.AxisReference = builders.direction(tx, x, at, "/placement/x_direction")
+        if abs(x[2]) > 0.999999:  # NX 2512 refuses a horizontal reference along global z
+            # ("the horizontal reference is the sketch plane's normal", checked against its
+            # default XY plane): give the in-plane y as the vertical reference instead.
+            b.AxisOrientation = nx.AxisOrientation.Vertical
+            b.AxisReference = builders.direction(
+                tx, geom.cross(normal, x), at, "/placement/x_direction"
+            )
+        else:
+            b.AxisReference = builders.direction(tx, x, at, "/placement/x_direction")
         b.OriginOption = nx.OriginMethod.SpecifyPoint
         b.SketchOrigin = builders.point(tx, at)
         sketch = b.Commit()

@@ -521,3 +521,19 @@ def test_a_free_curve_the_solve_moved_is_named_with_old_and_new_points():
         w["message"] for w in ok.warnings if "has no constraint but NX moved it" in w["message"]
     ]
     assert "[[50.0, 30.0], [60.0, 32.0]]" in note and "[[50.0, 31.0], [60.0, 31.0]]" in note
+
+
+def test_a_second_tangent_on_a_slot_end_is_refused_before_nx():
+    """NX 2512 opened its blocking "Update Sketch" dialog for a second tangent on a slot
+    end; the first tangent goes through."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    ok = run(nx, "nx_create_sketch_curves", sketch=sk.ref,
+             curves=[{"type": "slot", "center": [0, 0], "width": 30, "height": 10}])  # fmt: skip
+    assert ok.ok, ok
+    low, right, top, _left = (r["curve"]["id"] for r in ok.data["curves"])
+    first = _constrain(nx, sk, {"type": "tangent", "curves": [low, right]})
+    assert first.ok, first
+    second = _constrain(nx, sk, {"type": "tangent", "curves": [top, right]})
+    assert second.error["code"] == "NX_SKETCH_OVERCONSTRAINED", second
+    assert second.mutation_outcome == "rolled_back" and "Update Sketch" in second.error["message"]

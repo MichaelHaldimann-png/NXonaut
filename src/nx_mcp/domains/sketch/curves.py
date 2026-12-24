@@ -128,7 +128,7 @@ class SlotCurve(_Slot, total=False):
     rotation: Annotated[float, Range(ge=-3600, le=3600), Doc("Turns the slot about center, deg")]
     names: Annotated[
         SlotNames,
-        Doc("nx_create_sketch: tangent equal ends, dimensioned centers/diameter by these names"),
+        Doc("nx_create_sketch: parallel sides, equal ends, named centers/diameter dimensions"),
     ]
 
 
@@ -1347,7 +1347,7 @@ def nx_edit_sketch_curves(
 
 def slot_items(curves, rows, ids) -> tuple[list[dict], list[dict]]:
     """``(constraints, dimensions)`` that make each slot with ``names`` parametric: its
-    lines tangent to its ends, the ends equal, and named dimensions of the end diameter and
+    sides parallel, the ends equal, and named dimensions of the end diameter and
     the distance between the end centers (live: a slot held by one fixed constraint was
     "fully constrained" with no dimension at all). Its position and angle stay the caller's."""
     constraints: list[dict] = []
@@ -1360,8 +1360,10 @@ def slot_items(curves, rows, ids) -> tuple[list[dict], list[dict]]:
         if len(own) != 4:
             continue
         low, right, top, left = own  # bottom line, right end, top line, left end
-        for a, b in ((low, right), (top, right), (top, left), (low, left)):
-            constraints.append({"type": "tangent", "curves": [a, b]})
+        # No tangents: on NX 2512 a second tangent on a slot end ("Update Sketch": arcs
+        # become closed curves) opened a modal dialog. Parallel sides, equal ends, the
+        # diameter and the centre distance hold the slot exactly, its sides tangent.
+        constraints.append({"type": "parallel", "curves": [low, top]})
         constraints.append({"type": "equal_radius", "curves": [right, left]})
         width, height = float(item["width"]), float(item["height"])
         if names.get("diameter"):

@@ -83,6 +83,13 @@ def test_sketch_on_face_with_x_direction_uses_a_coincident_plane():
         "projected onto the plane: [0.0, 1.0, 0.0]" in w["message"] for w in leaning.warnings
     )
     assert run(nx, "nx_finish_sketch", sketch=leaning.data["sketch"]["id"]).ok
+    side = nx.block(10, 10, 5).face(normal=(1, 0, 0))  # x along global z: NX 2512 refused it
+    nx.next_sketch = ((10, 0, 0), (0, 0, 1), (0, -1, 0))
+    up = run(nx, "nx_create_sketch", placement={"on": side.ref, "x_direction": [0, 0, 1]})
+    assert up.ok, up
+    b = nx.last("SketchInPlaceBuilder2")
+    assert b.AxisOrientation == "Vertical"
+    assert run(nx, "nx_finish_sketch", sketch=up.data["sketch"]["id"]).ok
     edge = nx.block(1, 1, 1).edges[0]
     wrong = run(nx, "nx_create_sketch", placement={"on": edge.ref})
     assert wrong.error["category"] == "wrong_kind"

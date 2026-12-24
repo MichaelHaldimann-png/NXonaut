@@ -11,7 +11,7 @@
               "constraints": [{"type": "fixed", "points": [{"curve": "$$3", "point": "center"}]},
                               {"type": "horizontal", "curves": ["$$0"]}]},
      "expect": {"mutation_outcome": "committed", "data.fully_constrained": true,
-                "data.constraints": {"count": 7}, "data.dimensions": {"count": 2},
+                "data.constraints": {"count": 4}, "data.dimensions": {"count": 2},
                 "data.dimensions.0.expression.value": {"close": 10, "tol": 1e-6},
                 "data.dimensions.1.expression.value": {"close": 30, "tol": 1e-6}}},
     {"call": "nx_get_sketch", "args": {"sketch": "$s1.data.sketch.id", "include": ["geometry"]},
