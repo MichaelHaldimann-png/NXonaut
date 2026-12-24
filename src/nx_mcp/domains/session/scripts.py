@@ -28,6 +28,7 @@ import types
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
+from nx_mcp.core import switching
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
@@ -232,6 +233,7 @@ def _traceback(error: BaseException, filename: str) -> str:
         "macro",
     ),  # fmt: skip
     requires=("work_part",),
+    display_bound=True,  # sketches are activated: NX faults on one outside the shown part
     cost="long",
     refresh_annotations=True,
     example={
@@ -366,8 +368,18 @@ def _sketch_tags(part) -> set[int]:
 def _loose_sketches(tx: Tx, part, before: set[int]) -> list[dict]:
     """The sketches with curves the script made that NX does not call well constrained:
     ``[{sketch, state, free_curves}]``. Speed must not cost the engineer's rule that every
-    sketch is fully constrained, so the result says which ones are not."""
+    sketch is fully constrained, so the result says which ones are not. Reading the state
+    activates the sketch, and NX dies (access violation) on one of a part it does not
+    display: such a part is not checked."""
     out: list[dict] = []
+    if not switching.displayed(tx.services, part):
+        if _sketch_tags(part) - before:
+            tx.warn(
+                "NX_NOTE",
+                "The script's sketches were not checked for full constraint: NX does not "
+                "display their part; check them with nx_check_sketch",
+            )
+        return out
     for sk in list(getattr(part, "Sketches", None) or []):
         try:
             if int(sk.Tag) in before or not ksketch.geometry(sk):

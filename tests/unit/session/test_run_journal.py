@@ -189,7 +189,7 @@ def test_a_saved_snippet_runs_by_name_and_is_found(nx):
     missing = run(nx, "nx_run_journal", snippet="nope")
     assert missing.error["code"] == "NX_NOT_FOUND" and missing.error["details"]["snippets"][:2] == [
         "make_block",
-        "flange",
+        "bracket",
     ]
 
 
@@ -270,7 +270,7 @@ def test_a_script_cannot_call_tools_a_batch_would_refuse():
 
 def test_built_in_recipes_are_listed_and_a_saved_snippet_replaces_one(tmp_path):
     rows = {r["name"]: r for r in scripting.list_snippets(tmp_path)}
-    assert {"shaft", "plate", "flange"} <= set(rows)
+    assert {"shaft", "plate", "flange", "disc", "bracket"} <= set(rows)
     assert rows["shaft"]["built_in"] and "sections" in rows["shaft"]["args"]
     assert [r["name"] for r in scripting.find_snippets(tmp_path, "stepped shaft")] == ["shaft"]
     assert [r["name"] for r in scripting.find_snippets(tmp_path, "flange with bolt circle")] == [
@@ -325,6 +325,22 @@ def test_every_recipe_compiles():
             },
             7,
         ),
+        ("disc", {"sections": [[60, 20]], "chamfer": 0}, 2),
+        (
+            "disc",
+            {
+                "sections": [[200, 8], [80, 20]],
+                "bore": 40,
+                "bolt_circles": [{"count": 5, "pitch": 60, "thread": "M8", "at": 28}],
+            },
+            10,
+        ),
+        ("bracket", {"a": 60, "b": 40, "thickness": 5, "width": 30}, 8),
+        (
+            "bracket",
+            {"a": 60, "b": 40, "thickness": 5, "width": 30, "holes": {"diameter": 6.6}},
+            10,
+        ),
     ],
 )
 def test_a_recipe_builds_a_fully_constrained_part_in_one_call(name, args, tool_calls, monkeypatch):
@@ -335,11 +351,16 @@ def test_a_recipe_builds_a_fully_constrained_part_in_one_call(name, args, tool_c
     real = tools.ToolCalls.__call__
 
     def call(self, tool, **arguments):
-        if tool.removeprefix("nx_") in ("create_extrude", "create_revolve", "create_hole"):
-            catalogue.load()["nx_" + tool.removeprefix("nx_")].check(tools._ref_ids(arguments))
+        name = tool.removeprefix("nx_")
+        if name in ("create_extrude", "create_revolve", "create_hole", "create_chamfer"):
+            catalogue.load()["nx_" + name].check(tools._ref_ids(arguments))
             nx.status = (3, 0)  # NX, live: WellConstrained (the fake says UnderConstrained)
             self.calls += 1
             return {"feature": "fe:1"}
+        if name == "find_geometry":  # the fake has no body to search
+            catalogue.load()["nx_" + name].check(tools._ref_ids(arguments))
+            self.calls += 1
+            return {"items": [{"id": "e:1"}]}
         return real(self, tool, **arguments)
 
     monkeypatch.setattr(tools.ToolCalls, "__call__", call)
@@ -399,3 +420,28 @@ def test_a_failing_script_names_the_failing_call_and_what_came_before():
     steps = bad.error["details"]["steps"]
     assert [r["tool"] for r in steps][-1] == "nx_create_sketch_dimensions"
     assert steps[-1]["error"]["code"] and steps[0]["made"]["sketch"]
+
+
+def test_a_sketch_of_a_part_nx_does_not_display_is_never_activated_by_the_check():
+    """NX 2512 died (access violation in Sketch.Activate) checking the second part's
+    sketches while the first part was displayed."""
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.domains.session import scripts
+    from tests.unit.sketch.fakes import sketch_nx
+
+    class Sketch(NS):
+        def Activate(self, *_a):
+            raise AssertionError("activated")
+
+    nx = sketch_nx()
+    part, warnings = NS(Tag=901, Sketches=[Sketch(Tag=902)]), []
+    nx.session.Parts.Work = part  # Display stays the first part
+    tx = NS(
+        services=NS(session=nx.session),
+        session=nx.session,
+        warn=lambda code, text: warnings.append((code, text)),
+    )
+    assert scripts._loose_sketches(tx, part, set()) == []
+    assert len(warnings) == 1 and "nx_check_sketch" in warnings[0][1], warnings
+    assert scripts._loose_sketches(tx, part, {902}) == [] and len(warnings) == 1
