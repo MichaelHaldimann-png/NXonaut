@@ -1,6 +1,7 @@
 {
  "covers": {
-  "nx_set_looks": []
+  "nx_set_looks": [],
+  "nx_capture_studio_views": []
  },
  "part": "new",
  "steps": [
@@ -25,6 +26,15 @@
   {"call": "nx_capture_view", "save": "shown", "args": {"part": "$part", "path": "$run/lk/after.png", "style": "studio", "view_from": [1, -1, 0.8]},
    "intent": "Acceptance: the Studio picture with the looks is written (compare with before.png by eye)",
    "expect": {"ok": true, "data.style": "studio"}},
+  {"call": "nx_capture_studio_views", "args": {"part": "$part", "folder": "$run/lk/studio", "views": [{"view": "isometric"}, {"view": "isometric_back"}, {"view": "front", "components": ["LK_PIN_A"], "name": "pin"}], "width": 1200, "height": 800},
+   "intent": "Acceptance: three Studio pictures in one call, one a close-up; the part is not modified by them",
+   "expect": {"ok": true, "mutation_outcome": "not_applicable", "data.pictures": {"count": 3}, "data.pictures.2.name": "03-pin", "data.resolution.0": 1200}},
+  {"call": "nx_capture_studio_views", "args": {"part": "$part", "folder": "$run/lk/gradient", "views": [{"view": "isometric"}], "background": "gradient", "width": 1200, "height": 800},
+   "intent": "Acceptance: a gradient behind NX's transparent render",
+   "expect": {"ok": true, "data.pictures": {"count": 1}}},
+  {"call": "nx_capture_studio_views", "args": {"part": "$part", "folder": "$run/lk/image", "views": [{"view": "isometric"}], "background_image": "$run/lk/gradient/01-isometric.png", "width": 1200, "height": 800},
+   "intent": "Acceptance: an own image as background",
+   "expect": {"ok": true, "data.pictures": {"count": 1}}},
   {"call": "nx_set_looks", "args": {"part": "$part", "looks": [{"look": "red paint", "objects": ["$base.data.component.id"]}]},
    "intent": "Acceptance: a component ref takes a look too",
    "expect": {"mutation_outcome": "committed", "data.count": 1, "data.looks.0.objects": 1}},

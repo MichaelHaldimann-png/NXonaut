@@ -117,6 +117,15 @@ def _lighting(part, preset):
                 lights.Destroy()
 
 
+@contextlib.contextmanager
+def studio_look(tx, lighting=None):
+    """The Studio style (and a lighting preset 1-5) for a series of ``studio_png`` calls with
+    ``style=None``: switched once, not for every picture, and put back at the end."""
+    part = _part(tx)
+    with _styled(tx, part, "studio"), _lighting(part, lighting):
+        yield
+
+
 def _written(target):
     size = files.png_size(target) if target.is_file() else None
     if size is None:

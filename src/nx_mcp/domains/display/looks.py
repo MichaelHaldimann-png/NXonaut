@@ -30,8 +30,12 @@ KINDS = ("component", "body", "face", "feature")
 LookName = Annotated[
     str,
     Text(96),
-    Doc("chrome, brushed steel, cast iron, brass, rubber, 'red paint'... or a library name"),
+    Doc("chrome, brushed steel, 'red paint', or a library name"),
 ]
+
+HIDDEN_NOTE = (
+    "True shading is on and hides visual materials: nx_set_true_shading(enabled=false) shows them"
+)
 
 
 class _LookRequired(TypedDict):
@@ -60,7 +64,7 @@ class LooksData(TypedDict):
     count: int
 
 
-def _named(tx, found, patterns, field) -> list:
+def component_bodies(tx, found, patterns, field) -> list:
     """Bodies of the components ``patterns`` match by name (children included)."""
     out: list = []
     for i, pattern in enumerate(patterns):
@@ -105,7 +109,7 @@ def _plan(tx, looks, rest) -> tuple[list[dict], dict[int, tuple[Any, int]]]:
             values = targets(tx, refs, field=f"{field}/objects", expand=True, kinds=KINDS)
             values = display.in_assembly(tx.part, values)
         if names:
-            values += _named(tx, tree, names, f"{field}/components")
+            values += component_bodies(tx, tree, names, f"{field}/components")
         rows.append(_row(tx, entry["look"], f"{field}/look"))
         for obj in values:
             if kind_of(tx, obj) not in ("body", "face"):
@@ -179,9 +183,9 @@ def nx_set_looks(
     rest: Annotated[str, Text(96), Doc("Look of every body not named in looks")] | None = None,
 ) -> LooksData:
     """Give a part or whole assembly realistic materials in one call: chrome, brushed steel,
-    cast iron, rubber, paint. Components take theirs in the assembly only (their files stay
-    unmodified); a face's look wins over its body's, a later entry over an earlier one.
-    See it with nx_capture_view style=studio. Only the look, not density (nx_set_material)."""
+    cast iron, rubber, paint. Components take theirs in the assembly only; a face's look wins
+    over its body's, a later entry over an earlier one. See it: nx_capture_studio_views.
+    Only the look, not density."""
     with tx.checks():
         rows, wanted = _plan(tx, looks, rest)
         before = [
@@ -201,11 +205,7 @@ def nx_set_looks(
     _assign(tx, groups)
     tx.note_restore({"rows": before})
     if hidden:
-        tx.warn(
-            "NX_NOTE",
-            "True shading is on and hides these materials: nx_set_true_shading(enabled=false) "
-            "shows them",
-        )
+        tx.warn("NX_NOTE", HIDDEN_NOTE)
     return {"looks": rows, "count": len(wanted)}  # type: ignore[typeddict-item]
 
 
