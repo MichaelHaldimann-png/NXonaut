@@ -19,6 +19,7 @@ from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
 from nx_mcp.domains.drawing import legible, placing
 from nx_mcp.domains.drawing.common import (
+    LEADER_STUB_MM,
     SheetArg,
     annotation_kind,
     associated,
@@ -71,6 +72,39 @@ class CheckDrawingData(TypedDict, total=False):
 
 
 # ---- one dimension ---------------------------------------------------------------------------
+
+
+def leader_lines(kind: str, text, bounds, mm: float) -> list[tuple[Any, Any]]:
+    """The slanted line of an annotation's leader, from its text box and its whole extent:
+    the extent reaches from the text to the arrow, and NX lists no lines of a symbol. None
+    when the two boxes do not tell it."""
+    if bounds is None:
+        return []
+    left, right = text[0] - bounds[0], bounds[2] - text[2]
+    down, up = text[1] - bounds[1], bounds[3] - text[3]
+    stub = LEADER_STUB_MM * mm
+    sides = [s for s, more in ((-1, left), (1, right)) if more > mm]
+    if max(down, up) <= mm:
+        return []
+    if not sides:  # no stub beside it: the leader leaves through the symbol's own texts
+        if kind != "DraftingSurfaceFinishSymbol":
+            return []
+        middle = (text[0] + text[2]) / 2
+        return [((middle, text[1]), (middle, bounds[1] if down > up else bounds[3]))]
+    side = sides[0]
+    if len(sides) == 2:  # the stub on one side, the arrow back past the other
+        side = min(sides, key=lambda s: abs((left if s < 0 else right) - stub))
+        if abs((left if side < 0 else right) - stub) > mm:
+            return []
+    far = left if side < 0 else right
+    if len(sides) == 2:
+        tip_x = bounds[2] if side < 0 else bounds[0]
+    else:
+        tip_x = (bounds[0] if side < 0 else bounds[2]) if far > stub + mm else None
+    bend_x = text[0] - min(stub, far) if side < 0 else text[2] + min(stub, far)
+    bend_y = text[1] if kind == "DraftingSurfaceFinishSymbol" else (text[1] + text[3]) / 2
+    tip_y = bounds[1] if down > up else bounds[3]
+    return [((bend_x, bend_y), (bend_x if tip_x is None else tip_x, tip_y))]
 
 
 def text_label(corner, length, height, origin, angle) -> tuple[list[float], float]:
@@ -153,7 +187,7 @@ class Sheet:
             tag = int(view.Tag)
             self.views[tag] = view
             self.scales[tag] = drawing.scale(tx, view) / self.sh.scale
-            self.flat[tag] = shown_edges(tx, view, sheet)
+            self.flat[tag] = shown_edges(tx, view, sheet, smooth=True)
             before = len(self.page.views)
             self._edges([row for _edge, row in self.flat[tag]])
             self.outlines += [(view, list(box)) for box in self.page.views[before:]]
@@ -214,9 +248,9 @@ class Sheet:
                 if math.dist(row["start"], row["end"]) <= 1e-6:
                     self.page.circles.append((c, r))
                     points = [[c[0] - r, c[1] - r], [c[0] + r, c[1] + r]]
-                else:
+                elif not row.get("off"):
                     self.page.edges.append((row["start"], row["end"]))
-            elif row["type"] == "line":
+            elif row["type"] == "line" and not row.get("off"):
                 self.page.edges.append((row["start"], row["end"]))
             xs += [p[0] for p in points]
             ys += [p[1] for p in points]
@@ -266,6 +300,7 @@ class Sheet:
             self.tx.ref(obj, "annotation")["id"], words[:40], center,
             text[2] - text[0], text[3] - text[1],
             origin=self.sh.to_sheet(obj.AnnotationOrigin), note=type(obj).__name__ == "Note",
+            lines=leader_lines(type(obj).__name__, text, bounds, self.mm),
         ))  # fmt: skip
 
     def _measured(self, obj, value: float) -> tuple[int | None, list[tuple[Any, dict]]]:
@@ -281,6 +316,13 @@ class Sheet:
             found = [(e, r) for e, r in rows if int(e.Tag) in tags]
             if found:
                 return view, found
+        if named in self.views and tags:  # an edge the view does not draw (switched off)
+            with contextlib.suppress(Exception):
+                shown = self.views[named]
+                found = [(o, drawing.edge_in_view(self.tx, shown, o, None, self.sh.scale))
+                         for o in associated(obj) if hasattr(o, "GetVertices")]  # fmt: skip
+                if found:
+                    return named, found
         origin = self.sh.to_sheet(obj.AnnotationOrigin)
         steps = [
             (math.dist(r["center"], origin), i, view, e, r)
@@ -399,7 +441,7 @@ class Sheet:
                 if "diameter" in row:
                     sizes.setdefault(("diameter", round(row["diameter"], 3)), []).append(
                         (tag, edge, row))  # fmt: skip
-                elif row["type"] == "circle" and "radius" in row:
+                elif row["type"] == "circle" and "radius" in row and not row.get("tangent"):
                     whole = math.dist(row["start"], row["end"]) <= 1e-6
                     key = ("diameter", 2 * row["radius"]) if whole else ("radius", row["radius"])
                     sizes.setdefault((key[0], round(key[1], 3)), []).append((tag, edge, row))
@@ -424,8 +466,9 @@ class Sheet:
         """The outer lengths of the views where straight edges end them."""
         out: list[dict] = []
         for tag, rows in self.flat.items():
-            ends = [r for _e, r in rows if r["type"] == "line"]
+            ends = [r for _e, r in rows if r["type"] == "line" and not r.get("tangent")]
             round_ = [r for _e, r in rows if r["type"] != "line"]
+            smooth = [r for _e, r in rows if r["type"] == "line" and r.get("tangent")]
             for i in (0, 1):
                 values = [p[i] for r in ends for p in (r["start"], r["end"])]
                 if not values:
@@ -433,8 +476,9 @@ class Sheet:
                 low, high = min(values), max(values)
                 reach = [r["center"][i] + s * math.dist(r["center"], r["start"])
                          for r in round_ for s in (-1, 1)]  # fmt: skip
+                reach += [r[k][i] for r in smooth for k in ("start", "end")]
                 if any(v < low - 1e-6 or v > high + 1e-6 for v in reach):
-                    continue  # rounded there: its arcs are dimensioned
+                    continue  # rounded there: its arcs are dimensioned, or nothing is
                 size = round((high - low) / self.scales[tag], 3)
                 if size > SAME and not any(abs(v - size) <= SAME for v in given):
                     out.append({"kind": "overall", "size": size, "view": self._view(tag)})

@@ -118,19 +118,24 @@ def test_a_pmi_frame_is_read_back_in_words_and_a_moved_position_is_named():
 
 def symbols_nx():
     nx = notes_nx()
-    made = {}
+    made = nx.made_builders = {}
+    nx.standard = "Iso"
     symbols = nx.nx.Annotations.LineWeldDataBuilder.WeldSymbolType
 
     def factory(kind):
         def make(existing):
             b = nx.builder(kind, existing)
+            standards = nx.nx.Annotations.SurfaceFinishStandard
+            b.Style.SymbolStyle.DraftingSurfaceFinishStandard = getattr(standards, nx.standard)
             if not isinstance(existing, Object):  # a new symbol: NX passes Null
                 for side in ("ArrowSideWeldData", "OtherSideWeldData"):
                     setattr(b, side, NS(WeldSymbol=getattr(symbols, "None"), WeldSize=""))
                 return b
             src = made[int(existing.Tag)]
-            for name in ("Finish", "A2", "ArrowSideWeldData", "OtherSideWeldData"):
+            for name in ("Finish", "A1", "B", "C", "ArrowSideWeldData", "OtherSideWeldData"):
                 setattr(b, name, getattr(src, name))
+            if not src.Leader.Leaders.Append.calls:
+                return b
             data = src.Leader.Leaders.Append.calls[-1][0][0]
             attached = data.Leader.SetValue.calls[-1][0]
             b.Leader = NS(Leaders=NS(Length=1, FindItem=lambda i: NS(
@@ -302,3 +307,37 @@ def test_an_axis_out_of_the_view_names_the_views_that_show_it():
     assert bad.error["code"] == "NX_UNSUPPORTED_GEOMETRY"
     assert [v["id"] for v in bad.error["details"]["views"]] == [side.ref]
     assert bad.mutation_outcome == "not_started"
+
+
+def test_a_surface_symbol_takes_its_process_and_stands_alone_without_an_object():
+    nx = symbols_nx()
+    edge = line_edge(nx, (0, 50, 20), (70, 50, 20))
+    install_eval(nx, [edge])
+    ground = run(nx, "nx_create_drawing_symbol", view=nx.top.ref, object=edge.ref,
+                 symbol="surface_finish", roughness_ra="0,8", process="ground")  # fmt: skip
+    assert ground.ok, ground
+    assert ground.data["text"] == ["Ra 0,8", "ground"]
+    assert ground.data["symbol"]["roughness_ra"] == 0.8
+    alone = run(nx, "nx_create_drawing_symbol", view=nx.top.ref, origin=[30, 40],
+                symbol="surface_finish", roughness_ra=3.2)  # fmt: skip
+    assert alone.ok and "leader" not in alone.data
+    lost = run(nx, "nx_create_drawing_symbol", view=nx.top.ref, symbol="surface_finish",
+               roughness_ra=3.2)  # fmt: skip
+    assert lost.error["field"] == "/origin" and lost.mutation_outcome == "not_started"
+
+
+def test_a_surface_symbol_fills_the_fields_its_standard_draws():
+    nx = symbols_nx()
+    asked = {"view": nx.top.ref, "symbol": "surface_finish", "roughness_ra": "0,8",
+             "process": "ground", "origin": [60, 40]}  # fmt: skip
+    for standard, more, field, shown in (
+        ("Iso", {}, "B", "Iso"),
+        ("Iso2021", {}, "C", "Iso2021"),
+        ("Iso", {"standard": "iso_21920"}, "C", "Iso2021"),
+    ):
+        nx.standard = standard
+        ok = run(nx, "nx_create_drawing_symbol", **asked, **more)
+        assert ok.ok and ok.data["standard"] == shown, ok
+        built = list(nx.made_builders.values())[-1]
+        assert built.A1 == "Ra 0,8" and getattr(built, field) == "ground"
+        assert ok.data["text"] == ["Ra 0,8", "ground"]

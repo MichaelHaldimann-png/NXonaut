@@ -6,6 +6,8 @@ managed detail boundaries, table kinds and construction state.
 
 from __future__ import annotations
 
+import contextlib
+import math
 import re
 from typing import Annotated
 
@@ -231,26 +233,119 @@ def default_origin(sh, anchor, view=None):
     return spots[0]
 
 
-def add_leader(tx, leader_builder, obj, view, origin=None):
-    """Append one filled-arrow leader attached to ``obj`` as shown in ``view``.
+def outline_of(tx, view, face) -> list[tuple[list[float], list[float]]]:
+    """The two outlines ``view`` draws of a cylinder seen from the side, as model segments a
+    little short of its ends; [] for other faces and for a bore (only a section shows it)."""
+    data = tx.uf.Modeling.AskFaceData(face.Tag)
+    if int(data[0]) != select.FACE_CYLINDER:
+        return []
+    if float(data[6]) <= 0 and type(view).__name__ != "SectionView":
+        return []
+    toward = drawing.axes(view, tx)[2]
+    axis = geom.unit([float(v) for v in data[2]])
+    if abs(geom.dot(axis, toward)) > EDGE_ON_TOL:
+        return []
+    centre, radius = [float(v) for v in data[1]], float(data[4])
+    across = geom.unit(geom.cross(axis, toward))
+    arcs = [e for e in (facts.edge(tx, edge) for edge in face.GetEdges()) if e["kind"] == "arc"]
+    ends = [geom.dot(geom.sub(e["center"], centre), axis) for e in arcs]
+    if len(ends) < 2:
+        ends = [geom.dot(geom.sub(facts.face_point(tx, face), centre), axis)]
+    margin = (max(ends) - min(ends)) / 10
+    out = []
+    for side in (1.0, -1.0):
+        a, b = (
+            [c + t * u + side * radius * w for c, u, w in zip(centre, axis, across, strict=True)]
+            for t in (min(ends) + margin, max(ends) - margin)
+        )
+        out.append((a, b))
+    return out
+
+
+def _nearest_rim(tx, view, obj, origin, at=None):
+    """Where a leader from ``origin`` belongs on a cylinder seen from the side or a full
+    circle seen face on (a model point): on the outline nearest to it, so the arrow stands
+    on the drawn line; None for anything else. A point inside a cylinder's face would land
+    in the middle of the shaft, on nothing the view draws. ``at``: the wanted end (sheet);
+    the point of the outline nearest to it."""
+    origin = at if at is not None else origin
+    toward = drawing.axes(view, tx)[2]
+    if facts.is_edge(obj):
+        found = facts.edge(tx, obj)
+        normal = found.get("normal")
+        if found["kind"] != "arc" or not found.get("closed") or normal is None:
+            return None
+        if abs(geom.dot(normal, toward)) < 1 - EDGE_ON_TOL:
+            return None
+        centre, radius = found["center"], float(found["radius"])
+        middle = drawing.to_sheet(tx, view, centre)
+        way = [float(origin[i]) - middle[i] for i in (0, 1)]
+        if math.hypot(*way) <= 1e-9:
+            return None
+        x_axis, y_axis = drawing.axes(view, tx)[:2]
+        size = math.hypot(*way)
+        return [
+            c + radius * (way[0] * x + way[1] * y) / size
+            for c, x, y in zip(centre, x_axis, y_axis, strict=True)
+        ]
+    spots = []
+    for a, b in outline_of(tx, view, obj):
+        steps = [part / OUTLINE_STEPS for part in range(OUTLINE_STEPS + 1)]
+        if at is not None:  # its foot on the outline
+            p2, q2 = (drawing.to_sheet(tx, view, p)[:2] for p in (a, b))
+            way = [q2[i] - p2[i] for i in (0, 1)]
+            size = way[0] ** 2 + way[1] ** 2 or 1.0
+            foot = sum((float(at[i]) - p2[i]) * way[i] for i in (0, 1)) / size
+            steps.append(min(1.0, max(0.0, foot)))
+        for f in steps:
+            spot = [p + f * (q - p) for p, q in zip(a, b, strict=True)]
+            spots.append((math.dist(drawing.to_sheet(tx, view, spot)[:2], origin[:2]), spot))
+    for _far, spot in sorted(spots, key=lambda s: s[0]):
+        if int(tx.uf.Modeling.AskPointContainment(spot, obj.Tag)) != OUTSIDE_FACE:
+            return spot
+    return None
+
+
+def add_leader(
+    tx, leader_builder, obj, view, origin=None, head="FilledArrow", *, at=None, foot=False
+):
+    """Append one leader attached to ``obj`` as shown in ``view``, ending in ``head`` (an
+    ``ArrowheadType`` member). ``at``: where on ``obj`` it shall end (sheet). ``foot``: the
+    annotation stands on the stub (a surface symbol), so a leader from the right end would
+    run up through its texts: only for a target beyond that end.
 
     Returns the attachment point on the sheet (sheet units). The selection point is
-    a model point (part units) on the edge or inside the face, clear of holes. With the
+    a model point (part units) on the edge or inside the face, clear of holes; with an
+    ``origin``, a cylinder seen from the side and a circle seen face on take it on their
+    outline, nearest to the annotation. With the
     annotation's sheet ``origin`` the stub sits on the side that faces the attachment
     point (NX's inferred side is always the left one, so a leader to geometry on the
     right ran under the frame or symbol).
     """
     A = tx.nx.Annotations
-    model = facts.on_object(tx, obj)
+    rim = None
+    if origin is not None:
+        with contextlib.suppress(Exception):  # geometry NX cannot evaluate: any point of it
+            rim = _nearest_rim(tx, view, obj, origin, at)
+    model = rim if rim is not None else facts.on_object(tx, obj)
     data = tx.part.Annotations.CreateLeaderData()
     data.StubSize = LEADER_STUB_MM * (1.0 if _part_mm(tx) else 1 / 25.4)
-    data.Arrowhead = A.LeaderData.ArrowheadType.FilledArrow
+    heads = A.LeaderData.ArrowheadType
+    data.Arrowhead = getattr(heads, head, heads.FilledArrow)
     data.VerticalAttachment = A.LeaderVerticalAttachment.Center
     leader_builder.Leaders.Append(data)
+    if head == "FilledDatum":  # a plain leader draws an ordinary arrow, whatever its head
+        kinds = getattr(A.LeaderData, "LeaderType", None)
+        data.StubSize = 0.0  # its letter box straight off the surface
+        if hasattr(kinds, "Datum"):
+            data.TerminatorType = kinds.Datum
+            data.Arrowhead = getattr(heads, head, heads.FilledArrow)
     anchor = drawing.to_sheet(tx, view, model)
-    data.StubSide = stub_side(A.LeaderSide, anchor, origin)
+    past = FOOT_MM * (1.0 if _part_mm(tx) else 1 / 25.4) if foot else 0.0
+    data.StubSide = stub_side(A.LeaderSide, anchor, origin and [float(origin[0]) + past])
     data.Leader.SetValue(obj, view, tx.nx.Point3d(*model))
-    warn_unseen(tx, obj, view)
+    if rim is None or facts.is_edge(obj):
+        warn_unseen(tx, obj, view)
     return anchor
 
 
@@ -262,6 +357,9 @@ def stub_side(sides, anchor, origin):
     return sides.Right if float(anchor[0]) > float(origin[0]) else sides.Left
 
 
+FOOT_MM = 8.0  # from the tip of a surface symbol to the right end of its stub
+OUTLINE_STEPS = 16  # places tried along a cylinder's outline
+OUTSIDE_FACE = 2  # UF Modeling.AskPointContainment
 EDGE_ON_TOL = 1e-6  # |normal . view direction| of a plane seen edge-on
 UNSEEN = {
     "hidden": "behind material",
@@ -456,6 +554,8 @@ def report_bounds(tx, out, obj, sh, what="annotation", on_views=False):
     if bounds is None:
         return out
     out["bounds"] = bounds
+    if text is not None and "leader" in out:
+        out["box"] = text  # without the leader
     views, _off = drawing.crowding(tx, sh.sheet, text or bounds)
     if views and not on_views:
         names = ", ".join(str(r.get("name") or r.get("id")) for r in views[:5])
