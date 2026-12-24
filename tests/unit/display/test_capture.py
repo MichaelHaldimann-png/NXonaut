@@ -532,9 +532,10 @@ def test_component_datums_of_an_assembly_are_hidden_by_type_for_the_capture():
     nx.part.ComponentAssembly = NS(RootComponent=object(), Positioner=NS(Constraints=[]))
     ok = run(nx, "nx_capture_view")
     assert ok.ok, ok
-    assert calls == [("SHOW_HIDE_TYPE_DATUMS", "any")] and ok.data["hidden_component_datums"]
+    assert calls == [("SHOW_HIDE_TYPE_DATUMS", "any"), ("SHOW_HIDE_TYPE_SKETCHES", "any")]
+    assert ok.data["hidden_component_datums"]
     shown = run(nx, "nx_capture_view", hide_sketches=False)
-    assert shown.ok and len(calls) == 1 and "hidden_component_datums" not in shown.data
+    assert shown.ok and len(calls) == 2 and "hidden_component_datums" not in shown.data
 
 
 def test_an_inline_look_with_a_size_is_the_fast_window_export():

@@ -59,6 +59,7 @@ The snapshot store lives here, not in a domain: the host's services write it
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import math
 import re
@@ -654,10 +655,11 @@ def is_assembly(part) -> bool:
 
 
 def hide_component_datums(tx, part) -> bool:
-    """Hide the datums (datum CSYS, planes, axes) of every component of assembly ``part``
-    with NX's Show and Hide by type (``DisplayManager.HideByType``, scope any in
-    assembly). Runs under the caller's scratch undo mark, which shows them again. False
-    when ``part`` has no components or this NX has no such call."""
+    """Hide the datums (datum CSYS, planes, axes) and the sketches of every component of
+    assembly ``part`` with NX's Show and Hide by type (``DisplayManager.HideByType``,
+    scope any in assembly; a component's sketches otherwise show as lines in assembly
+    pictures). Runs under the caller's scratch undo mark, which shows them again. False
+    when ``part`` has no components or this NX has no such call (datums decide)."""
     manager = getattr(tx.session, "DisplayManager", None)
     hide = getattr(manager, "HideByType", None)
     scope = getattr(getattr(getattr(tx.nx, "DisplayManager", None), "ShowHideScope", None),
@@ -668,6 +670,8 @@ def hide_component_datums(tx, part) -> bool:
         hide("SHOW_HIDE_TYPE_DATUMS", scope)
     except Exception:  # noqa: BLE001 - a capture without it still works
         return False
+    with contextlib.suppress(Exception):  # an NX without this type keeps the sketches
+        hide("SHOW_HIDE_TYPE_SKETCHES", scope)
     return True
 
 

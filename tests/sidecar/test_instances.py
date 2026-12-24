@@ -283,6 +283,7 @@ def test_start_launches_like_the_running_nx_and_waits(registry, tmp_path, monkey
     assert out["pids"] == [777, 777] and out["ready"] == ["2", "3"] and "note" not in out
     command, options = started[0]
     assert command == [r"C:\NX\NXBIN\ugraf.exe"] and options["cwd"] == str(tmp_path)
+    assert options["creationflags"] & routing.CREATE_BREAKAWAY_FROM_JOB and "warning" not in out
     env = options["env"]
     assert env["SPLM_LICENSE_SERVER"] == "28000@lic" and env["NX_MCP_WORKSPACE"] == str(tmp_path)
     with pytest.raises(NXError) as limit:  # 3 run, 2 more would pass the default 4
@@ -509,3 +510,76 @@ async def test_job_steps_pass_earlier_answers_on(registry, tmp_path):
     with pytest.raises(NXError) as refused:
         routing.check_jobs([{"steps": [{"tool": "a", "arguments": {"x": "$0.data"}}]}], set())
     assert refused.value.field == "/jobs/0/steps/0/arguments"
+
+
+def test_started_nx_leaves_the_clients_job(tmp_path):
+    """An NX must outlive the MCP client: breakaway, else WMI, else tied with a warning."""
+    calls = []
+
+    class Process:
+        pid = 5
+
+    def refusing(command, **options):  # a job that forbids breakaway
+        calls.append(options["creationflags"])
+        if options["creationflags"] & routing.CREATE_BREAKAWAY_FROM_JOB:
+            raise PermissionError(5, "Access is denied")
+        return Process()
+
+    class Done:
+        def __init__(self, code, out=""):
+            self.returncode, self.stdout = code, out
+
+    ran = []
+
+    def wmi(args, **options):
+        ran.append(args)
+        return Done(0, "4242\n")
+
+    env = {"UGII_X": "50%", "SPLM_LICENSE_SERVER": "28000@lic"}
+    pid, free = routing.spawn(["C:\\NX\\ugraf.exe"], env, tmp_path, popen=refusing,
+                              windows=True, run=wmi)  # fmt: skip
+    assert (pid, free) == (4242, True) and "Win32_Process" in ran[0][-1]
+    script = (tmp_path / routing.LAUNCH_SCRIPT).read_text(encoding="utf-8")
+    assert 'set "UGII_X=50%%"' in script and 'start "" "C:\\NX\\ugraf.exe"' in script
+    pid, free = routing.spawn(["ugraf"], env, tmp_path, popen=refusing, windows=True,
+                              run=lambda *a, **k: Done(1))  # fmt: skip
+    assert (pid, free) == (5, False) and not calls[-1] & routing.CREATE_BREAKAWAY_FROM_JOB
+
+
+def test_a_jobs_part_goes_to_every_step_but_the_one_making_it(tmp_path):
+    jobs = routing.check_jobs(
+        [
+            {
+                "name": "asm",
+                "instance": "1",
+                "part": "ass_x.prt",
+                "steps": [
+                    {"tool": "nx_create_part", "arguments": {"path": "demo/ass_x.prt"}},
+                    {"tool": "nx_create_component", "arguments": {"path": "demo/disc.prt"}},
+                    {"tool": "nx_capture_view", "arguments": {"fit": True}},
+                    {"tool": "nx_save_part", "arguments": {"part": "other.prt"}},
+                ],
+            }
+        ],  # fmt: skip
+        set(),
+    )
+    steps = jobs[0]["steps"]
+    assert "part" not in steps[0][1] and steps[1][1]["part"] == "ass_x.prt"
+    assert steps[2][1] == {"fit": True, "part": "ass_x.prt"} and steps[3][1]["part"] == "other.prt"
+    with pytest.raises(NXError) as refused:
+        routing.check_jobs([{"tool": "a", "part": 3}], set())
+    assert refused.value.field == "/jobs/0/part"
+
+
+def test_a_repeated_job_list_is_refused_before_anything_runs(tmp_path):
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo" / "disc.prt").write_bytes(b"x")
+    jobs = [
+        {"tool": "nx_create_part", "arguments": {"path": "demo/plate.prt"}},
+        {"steps": [{"tool": "nx_create_part", "arguments": {"path": "demo/disc.prt"}}]},
+    ]
+    assert routing.check_jobs(jobs[:1], set(), tmp_path)
+    with pytest.raises(NXError) as taken:
+        routing.check_jobs(jobs, set(), tmp_path)
+    assert taken.value.code == "NX_NAME_CONFLICT" and "demo/disc.prt" in taken.value.message
+    assert taken.value.field == "/jobs/1/steps/0/arguments" and "fresh folder" in taken.value.hint

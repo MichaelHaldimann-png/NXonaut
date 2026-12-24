@@ -81,7 +81,7 @@ MEMORY_ENV = "NXONAUT_NX_MEMORY_GB"
 NX_MEMORY_GB = 3.5  # free memory one more NX needs (about 14 GB for four NX on 32 GB)
 JOBS_MAX = 50
 STEPS_MAX = 20
-JOB_KEYS = ("tool", "arguments", "steps", "instance", "name", "after")
+JOB_KEYS = ("tool", "arguments", "steps", "instance", "name", "after", "part")
 STEP_KEYS = ("tool", "arguments")
 PATH_KEYS = ("path", "file", "assembly", "target", "source", "parent")
 # An object reference names the NX session that made it (core/references.py).
@@ -90,10 +90,10 @@ REF_SESSION = re.compile(r"\bobj_([0-9a-f]{32})_[0-9a-f]{8,}")
 DESCRIPTION = (
     "NX windows NXonaut works in: id, state, running call, parts; yours: where your calls "
     "go. One NX runs one call at a time. jobs: independent jobs ({tool, arguments} or "
-    "steps run in order, e.g. a whole part per nx_run_batch) run in parallel on the free "
-    "NX in this one call, never where the engineer works; after waits for jobs (one NX "
-    "assembles parts as they finish). use: switch yours; start: open more NX (wait: s). "
-    'One call elsewhere: "instance": "2" in its arguments.'
+    "steps, e.g. a whole part) run in parallel on the free NX in this one call, never "
+    "where the engineer works. Pin only the assembly (instance, part: its file, after: "
+    "the part jobs; it inserts each part as it finishes); parts go to any free NX. "
+    'use: switch yours; start: open more NX. One call elsewhere: "instance": "2".'
 )
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -105,7 +105,8 @@ SCHEMA: dict[str, Any] = {
             "type": "array",
             "maxItems": JOBS_MAX,
             "items": {"type": "object"},
-            "description": '{tool, arguments} or {steps}; name, instance, after: [earlier job]; "$0.data.x" in a step = step 0\'s answer',
+            "description": "{tool, arguments} or {steps}; name, instance, part, after: [earlier jobs]; "
+            '"$0.data.x" = step 0\'s answer',
         },
     },
     "additionalProperties": False,
@@ -491,7 +492,7 @@ class Router:
 
     # -- starting NX -------------------------------------------------------------------
 
-    def start(self, count: int, wait: int, *, popen=None, clock=time.monotonic,
+    def start(self, count: int, wait: int, *, popen=None, run=None, clock=time.monotonic,
               sleep=time.sleep) -> dict:  # fmt: skip
         """Start ``count`` more NX like a running one (module notes); wait up to ``wait``
         seconds for their bridges."""
@@ -522,22 +523,21 @@ class Router:
                 "the engineer to close programs",
             )
         command, env, cwd, how = launch_plan(self.root, before)
+        windows = sys.platform == "win32" or popen is not None
         popen = popen or subprocess.Popen
-        flags = 0
-        if sys.platform == "win32":  # pragma: no cover - needs Windows
-            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         Path(cwd).mkdir(parents=True, exist_ok=True)
-        pids = []
+        pids, tied = [], 0
         for _ in range(count):
             try:
-                process = popen(command, env=env, cwd=str(cwd), creationflags=flags, close_fds=True)
+                pid, free = spawn(command, env, Path(cwd), popen=popen, windows=windows, run=run)
             except OSError as error:
                 raise NXError(
                     "NX_ERROR",
                     f"NX could not be started ({how}): {error}",
                     hint=f"The engineer can name NX's start program in {LAUNCHER_ENV}",
                 ) from error
-            pids.append(getattr(process, "pid", None))
+            pids.append(pid)
+            tied += not free
         known = {row["instance"] for row in before}
         deadline = clock() + wait
         ready: list[str] = []
@@ -547,6 +547,11 @@ class Router:
                 break
             sleep(POLL)
         out: dict[str, Any] = {"pids": pids, "how": how, "ready": ready}
+        if tied:
+            out["warning"] = (
+                f"{tied} NX started inside the MCP client's process group: it closes when "
+                "the client ends, unsaved work included. Save its parts after each job."
+            )
         if len(ready) < count:
             out["note"] = (
                 "NX takes about a minute to start; nx_instances shows it as idle once "
@@ -621,10 +626,14 @@ def resolve_refs(value: Any, done: list[dict]) -> Any:
     return found
 
 
-def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
+def check_jobs(jobs: Any, refused: set[str], root=None) -> list[dict]:
     """``jobs`` as ``[{steps: [(tool, arguments)], instance, name, hints}]``, or
     NX_INVALID_ARGUMENT naming the first bad field. ``refused``: tools a job may not call
-    (the gateways and this tool)."""
+    (the gateways and this tool). A job's ``part`` is every step's ``part`` unless the step
+    names one or makes or opens that file (its ``path``): an assembling NX holds the
+    assembly and its components, and a call without ``part`` there is ambiguous.
+    ``root`` (the workspace): new files that exist already refuse the whole call before
+    anything runs (NX_NAME_CONFLICT; a repeated job list), instead of failing jobs midway."""
 
     def bad(message: str, field: str) -> NXError:
         return NXError("NX_INVALID_ARGUMENT", f"{field}: {message}", field=field)
@@ -632,6 +641,7 @@ def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
     if not isinstance(jobs, list) or not 1 <= len(jobs) <= JOBS_MAX:
         raise bad(f"a list of 1 to {JOBS_MAX} jobs", "/jobs")
     out: list[dict] = []
+    taken: list[tuple[str, str]] = []
     for index, job in enumerate(jobs):
         where = f"/jobs/{index}"
         if not isinstance(job, dict):
@@ -646,6 +656,9 @@ def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
         if not isinstance(raw, list) or not 1 <= len(raw) <= STEPS_MAX:
             raise bad(f"a list of 1 to {STEPS_MAX} steps", f"{where}/steps")
         steps, hints, explicit = [], [], job.get("instance")
+        own = job.get("part")
+        if own is not None and (not isinstance(own, str) or not own.strip() or len(own) > 260):
+            raise bad("a loaded part's file name or workspace path", f"{where}/part")
         for number, step in enumerate(raw):
             at = f"{where}/steps/{number}" if "steps" in job else where
             if not isinstance(step, dict) or set(step) - set(STEP_KEYS):
@@ -665,6 +678,14 @@ def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
                         f"${ref} names a step that has not run yet ($0 is the job's first)",
                         f"{at}/arguments",
                     )
+            makes = [v for k, v in arguments.items() if k in PATH_KEYS and isinstance(v, str)]
+            opens_it = own is not None and any(_stem(v) == _stem(own) for v in makes)
+            if own is not None and "part" not in arguments and not opens_it:
+                arguments = {**arguments, "part": own}
+            if root is not None:
+                new = [v for k, v in arguments.items() if isinstance(v, str) and (
+                    k == "new_path" or (k == "path" and tool == "nx_create_part"))]  # fmt: skip
+                taken += [(f"{at}/arguments", v) for v in new if _exists(root, v)]
             arguments, inner, named = split(arguments)
             explicit = explicit if explicit is not None else inner
             hints += named
@@ -690,7 +711,22 @@ def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
                 raise bad(f"{given!r} names no earlier job (its name or number)", f"{where}/after")
         out.append({"steps": steps, "instance": instance, "name": name, "hints": hints,
                     "after": waits})  # fmt: skip
+    if taken:
+        files = ", ".join(v for _at, v in taken[:5]) + (" ..." if len(taken) > 5 else "")
+        raise NXError(
+            "NX_NAME_CONFLICT",
+            f"{len(taken)} file(s) the jobs would create exist already: {files}. Nothing ran.",
+            field=taken[0][0],
+            hint="Use a fresh folder for each try (e.g. demo/run2/), or delete the old files",
+        )
     return out
+
+
+def _exists(root, value: str) -> bool:
+    with contextlib.suppress(OSError, ValueError):
+        path = Path(value)
+        return (path if path.is_absolute() else Path(root) / path).exists()
+    return False
 
 
 def memory_needed() -> float:
@@ -732,6 +768,64 @@ def _ours(value: str | None) -> bool:
     from nx_mcp import nx_setup
 
     return nx_setup.ours(value)
+
+
+# Windows process creation flags (numbers: the subprocess names exist only on Windows).
+DETACHED_PROCESS = 0x00000008
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+LAUNCH_SCRIPT = "start-nx.cmd"
+
+
+def spawn(command, env, cwd: Path, *, popen, windows: bool, run=None) -> tuple[Any, bool]:
+    """Start one NX; ``(pid, free)``. ``free``: NX outlives the MCP client. A client may
+    run this server inside a Windows job object that ends its processes with it, and a
+    detached child stays in that job. So: (1) leave the job (CREATE_BREAKAWAY_FROM_JOB),
+    (2) if the job forbids that, let Windows' WMI service start NX (outside every job)
+    through a small .cmd with NX's environment, (3) else start it detached but tied."""
+    if not windows:
+        return getattr(popen(command, env=env, cwd=str(cwd), close_fds=True), "pid", None), True
+    detached = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    try:
+        process = popen(command, env=env, cwd=str(cwd),
+                        creationflags=detached | CREATE_BREAKAWAY_FROM_JOB, close_fds=True)  # fmt: skip
+        return getattr(process, "pid", None), True
+    except OSError:
+        pass  # the job forbids breakaway (access denied)
+    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        pid = _wmi_start(command, env, cwd, run=run or subprocess.run)
+        if pid is not None:
+            return pid, True
+    process = popen(command, env=env, cwd=str(cwd), creationflags=detached, close_fds=True)
+    return getattr(process, "pid", None), False
+
+
+def launch_script(command, env) -> str:
+    """A .cmd that sets ``env`` and starts ``command`` (``set "K=V"``; ``%`` doubled)."""
+    lines = ["@echo off"]
+    for key, value in sorted(env.items()):
+        if "=" in key or not key or "\n" in value or "\r" in value:
+            continue
+        lines.append(f'set "{key}={value.replace("%", "%%")}"')
+    quoted = " ".join(f'"{part}"' for part in command)
+    lines.append(f'start "" {quoted.replace("%", "%%")}')
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _wmi_start(command, env, cwd: Path, *, run) -> int | None:
+    script = cwd / LAUNCH_SCRIPT
+    script.write_text(launch_script(command, env), encoding="utf-8")
+    line = f'cmd.exe /c "{script}"'.replace("'", "''")
+    folder = str(cwd).replace("'", "''")
+    ps = ("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
+          f"@{{CommandLine='{line}'; CurrentDirectory='{folder}'}}; "
+          "if ($r.ReturnValue -eq 0) { $r.ProcessId } else { exit 1 }")  # fmt: skip
+    done = run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps],
+               capture_output=True, text=True, timeout=60)  # fmt: skip
+    if done.returncode != 0:
+        return None
+    text = (done.stdout or "").strip().splitlines()
+    return int(text[-1]) if text and text[-1].strip().isdigit() else None
 
 
 def launch_plan(root, running: list[dict]) -> tuple[list[str], dict, Path, str]:
