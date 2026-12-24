@@ -355,7 +355,7 @@ def test_an_explosion_by_itself_uses_the_occurrences_faces(world, monkeypatch):
     assert [s["name"] for s in ok.data["order"]] == ["BASE", "LID"]
     assert ok.data["order"][1]["offset"][:2] == [0, 0] and ok.data["order"][1]["offset"][2] > 0
     assert ok.data["moved_count"] == 1 and ok.data["components"] == []
-    assert len(shots) == 1 and shots[0].endswith("out/a.png")
+    assert len(shots) == 1 and Path(shots[0]).parts[-2:] == ("out", "a.png")
     assert sizes["n"] == 16
     ex = nx.assembly.explosions[0]
     lift = ok.data["order"][1]["offset"][2]
