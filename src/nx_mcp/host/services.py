@@ -25,6 +25,7 @@ from nx_mcp.core.errors import fail
 from nx_mcp.core.receipts import OperationStore
 from nx_mcp.core.references import PREFIX, Counter, References, Row
 from nx_mcp.core.tx import Services
+from nx_mcp.host import cae_session
 from nx_mcp.kit import bodies as kit_bodies
 from nx_mcp.kit import builders, display, drawing, expr, units
 from nx_mcp.kit import parts as kit_parts
@@ -161,7 +162,7 @@ class NXServices(Services):
     """Implements ``nx_mcp.core.tx.Services`` over one live NX session."""
 
     def __init__(self, session, nx, build: str, workspace) -> None:
-        self.session = session
+        self.session = cae_session.wrap(session)  # readable with a FEM or SIM in front
         self.nx = nx
         self.build = build
         self.workspace = workspace
