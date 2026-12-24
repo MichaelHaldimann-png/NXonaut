@@ -5,6 +5,9 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time
+  budget per item on top of the light 30 s (35 constraints took 45 s and were cancelled), and
+  a slot takes `rotation` (degrees about its center), which agents kept asking for.
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
   instead of a geometry failure, and a relation NX refuses at once names the constraints the
