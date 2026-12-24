@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Faster sketch dimensions: `nx_create_sketch_dimensions` (and the one-call
+  `nx_create_sketch`) create every dimension first and solve the sketch once, instead of a
+  local and a full sketch update per dimension (about 0.1 s each on NX 2512). A failure
+  still names its item.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`

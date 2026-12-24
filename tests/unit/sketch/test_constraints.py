@@ -176,6 +176,20 @@ def test_native_duplicate_relation_is_solver_failed():
     assert bad.error["code"] == "NX_SKETCH_OVERCONSTRAINED" and bad.error["nx_code"] == 910023
 
 
+def test_dimensions_of_one_call_solve_the_sketch_once():
+    """One LocalUpdate and Update per call, not per dimension (0.1 s each, live NX 2512)."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    lines = [nx.line(sk, (0, y, 0), (10, y, 0)) for y in (0, 20, 40)]
+    sk.updates.clear()
+    ok = _dimension(
+        nx, sk, *({"kind": "length", "first": nx.cref(c), "value": 30 + i} for i, c in enumerate(lines))
+    )  # fmt: skip
+    assert ok.ok, ok
+    assert [r["measured"] for r in ok.data["dimensions"]] == [30, 31, 32]
+    assert sk.updates.count("LocalUpdate") == 1, sk.updates
+
+
 def test_dimensions_drive_and_return_expressions():
     nx = sketch_nx()
     sk = nx.sketch(active=True)
