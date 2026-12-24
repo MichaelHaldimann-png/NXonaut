@@ -2431,12 +2431,14 @@ Paste sheet bodies into a solid (synchronous Paste Face) to add or remove materi
 
 **Rebuild body as features** · effect `model` · NX 2406: untested (refused in production)
 
-Rebuild an imported solid (STEP, no history) as native features beside it. A turned part becomes one fully constrained half-profile revolved, a prismatic part one profile extruded; volumes are compared. Fillets come back sharp, listed for nx_create_blend. Other shapes (cross holes, pockets, freeform) are refused with their faces.
+Rebuild imported solids (STEP, no history) as native features beside them, in one call. Turned parts get one fully constrained half-profile revolved, prismatic parts one profile extruded, then their fillets; volumes are compared. Bodies of other shapes (cross holes, pockets, freeform) are listed in skipped with their faces. Pass nx_import_model's bodies.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `body` | Ref | required | Ref: body |
-| `build` | boolean | `true` | false: return the plan (nx_run_batch steps) only |
+| `body` | Ref | optional | Ref: body |
+| `bodies` | array[1-50] of Ref | optional | Default: every imported body of the work part |
+| `build` | boolean | `true` | false: return the plans (nx_run_batch steps) only |
+| `blends` | `add` \| `list` | `"add"` | add: blend the fillets too; list: only list them |
 | `name` | string | optional | Object name |
 
 ### `nx_create_helix`
@@ -3200,11 +3202,11 @@ Close one loaded part by ref, workspace path or file name (never implicitly the 
 
 **Convert CAD files** · effect `file` · NX 2406: untested (refused in production)
 
-Convert CAD files, or a whole folder, to another format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5; STL and DXF/DWG only become prt. Never overwrites or changes a file: an existing output is skipped, so a repeat converts only what is missing. A file that fails is listed under failed with its error and the others go on. Assemblies become one file.
+Convert CAD files, or a whole folder, to another format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5, FreeCAD; STL and DXF/DWG only become prt. Never overwrites or changes a file: an existing output is skipped, so a repeat converts only what is missing. A file that fails is listed under failed with its error and the others go on. Assemblies become one file (not fcstd).
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `to` | `step` \| `iges` \| `x_t` \| `x_b` \| `stl` \| `jt` \| `dxf` \| `dwg` \| `prt` | required | Format to write; x_t/x_b: Parasolid text/binary |
+| `to` | `step` \| `iges` \| `x_t` \| `x_b` \| `stl` \| `jt` \| `dxf` \| `dwg` \| `prt` \| `fcstd` | required | Format to write; x_t/x_b: Parasolid text/binary |
 | `files` | array[1-500] of string | optional | Files to convert |
 | `folder` | string | optional | Or every CAD file in this folder |
 | `recursive` | boolean | `false` | folder: also its subfolders |

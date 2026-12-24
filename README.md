@@ -80,7 +80,7 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Motion:** motion sweep on assembly constraints; joints *(experimental)*
 - **Inspection:** distance, angle, mass, inertia, wall thickness, interference, continuity, surface analysis, reports
 - **Rendering:** true shading, visual materials, lighting, camera, screenshots, decals
-- **Files:** STEP, Parasolid, IGES, JT, STL export; import; whole folders converted in one call *(experimental)*; part families, attributes, Knowledge Fusion rules
+- **Files:** STEP, Parasolid, IGES, JT, STL export; import; whole folders converted in one call, FreeCAD files too *(experimental)*; part families, attributes, Knowledge Fusion rules
 - **Session:** batches of calls, NX panel with Auto / Ask-me-first mode
 - **Experimental:** part variants from a table of values (CSV) with size and mass comparison, bill of materials, standard parts (ISO screws, nuts, washers), snapshots, mesh measuring, auto-dimensioned views, licence borrowing
 
