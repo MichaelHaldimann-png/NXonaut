@@ -2020,10 +2020,15 @@ def run_child(
         call_args = _gate_units(spec, checked, services, child)  # 9
         observer = None
         started = True
+        tracker: Any = services  # the host's services track loaded parts, others need not
+        loaded = None
+        with contextlib.suppress(Exception):
+            loaded = tracker.loaded()
         try:
             with services.observe() as observer:
                 data = spec.handler(child, **call_args)  # 10
         finally:
+            _own_new_parts(services, loaded)
             parent.touched = parent.touched or child.touched or bool(observer and observer.touched)
             parent.warnings.extend(child.warnings)
             if child.non_undoable_reason:
@@ -2063,6 +2068,17 @@ def run_child(
             warning = bound.leave()
             if warning:
                 parent.warn("NX_UPDATE_WARNING", warning)
+
+
+def _own_new_parts(services: Any, before: dict | None) -> None:
+    """A part this child created or loaded is the agent's at once, as after a call of its
+    own (``host/dispatch.run`` tracks only when the whole call ends): a later step may then
+    build in it (gate 6)."""
+    if before is None:  # services without part tracking
+        return
+    with contextlib.suppress(Exception):
+        if set(services.loaded()) - set(before):
+            services.track(before)
 
 
 def scriptable(spec) -> bool:
