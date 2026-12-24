@@ -26,6 +26,28 @@ def test_horizontal_is_solved_by_a_drag_and_checked():
     assert nx.last("DragGeometryBuilder").destroyed and ok.data["status"]["state"]
 
 
+def test_constraints_the_drawing_already_meets_take_no_drag():
+    """A profile drawn square: horizontal, vertical and point-on-curve items are created
+    without a drag each (live: the drag and two updates were most of 0.7-0.9 s per item)."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    a = nx.line(sk, (0, 0, 0), (10, 0, 0))
+    b = nx.line(sk, (10, 0, 0), (10, 20, 0))
+    c = nx.line(sk, (0, 20, 0), (0, 0, 0))
+    ok = _constrain(
+        nx,
+        sk,
+        {"type": "horizontal", "curves": [nx.cref(a)]},
+        {"type": "vertical", "curves": [nx.cref(b)]},
+        {"type": "point_on_curve", "points": [{"curve": nx.cref(c), "point": "end"}],
+         "curves": [nx.cref(a)]},
+    )  # fmt: skip
+    assert ok.ok, ok
+    assert [len(r["constraints"]) for r in ok.data["constraints"]] == [1, 1, 1]
+    assert all(r["residual"] == 0 for r in ok.data["constraints"])
+    assert not [b for b in nx.builders if b.kind == "DragGeometryBuilder"]
+
+
 def test_unsolved_constraint_rolls_back_as_solver_failed():
     nx = sketch_nx()
     sk = nx.sketch(active=True)
