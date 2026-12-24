@@ -280,6 +280,7 @@ def _dimension(run: Report, view_plan: placing.ViewPlan, size, refused: list[str
     title = "Dimensioning"
     frame = [plan.BINDING, plan.FRAME, size[0] - plan.FRAME, size[1] - plan.FRAME]
     astray = 0
+    shallow: list[str] = []  # threads whose callout says neither through nor how deep
 
     def make(asked: dict, count: int = 1, prefix: str = "", **known):
         nonlocal astray
@@ -295,10 +296,17 @@ def _dimension(run: Report, view_plan: placing.ViewPlan, size, refused: list[str
             made = {"id": row.get("id"), "kind": kind, "value": row.get("value")}
             run.dimensions.append({**made, **{k: v for k, v in known.items() if v}})
         text = f"{count}\u00d7 " if count > 1 else ""
-        if (text or prefix) and rows[0].get("id"):
+        appended = {"before": text.strip() + prefix} if text or prefix else {}
+        callout = data.get("callout") or {}
+        if known.get("thread"):
+            if callout.get("through"):
+                appended["after"] = " " + plan.through_word(_rules(run.root))
+            elif not {"depth", "thread_depth"} & set(callout.get("parameters") or {}):
+                shallow.append(" ".join(callout.get("text") or ["a thread"]))
+        if appended and rows[0].get("id"):
             yield Step(
                 "nx_edit_dimension",
-                {"dimension": rows[0]["id"], "appended": {"before": text.strip() + prefix}},
+                {"dimension": rows[0]["id"], "appended": appended},
                 title,
                 optional=True,
             )
@@ -328,11 +336,20 @@ def _dimension(run: Report, view_plan: placing.ViewPlan, size, refused: list[str
             along = placing.reads_along(radial, ref, point)
             spot = {"origin": placing.corner(point, radial.text, along)}
         if radial.threaded:  # M6, not its core hole
-            asked = {"view": view_plan.view, "kind": "hole_callout", "first": ref, **spot}
+            asked = {
+                "view": view_plan.view,
+                "kind": "hole_callout",
+                "first": ref,
+                "short": True,
+                **spot,
+            }
             if (yield from make(asked, radial.count, thread=True)) is None:
                 continue
         asked = {"first": ref, **radial.arguments, **spot}
         note((yield from make(asked, radial.count, radial.prefix)))
+    if shallow:
+        run.problem("Add the depth of the thread, the callout does not give it: "
+                    + "; ".join(shallow))  # fmt: skip
     if astray:
         run.problem(f"Over the drawing frame: {counted(astray, 'dimension')}. Move them or take "
                     "a larger sheet")  # fmt: skip

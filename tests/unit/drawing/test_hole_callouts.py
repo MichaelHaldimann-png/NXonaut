@@ -164,3 +164,74 @@ def test_callout_count_covers_only_the_selected_holes():
     assert one is first and holes.shown_count(pkg, whole=one is pkg) == 1  # one instance
     target, pkg = holes.hole_of_edge(tx, edges[0], "/first")
     assert target is first and holes.shown_count(pkg, whole=False) == 1  # one edge
+
+
+# As NX 2512 lists the parameters of an M6 through thread (probed 2026-12-24).
+M6 = [
+    ("ThreadSize", True, [""], '"M6 x 1.0"', [""]),
+    ("ThreadTolerance", True, ["-"], "6H", [""]),
+    ("ThreadDepth", False, [""], "25", [""]),
+    (holes.LINE_BREAK, True, [], "", []),
+    ("Pitch", False, [""], "1 // Used By ...", [""]),
+    ("MajorDiameter", False, ["M "], "6 // Used By ...", [""]),
+]
+
+
+def test_a_coarse_thread_is_named_by_its_diameter_alone():
+    assert holes.short_thread(M6) == ({0: False, 5: True, 1: False}, 5)
+    fine = [("ThreadSize", True, [""], '"M6 x 0.75"', [""]), *M6[1:]]
+    assert holes.short_thread(fine) == ({1: False}, None)  # the pitch stays
+    tight = [M6[0], ("ThreadTolerance", True, ["-"], "5H", [""]), *M6[2:]]
+    assert 1 not in holes.short_thread(tight)[0]  # not the usual class: it stays
+    assert holes.short_thread([]) == ({}, None)
+
+
+class Settings:
+    def __init__(self):
+        self.shown, self.prefix = {}, {}
+
+    def GetListOfFeatures(self):
+        return [3]
+
+    def GetListOfParameters(self, feature):
+        return list(range(len(M6)))
+
+    def SetNthParameterDisplay(self, feature, i, shown):
+        self.shown[i] = shown
+
+    def SetNthParameterPrefix(self, feature, i, prefix):
+        self.prefix[i] = prefix
+
+
+def test_the_short_callout_sets_its_parameters_and_lifts_the_text(monkeypatch):
+    import contextlib
+
+    hs, arrows, done = Settings(), NS(TextOverStubFactor=0.1), []
+    b = NS(Style=NS(HoleCalloutSettings=hs, LineArrowStyle=arrows), commit=lambda: done.append(1))
+    monkeypatch.setattr(holes.builders, "build", lambda *a: contextlib.nullcontext(b))
+    tx = NS(part=NS(Dimensions=NS(CreateRadialDimensionBuilder=None)))
+    holes._shorten(tx, None, "threaded", M6)
+    assert hs.shown == {0: False, 5: True, 1: False} and hs.prefix == {5: ["M"]}
+    assert arrows.TextOverStubFactor == 0.4 and done == [1]
+    hs.shown.clear()
+    holes._shorten(tx, None, "general", M6)
+    assert hs.shown == {}
+
+
+def test_a_hole_is_through_only_with_open_ends(monkeypatch):
+    body = NS(Tag=9)
+    rims = {z: NS(Tag=z, GetBody=lambda: body) for z in (0, 10)}
+    monkeypatch.setattr(holes.facts, "edge", lambda tx, e: {
+        "kind": "arc", "normal": [0, 0, 1], "center": [5.0, 5.0, float(e.Tag)], "radius": 3.0})  # fmt: skip
+    feature = _Feature(2, list(rims.values()), "THREADED HOLE")
+    package = NS(GetDirections=lambda: [NS(X=0.0, Y=0.0, Z=-1.0)])
+
+    def runs(material):
+        ask = NS(AskPointContainment=lambda p, tag: 1 if material(p[2]) else 2)
+        return holes.through(NS(uf=NS(Modeling=ask)), feature, package)
+
+    assert runs(lambda z: False) is True
+    assert runs(lambda z: z < -1.8) is False  # past the drill tip
+    assert runs(lambda z: -1.0 < z < -0.5) is False  # a thin floor
+    package.GetDirections = lambda: []
+    assert runs(lambda z: False) is None

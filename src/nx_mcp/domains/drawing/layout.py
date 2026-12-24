@@ -285,6 +285,10 @@ def language(profile: str) -> str:
     return "de" if profile in ("ch", "de") else "en"
 
 
+def through_word(profile: str) -> str:
+    return "durchgehend" if language(profile) == "de" else "through"
+
+
 def date_text(profile: str, day) -> str:
     return day.strftime("%d.%m.%Y" if profile in ("ch", "de") else "%Y-%m-%d")
 

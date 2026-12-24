@@ -320,3 +320,23 @@ def test_a_text_on_a_mark_of_the_frame_is_covered():
     note = Label("a:1", "NOTE", [214.0, 13.0], 20, 4, note=True)
     assert legible.covered(note, [note], page) == ["the frame"]
     assert repaired([note], page)[1] == set()
+
+
+def test_a_callout_right_on_its_leader_is_named():
+    nx, _view, edges, _length, add = sheet_nx()
+    add("HoleDimension", 6.0, (150, 180), [edges[4]])  # 8 x 3.5: its underside is at 176.5
+    at = [176.25]
+
+    def data(tag, mask, cycle, ann):
+        return (1, ann, 1, 5, 1, [0, 0], 0.0) if cycle == 0 else (0, ann, 0, 0, 0, [0, 0], 0.0)
+
+    nx.uf.Drf.AskAnnData = data
+    nx.uf.Drf.AskAnnLineSegEnds = lambda i, ann: (ann, [140.0, at[0], 158.0, at[0]])
+
+    def own():
+        faults = run(nx, "nx_check_drawing").data["faults"]
+        return [f for f in faults if f.get("by") == ["its own line"]]
+
+    assert len(own()) == 1
+    at[0] = 175.3
+    assert own() == []

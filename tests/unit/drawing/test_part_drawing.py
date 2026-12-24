@@ -268,7 +268,8 @@ def test_threaded_holes_get_a_callout_and_else_their_diameter(monkeypatch):
         asked.append(args["kind"])
         if args["kind"] == "hole_callout" and refuse:
             return NXError("NX_WRONG_KIND", "not a hole feature")
-        return {"dimension": {"id": "dm:1", "value": 5.0}}
+        return {"dimension": {"id": "dm:1", "value": 5.0},
+                "callout": {"through": True} if args["kind"] == "hole_callout" else {}}  # fmt: skip
 
     edges = {"items": [hole("e:1", 80), hole("e:2", 120)], "page": PAGE}
     for kinds in (["hole_callout"], ["hole_callout", "diameter"]):
@@ -276,7 +277,8 @@ def test_threaded_holes_get_a_callout_and_else_their_diameter(monkeypatch):
         tools = Tools(monkeypatch, nx_list_view_edges=edges, nx_create_drawing_dimension=dimension)
         ok = run(drawing_nx(), "nx_create_part_drawing")
         assert ok.data["problems"] == 0 and asked == ["linear", *kinds]
-        assert tools.made("nx_edit_dimension")[-1]["appended"] == {"before": "2\u00d7"}
+        through = {} if refuse else {"after": " through"}
+        assert tools.made("nx_edit_dimension")[-1]["appended"] == {"before": "2\u00d7", **through}
         refuse.append(True)
 
 
@@ -357,3 +359,19 @@ def test_a_warning_of_a_step_is_dropped_once_the_finished_sheet_was_checked(monk
         ok = run(drawing_nx(), "nx_create_part_drawing")
         assert ok.ok and [w for w in ok.warnings if w in (warned, other)] == left
         assert not tools.made("nx_get_drawing_table")  # its own sheet has no title block yet
+
+
+def test_a_thread_without_a_depth_is_named(monkeypatch):
+    rim = {"id": "e:1", "type": "circle", "start": [82.5, 100], "end": [82.5, 100],
+           "center": [80, 100], "radius": 2.5, "threaded": True}  # fmt: skip
+    callout = {"through": False, "text": ["M6"], "parameters": {"major_diameter": 6.0}}
+
+    def drawn():
+        Tools(monkeypatch, nx_list_view_edges={"items": [rim], "page": PAGE},
+              nx_create_drawing_dimension={"dimension": {"id": "dm:1", "value": 5.0},
+                                           "callout": callout})  # fmt: skip
+        return " ".join(run(drawing_nx(), "nx_create_part_drawing").data["report"])
+
+    assert "the depth of the thread" in drawn()
+    callout["parameters"]["depth"] = 12.0
+    assert "the depth of the thread" not in drawn()

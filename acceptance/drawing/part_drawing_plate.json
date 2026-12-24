@@ -130,7 +130,14 @@
    },
    "expect": {
     "data.callout.method": "hole_callout",
-    "data.callout.feature_type": "threaded"
+    "data.callout.feature_type": "threaded",
+    "data.callout.parameters.major_diameter": {
+     "close": 6,
+     "tol": 1e-06
+    },
+    "data.appended.after.0": {
+     "matches": "through|durchgehend"
+    }
    }
   }
  ]

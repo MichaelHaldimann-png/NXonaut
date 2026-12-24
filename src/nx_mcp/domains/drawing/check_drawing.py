@@ -17,7 +17,7 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
-from nx_mcp.domains.drawing import legible
+from nx_mcp.domains.drawing import legible, placing
 from nx_mcp.domains.drawing.common import (
     SheetArg,
     annotation_kind,
@@ -33,7 +33,10 @@ from nx_mcp.kit import drawing, result
 
 MAX_ROWS = 40
 BORDER_MM = 7.0  # a view's border stands out of what the view shows
+TIGHT_MM = 0.4  # a callout this close over its leader's stub looks struck through
 MARK_MM = 12.0  # a centring mark or its arrow is no longer and stands no farther in
+MAX_LINES = 50
+LINE_DATA = 1  # UF annotation data type
 SAME = 1e-3  # part units: two sizes are one
 FLAT = ("front", "back", "top", "bottom", "left", "right")
 
@@ -155,6 +158,7 @@ class Sheet:
             self._edges([row for _edge, row in self.flat[tag]])
             self.outlines += [(view, list(box)) for box in self.page.views[before:]]
         self.labels: list[Label] = []
+        self.tight: list[Label] = []
         self.tables: list[tuple[Any, list[float]]] = []
         self.dimensions: list[tuple[Any, float, list[tuple[Any, dict]]]] = []
         self._read()
@@ -322,10 +326,34 @@ class Sheet:
             angle = legible.reading(math.degrees(math.atan2(origin[1] - pivot[1],
                                                             origin[0] - pivot[0])))  # fmt: skip
         center, angle = text_label(at, width, tall, origin, angle)
-        self.labels.append(Label(
+        label = Label(
             self.tx.ref(obj, "dimension")["id"], _text(obj, value, kind), center, width, tall,
             angle, origin, span, pivot, level,
-        ))  # fmt: skip
+        )  # fmt: skip
+        self.labels.append(label)
+        near = label.extent()  # a line under the text, not one that ends beside it
+        near[1] -= TIGHT_MM * self.mm
+        near[3] += TIGHT_MM * self.mm
+        if level and any(placing.crosses(a, b, near) for a, b in self._lines(obj)):
+            self.tight.append(label)
+
+    def _lines(self, obj) -> list[tuple[Any, Any]]:
+        """The lines NX drew for an annotation; none when it cannot say."""
+        out: list[tuple[Any, Any]] = []
+        ask = self.tx.uf.Drf
+        with contextlib.suppress(Exception):
+            cycle, data = 0, [0] * 10
+            for _ in range(MAX_LINES):
+                cycle, data, kind, _form, count, *_rest = ask.AskAnnData(
+                    obj.Tag, [1, 0, 0, 0], cycle, data
+                )
+                if not cycle or not kind:
+                    break
+                for i in range(1, int(count) + 1) if kind == LINE_DATA else ():
+                    data, ends = ask.AskAnnLineSegEnds(i, data)
+                    a, b = self.sh.to_sheet([*ends[:2], 0.0]), self.sh.to_sheet([*ends[2:4], 0.0])
+                    out.append((a, b))
+        return out
 
     def view_faults(self) -> list[dict]:
         """Views that lie over one another, on a table or outside the frame."""
@@ -343,9 +371,13 @@ class Sheet:
                 out.append({"kind": "outside_frame", **row})
         return out
 
-    def table_faults(self) -> list[dict]:
-        """Tables a mark of the frame runs through."""
+    def fixed_faults(self) -> list[dict]:
+        """Callouts right on their own leader and tables under a mark of the frame: moving
+        the text helps neither."""
         return [
+            {"kind": "covered", "id": label.ref, "text": label.text, "by": ["its own line"]}
+            for label in self.tight
+        ] + [
             {"kind": "covered", "id": self.tx.ref(obj, "drawing_table")["id"],
              "text": "Table or title block", "by": ["the frame"]}
             for obj, box in self.tables if legible.marked(box, self.page)
@@ -442,7 +474,7 @@ def nx_check_drawing(
     labels, page = found.labels, found.page
     faults = [f for label in labels for f in legible.faults(label, labels, page)]
     moves = legible.repair(labels, page) if faults else []
-    faults += found.table_faults() + found.view_faults()
+    faults += found.fixed_faults() + found.view_faults()
     out: CheckDrawingData = {
         "sheet": tx.ref(target, "drawing_sheet"),
         "texts": len(labels),

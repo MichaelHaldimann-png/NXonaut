@@ -11,6 +11,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   gave, look once more and name what is left. `nx_check_drawing` does the same look for
   drawings made by hand or step by step and gives the moves to make.
   Acceptance: `drawing/check_drawing`.
+- Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time
+  budget per item on top of the light 30 s (35 constraints took 45 s and were cancelled), and
+  a slot takes `rotation` (degrees about its center), which agents kept asking for.
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
   instead of a geometry failure, and a relation NX refuses at once names the constraints the
@@ -155,6 +158,12 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- A fitted view or capture cut off models that fill their box unevenly (a tall gearbox behind
+  a flat motor plate): NX's own fit was right and was then moved to the box's centre. The
+  fit now stays where NX puts it. Acceptance: `display/camera_fit_uneven`.
+- `nx_check_interference` and `nx_export_inspection_report` refused assemblies with more than
+  100 close body pairs unless `max_pairs` was raised. The default is now 2000 (live: 222
+  pairs in 4.5 s).
 - Undoing a call by deletion was refused in parts whose template carries NX's automatic mass
   properties: NX replaces its own `MassProp*` expressions whenever a solid changes.
 - `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no
