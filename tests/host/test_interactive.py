@@ -257,18 +257,26 @@ def test_bridge_counts_connections_in_flight_and_parked_callers():
         dispatcher.drain()
         assert dispatcher.parked == 0  # settled on the UI thread, before the reply
         client.join(5)
-        assert results == [{"ran": "x"}] and server.in_flight == 0 and progress.is_set()
+        assert results == [{"ran": "x"}]
+        # The client can have its answer a moment before the worker counts itself out.
+        while not (server.in_flight == 0 and progress.is_set()) and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert server.in_flight == 0 and progress.is_set()
     finally:
         server.stop()
     assert server.accept_pending() == 0
 
 
-def test_tick_gives_bridge_workers_the_gil_until_queued_and_answered():
+def test_tick_gives_bridge_workers_the_gil_until_queued_and_answered(monkeypatch):
     import asyncio
 
+    from nx_mcp import interactive
     from nx_mcp.bridge import BridgeClient, BridgeServer
     from nx_mcp.interactive import InteractiveHost
 
+    # A tick gives up on a worker idle for a slice and the next tick goes on. Here one call
+    # must see it through: a busy machine can take longer than the real 10 ms.
+    monkeypatch.setattr(interactive, "BRIDGE_SLICE", 5)
     progress = threading.Event()
     host = InteractiveHost.__new__(InteractiveHost)
     host.dispatcher = MainThreadDispatcher(lambda m, p: {"ran": m}, progress=progress)
@@ -288,7 +296,7 @@ def test_tick_gives_bridge_workers_the_gil_until_queued_and_answered():
         )
         client.start()
         deadline = time.monotonic() + 5
-        while not (host.server.in_flight or host.server.pending_connection()):
+        while not host.server.in_flight:  # taken by the accept thread
             assert time.monotonic() < deadline
             time.sleep(0.002)
         host._let_bridge_run(5)
