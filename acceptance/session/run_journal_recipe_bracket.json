@@ -1,0 +1,40 @@
+{
+ "covers": {
+  "nx_run_journal": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: built-in recipe bracket",
+   "args": {
+    "snippet": "bracket",
+    "args": {
+     "a": 60,
+     "b": 40,
+     "thickness": 5,
+     "width": 30,
+     "holes": {
+      "diameter": 6.6
+     }
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 10,
+    "data.result.fully_constrained": true,
+    "data.result.free_curves": 0
+   }
+  }
+ ]
+}

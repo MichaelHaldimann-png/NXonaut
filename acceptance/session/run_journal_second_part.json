@@ -1,0 +1,53 @@
+{
+ "covers": {
+  "nx_run_journal": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$run/rj/rj_first.prt",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: script part beside a displayed part",
+   "args": {
+    "code": "s = nx.create_sketch(placement=\"xy\", curves=[\n    {\"type\": \"line\", \"start\": [0, 0], \"end\": [40, 0]},\n    {\"type\": \"line\", \"start\": [40, 0], \"end\": [40, 20]},\n    {\"type\": \"line\", \"start\": [40, 20], \"end\": [0, 20]},\n    {\"type\": \"line\", \"start\": [0, 20], \"end\": [0, 0]}],\n    dimensions=[{\"kind\": \"length\", \"first\": \"$0\", \"value\": 40, \"name\": \"len\"}], finish=True)\nresult[\"feature\"] = nx.create_extrude(sketch=s[\"sketch\"], end=10)[\"feature\"]\n",
+    "part": "$run/rj/rj_first.prt"
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 2,
+    "data.loose_sketches.0.state": "under_constrained"
+   }
+  },
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$run/rj/rj_second.prt",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: script part beside a displayed part",
+   "args": {
+    "code": "s = nx.create_sketch(placement=\"xy\", curves=[\n    {\"type\": \"line\", \"start\": [0, 0], \"end\": [40, 0]},\n    {\"type\": \"line\", \"start\": [40, 0], \"end\": [40, 20]},\n    {\"type\": \"line\", \"start\": [40, 20], \"end\": [0, 20]},\n    {\"type\": \"line\", \"start\": [0, 20], \"end\": [0, 0]}],\n    dimensions=[{\"kind\": \"length\", \"first\": \"$0\", \"value\": 40, \"name\": \"len\"}], finish=True)\nresult[\"feature\"] = nx.create_extrude(sketch=s[\"sketch\"], end=10)[\"feature\"]\n",
+    "part": "$run/rj/rj_second.prt"
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 2,
+    "data.loose_sketches.0.state": "under_constrained"
+   }
+  }
+ ]
+}
