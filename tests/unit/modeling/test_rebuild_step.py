@@ -11,9 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from nx_mcp.kit import geom
+from nx_mcp.kit import geom, step_faces
 from nx_mcp.kit import recognize as rz
-from nx_mcp.kit import step_faces
 
 DATA = Path(__file__).parent / "data"
 
