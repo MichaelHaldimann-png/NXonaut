@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from nx_mcp.kit import fcstd, freecad_plan, freecad_sketch
+from nx_mcp.kit import fcstd, freecad_form, freecad_plan, freecad_sketch
 
 FIXTURES = Path(__file__).parents[3] / "acceptance" / "fixtures"
 
@@ -142,3 +142,45 @@ def test_a_primitive_rectangle_is_fully_constrained(size):
     assert kinds.count("coincident") == 5
     assert kinds.count("horizontal") + kinds.count("vertical") == 4
     assert len(got["dimensions"]) == 2 and not got["dropped"]
+
+
+def test_shells_drafts_lofts_pipes_tapers_and_part_turns_are_native():
+    made = plan("shapes")
+    assert not [n for i in made.items for n in i.notes]
+    housing, funnel, tube, wedge = made.items
+    assert ops(housing) == ["sketch", "extrude", "draft", "shell"]
+    draft, shell = housing.ops[2:]
+    assert (draft["angle"], len(draft["faces"])) == (5.0, 2)
+    # it narrows away from the neutral face, whose material lies on the pull side
+    assert freecad_plan.geom.dot(draft["direction"], draft["neutral"]["normal"]) < -0.99
+    assert (shell["size"], shell["outward"], len(shell["faces"])) == (2.0, False, 1)
+    assert ops(funnel) == ["sketch", "sketch", "loft"] * 2
+    assert funnel.ops[5]["combine"] == ("subtract", funnel.ops[2]["key"])
+    assert ops(tube) == ["sketch", "sketch", "sweep"]
+    pad, turn = wedge.ops[1], wedge.ops[3]
+    assert pad["draft"] == pytest.approx(4.0)  # FreeCAD's -4 narrows; NX's +4 does
+    assert (turn["start"], turn["end"]) == (0.0, 90.0)
+
+
+def test_a_shaped_item_has_a_careful_twin_with_exact_solids():
+    housing, funnel, *_ = plan("shapes").items
+    assert ops(funnel.careful) == ["body", "body", "boolean"]
+    assert ops(housing.careful) == ["body"]
+    assert all(i.careful is None for i in plan("bracket").items)
+
+
+def _line(a, b):
+    return {"type": "line", "start": list(a), "end": list(b)}
+
+
+def test_outlines_and_paths():
+    square = [(0, 0), (4, 0), (4, 4), (0, 4)]
+    loop = [_line(square[i], square[(i + 1) % 4]) for i in range(4)]
+    circle = {"type": "circle", "center": [0, 0], "radius": 2}
+    assert freecad_form.one_loop(loop) and freecad_form.one_loop([circle])
+    assert not freecad_form.one_loop(loop[:3])
+    assert not freecad_form.one_loop([*loop, circle])
+    assert freecad_form.path(loop[:2]) is False  # a corner
+    bend = {"type": "arc", "center": [4, 2], "radius": 2, "start_angle": -90, "end_angle": 0}
+    assert freecad_form.path([loop[0], bend]) is True
+    assert freecad_form.path([loop[0], loop[2]]) is None  # two pieces

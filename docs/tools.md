@@ -3310,7 +3310,7 @@ Copy the saved work part and its component files to a new .zip or clone folder. 
 
 **Export FreeCAD file** · effect `file` · NX 2406: untested (refused in production)
 
-Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree. Sketches keep constraints and dimensions; pads, pockets, holes, fillets, chamfers, patterns, mirrors and booleans stay editable. What FreeCAD has no form of comes as the exact body, listed in not_carried. Without FreeCAD on this computer blends and such bodies are left out. Formulas, threads and components are not carried over.
+Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree. Sketches keep constraints and dimensions; pads, pockets, holes, fillets, chamfers, shells, drafts, lofts, sweeps, patterns, mirrors and booleans stay editable. What has no form there comes as the exact body, listed in not_carried. Without FreeCAD on this computer fillets, shells and such bodies are left out. Formulas stay formulas; threads and components are not carried over.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3387,7 +3387,7 @@ No arguments.
 
 **Import FreeCAD file** · effect `model` · NX 2406: untested (refused in production)
 
-Import a FreeCAD .FCStd file into the work part (mm) and rebuild its feature tree. Sketches keep constraints and dimensions; pads, pockets, revolutions, holes, fillets, chamfers, patterns and booleans become NX features. The rest comes in as exact geometry, listed in not_rebuilt; each rebuilt body is compared with FreeCAD's. Formulas, threads and assembly structure are not carried over.
+Import a FreeCAD .FCStd file into the work part (mm) and rebuild its feature tree. Sketches keep constraints and dimensions, formulas and spreadsheet values stay NX expressions; pads, pockets, revolutions, holes, fillets, chamfers, shells, drafts, lofts, pipes, patterns and booleans become NX features. The rest comes in as exact geometry, listed in not_rebuilt; each rebuilt body is compared with FreeCAD's. Threads and assembly structure are not carried over.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3730,7 +3730,7 @@ Roll the checkpoint's part back to it (id or label), undoing its agent operation
 
 **Run batch** · effect `model` · NX 2406: tested; 43 checks in `acceptance/session/run_batch.json`
 
-Run 1-100 calls under one undo mark; a failure undoes all. Batchable: sketch tools, datums, common features (extrude, revolve, hole, blend, chamfer, tube, sweep, pattern, mirror, boolean), splines, materials, components, their patterns and assembly constraints, drawing annotations, nx_set_name, nx_delete_objects; a refusal lists them all. "$0.data.sketch" names step 0's result. A sketch takes at most 500 curves.
+Run 1-100 calls under one undo mark; a failure undoes all. Batchable: sketch tools, datums, common features (extrude, revolve, hole, blend, chamfer, tube, sweep, pattern, mirror, boolean), splines, materials, components, their patterns and assembly constraints, drawing annotations, nx_set_name, nx_delete_objects, and NX reads (find, list, measure). "$0.data.sketch" names step 0's result. A sketch takes at most 500 curves.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

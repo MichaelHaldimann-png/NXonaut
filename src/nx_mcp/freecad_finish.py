@@ -1,8 +1,8 @@
 """Runs inside FreeCAD (``freecadcmd``), never in NX or the sidecar: completes a file
 ``freecad_write`` wrote. A fixed script of NXonaut's own; the job is data, never code.
 
-It fills in what only FreeCAD can give (the numbers of the edges a blend rounds, the shape
-of a fixed body), computes every feature, compares each body with the NX body and saves,
+It fills in what only FreeCAD can give (the numbers of the edges a blend rounds and of the
+faces a shell opens or a draft tilts, the shape of a fixed body), computes every feature, compares each body with the NX body and saves,
 so the file opens ready. A body that differs gets the exact NX geometry beside it.
 
 ``NXONAUT_JOB`` names a JSON file: ``source``, ``target``, ``result`` (paths), ``fill`` (the
@@ -70,6 +70,34 @@ def edges_at(shape, points) -> list[str]:
     return names
 
 
+def face_at(shape, want: dict) -> str:
+    """The name of the flat face with this normal (either way round) that holds the points."""
+    import FreeCAD
+    import Part
+
+    spots = [Part.Vertex(FreeCAD.Vector(*p)) for p in want["points"]]
+    n = FreeCAD.Vector(*want["normal"])
+    for i, face in enumerate(shape.Faces, 1):
+        flat = face.findPlane()
+        if flat is None or flat.Axis.cross(n).Length > 1e-6:
+            continue
+        if all(face.distToShape(s)[0] <= FAR for s in spots):
+            return f"Face{i}"
+    raise ValueError(f"no face at {want['points'][0]}")
+
+
+def open_or_tilt(o, base, task: dict) -> None:
+    """The faces of a shell or draft; a draft's plane, and which way it is pulled."""
+    import FreeCAD
+
+    o.Base = (base, [face_at(base.Shape, f) for f in task["faces"]])
+    if task.get("neutral"):
+        name = face_at(base.Shape, task["neutral"])
+        o.NeutralPlane = (base, [name])
+        axis = base.Shape.getElement(name).Surface.Axis
+        o.Reversed = axis.dot(FreeCAD.Vector(*task["pull"])) < 0
+
+
 def run(job: dict) -> dict:
     import FreeCAD
 
@@ -87,6 +115,9 @@ def run(job: dict) -> dict:
                 else:
                     doc.recompute()
                     base = doc.getObject(task["base"])
+                    if task["do"] == "faces":
+                        open_or_tilt(o, base, task)
+                        continue
                     o.Base = (base, edges_at(base.Shape, task["points"]))
             except Exception as error:
                 problems.append({"object": task["object"], "reason": str(error)[:200]})

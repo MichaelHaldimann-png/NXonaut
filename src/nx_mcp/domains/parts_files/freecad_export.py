@@ -2,17 +2,20 @@
 
 ``kit.freecad_read`` reads the timeline (sketches with constraints and dimensions, features
 from their edit builders), ``kit.freecad_write`` writes the .FCStd directly; no neutral
-format carries the tree. Two things only FreeCAD can add: the edge numbers of fillets and
-chamfers, and the shape of a body NX built with a feature FreeCAD has no form of here. When
+format carries the tree. Two things only FreeCAD can add: the numbers of the edges
+(fillets, chamfers) and faces (shells, drafts) a feature works on, and the shape of a body NX built with a feature FreeCAD has no form of here. When
 FreeCAD is installed, ``kit.freecad_app`` runs it without a window to complete the file,
 compute every feature and compare each body with NX's; a body that differs gets NX's exact
 geometry beside it. For that comparison, and for those fixed bodies, single solids travel as
 STEP files inside the scratch folder.
 
-The states a fixed body or a blend needs are read by moving the current feature back inside
+The states a fixed body, a blend, a shell or a draft needs are read by moving the current feature back inside
 ``tx.scratch()``, which is always undone. The part is never saved.
 
-Not carried over: expression formulas (their values are), threads, colours, components.
+Formulas come over too (``kit.freecad_expressions``): the expressions features and sketch
+dimensions use stand in a spreadsheet, and changing a value there changes the part.
+
+Not carried over: threads, colours, components.
 """
 
 from __future__ import annotations
@@ -32,7 +35,8 @@ from nx_mcp.kit import files, freecad_app, freecad_read, freecad_write, model, p
 from nx_mcp.kit import units as kit_units
 
 MAX_ROWS = 200
-FEATURES = ("extrude", "revolve", "hole", "boolean", "pattern", "mirror", "blend", "chamfer")
+FEATURES = ("extrude", "revolve", "hole", "boolean", "pattern", "mirror", "blend", "chamfer",
+            "loft", "sweep", "shell", "draft")  # fmt: skip
 
 
 class NotCarried(TypedDict, total=False):
@@ -56,6 +60,7 @@ class BodyRow(TypedDict, total=False):
 class FreecadExport(files.FileMeta, total=False):
     sketches: int
     features: Annotated[int, Doc("Features that are editable FreeCAD features")]
+    formulas: Annotated[int, Doc("Values that follow a formula or a named value, as in NX")]
     bodies: list[BodyRow]
     not_carried: Annotated[list[NotCarried], Doc("What is not an editable feature, and why")]
     dropped_constraints: Annotated[list[str], Doc("Sketch rules FreeCAD has no form of")]
@@ -93,9 +98,10 @@ def nx_export_freecad(
 ) -> FreecadExport:
     """Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree.
     Sketches keep constraints and dimensions; pads, pockets, holes, fillets, chamfers,
-    patterns, mirrors and booleans stay editable. What FreeCAD has no form of comes as the
-    exact body, listed in not_carried. Without FreeCAD on this computer blends and such bodies
-    are left out. Formulas, threads and components are not carried over."""
+    shells, drafts, lofts, sweeps, patterns, mirrors and booleans stay editable. What has no
+    form there comes as the exact body, listed in not_carried. Without FreeCAD on this computer
+    fillets, shells and such bodies are left out. Formulas stay formulas; threads and
+    components are not carried over."""
     target = Path(path)
     with tx.checks():
         part = tx.part
@@ -120,7 +126,7 @@ def nx_export_freecad(
             _settle(label, found)
             checked = _complete(tx, exe, label, found, solids, work, temp)
         if checked is None:
-            made = freecad_write.document(label, found.steps)
+            made = freecad_write.document(label, found.steps, False, found.expressions)
             made.save(temp)
         else:
             made = checked["made"]
@@ -163,7 +169,7 @@ def _complete(tx: Tx, exe: str, label: str, found, solids: list, work: Path, tem
         if solids:
             _step(tx, solids, everything)
         _states(tx, found, work)
-        made = freecad_write.document(label, found.steps, finish=True)
+        made = freecad_write.document(label, found.steps, True, found.expressions)
         source = work / "source.FCStd"
         made.save(source)
         rows: list[dict] = []
@@ -212,9 +218,9 @@ def _step(tx: Tx, bodies: list, target: Path) -> None:
 
 
 def _states(tx: Tx, found, work: Path) -> None:
-    """Fill in what needs the part as it was: the edges each blend takes away and the body
-    each fixed step leaves."""
-    todo = [s for s in found.steps if s["op"] in ("blend", "chamfer", "fixed")]
+    """Fill in what needs the part as it was: the edges each blend takes away, the faces a
+    shell opens or a draft tilts, and the body each fixed step leaves."""
+    todo = [s for s in found.steps if s["op"] in ("blend", "chamfer", "shell", "draft", "fixed")]
     if not todo:
         return
     order = kfeatures.timeline(tx.part)
@@ -226,10 +232,26 @@ def _states(tx: Tx, found, work: Path) -> None:
             f = found.native[step["key"]]
             if step["op"] == "fixed":
                 _current(tx, f)
-                body = freecad_read.solids_of(f)[step["index"]]
-                path = work / f"{n}.step"
-                _step(tx, [body], path)
-                step.update(file=str(path), **freecad_read.facts(tx, body))
+                _fixed(tx, step, f, work / f"{n}.step")
+                continue
+            if step["op"] in ("shell", "draft"):
+                _current(tx, order[place[int(f.Tag)] - 1])
+                faces = freecad_read.flat_faces(tx)
+                _current(tx, f)
+                if step["op"] == "shell":
+                    step["faces"] = freecad_read.opened(tx, faces)
+                    unclear = not step["faces"]
+                else:
+                    walls, neutral = freecad_read.tilted(tx, faces, step["direction"])
+                    step.update(faces=walls, neutral=neutral)
+                    unclear = not walls or neutral is None
+                if unclear:
+                    found.notes.append({"feature": step["label"],
+                                        "type": str(getattr(f, "FeatureType", "")),
+                                        "reason": "the faces it works on are not clear",
+                                        "as": "geometry"})  # fmt: skip
+                    step.update(op="fixed", index=0)
+                    _fixed(tx, step, f, work / f"{n}.step")
                 continue
             _current(tx, order[place[int(f.Tag)] - 1])
             middles = freecad_read.edge_middles(tx)
@@ -238,6 +260,12 @@ def _states(tx: Tx, found, work: Path) -> None:
     if bool(tx.part.IsModified) != modified:
         tx.warn("NX_NOTE", "The part is as before, but NX marks it modified: its timeline was "
                 "rolled back and forward to read earlier states")  # fmt: skip
+
+
+def _fixed(tx: Tx, step: dict, f, path: Path) -> None:
+    body = freecad_read.solids_of(f)[step["index"]]
+    _step(tx, [body], path)
+    step.update(file=str(path), **freecad_read.facts(tx, body))
 
 
 def _current(tx: Tx, f) -> None:
@@ -268,6 +296,7 @@ def _report(tx: Tx, target: Path, found, made, checked, exe) -> FreecadExport:
         **files.metadata(target, Path(tx.workspace.root)),
         "sketches": sum(s["op"] == "sketch" for s in written),
         "features": sum(s["op"] in FEATURES for s in written),
+        "formulas": made.formulas,
         "bodies": [],
         "not_carried": notes[:MAX_ROWS],
         "dropped_constraints": found.dropped[:MAX_ROWS],
@@ -296,6 +325,8 @@ def _report(tx: Tx, target: Path, found, made, checked, exe) -> FreecadExport:
         why = "" if exe else " (none found; set NXONAUT_FREECAD to freecadcmd if there is one)"
         tx.warn("NX_NOTE", f"Written without FreeCAD{why}: not checked against NX, and its bodies "
                 "appear after one recompute in FreeCAD (F5)")  # fmt: skip
+    if made.numbers:
+        tx.warn("NX_NOTE", f"{made.numbers} NX formulas came over as their present values")
     if any(getattr(c, "Name", None) for c in _components(tx)):
         tx.warn("NX_NOTE", "Components are not in the file, only the work part's own bodies")
     return data
