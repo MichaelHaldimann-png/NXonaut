@@ -24,15 +24,15 @@
   {"call": "nx_create_fasteners", "save": "four", "args": {"holes": ["$h9.data.items.0.id"], "equal_holes": true},
    "intent": "Acceptance: a pattern of four holes bolted through both plates",
    "expect": {"mutation_outcome": "committed", "data.sets": {"count": 4}, "data.sets.0.components": {"count": 4}, "data.constraints": 32, "data.parts": {"count": 3}, "data.parts.0.quantity": 8, "data.parts.0.created": true}},
-  {"call": "nx_list_components", "args": {"include_poses": true, "name_contains": "ISO4762_M8", "limit": 10},
+  {"call": "nx_list_components", "args": {"part": "$part", "include_poses": true, "name_contains": "ISO4762_M8", "limit": 10},
    "expect": {"page.total": 4, "data.items.0.translation.2": {"close": 21.6, "tol": 1e-06}, "data.items.0.reference_set": "SOLID"}},
   {"call": "nx_create_fasteners", "args": {"holes": ["$h6.data.items.0.id"], "standard": "ISO 4017"},
    "intent": "Acceptance: M6 hexagon head screw into the tap-drill hole, no nut",
    "expect": {"mutation_outcome": "committed", "data.sets.0.size": "M6", "data.sets.0.threaded": true, "data.sets.0.components": {"count": 2}, "data.constraints": 4}},
   {"call": "nx_create_fasteners", "args": {"holes": ["$h9.data.items.0.id"], "equal_holes": true},
    "expect": {"error.code": "NX_ALREADY_EXISTS", "mutation_outcome": "not_started"}},
-  {"call": "nx_get_bill_of_materials", "args": {"attributes": ["DESCRIPTION"]},
+  {"call": "nx_get_bill_of_materials", "args": {"part": "$part", "attributes": ["DESCRIPTION"]},
    "expect": {"data.part_count": 7, "data.total_quantity": 20}},
-  {"call": "nx_check_model", "args": {"scope": "assembly"}, "expect": {"ok": true}}
+  {"call": "nx_check_model", "args": {"part": "$part", "scope": "assembly"}, "expect": {"ok": true}}
  ]
 }

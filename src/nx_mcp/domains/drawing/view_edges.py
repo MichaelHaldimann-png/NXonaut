@@ -10,6 +10,7 @@ circle: they are clipped to it. A circle seen edge-on is drawn as a line.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 from typing import Annotated, Literal, TypedDict
@@ -20,7 +21,7 @@ from nx_mcp.core.types import Doc, Offset, PageLimit
 from nx_mcp.domains.drawing import side_diameter
 from nx_mcp.domains.drawing import style as view_style
 from nx_mcp.domains.drawing.common import DETAIL, ViewArg, attribute, view_of
-from nx_mcp.kit import drawing, result
+from nx_mcp.kit import drawing, features, result
 
 
 class EdgeRow(result.Row, total=False):
@@ -37,6 +38,7 @@ class EdgeRow(result.Row, total=False):
     edge_on: bool
     diameter: Annotated[float, Doc("Edge-on end of an outside cylinder: its diameter")]
     face: Annotated[str, Doc("That cylinder's face")]
+    threaded: Annotated[bool, Doc("Rim of a threaded hole: use kind hole_callout")]
 
 
 class _Stale(TypedDict, total=False):
@@ -131,6 +133,16 @@ def clip(row, circle, view_scale, part_per_sheet):
     return row
 
 
+def _threaded(tx) -> set[int]:
+    """Tags of the edges the part's threaded holes made."""
+    tags: set[int] = set()
+    for feature in getattr(tx.part, "Features", None) or []:
+        if features.is_thread(feature):
+            with contextlib.suppress(Exception):  # a feature without an edge listing
+                tags |= {int(e.Tag) for e in feature.GetEdges()}
+    return tags
+
+
 def shown_edges(tx, shown, sheet, *, hidden=False):
     """``(edge, facts)`` of the model edges ``shown`` draws (sheet units), clipped to a
     detail boundary; lines seen end-on left out. ``hidden`` also keeps edges behind
@@ -150,6 +162,7 @@ def shown_edges(tx, shown, sheet, *, hidden=False):
     circle = boundary(tx, shown)
     view_scale = drawing.scale(tx, shown)
     rows = []
+    threaded = _threaded(tx)
     for edge, drawn, state in found:
         tx.checkpoint()
         facts = drawing.edge_in_view(tx, shown, edge, drawn, sh.scale)
@@ -166,6 +179,8 @@ def shown_edges(tx, shown, sheet, *, hidden=False):
             if turned is not None:
                 facts["diameter"] = 2 * turned.radius
                 facts["face"] = tx.ref(turned.face, "face")["id"]
+        if facts["type"] == "circle" and int(edge.Tag) in threaded:
+            facts["threaded"] = True
         rows.append((edge, facts))
     return rows
 

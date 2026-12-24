@@ -62,6 +62,9 @@ DERIVED_KINDS = SHEET_KINDS
 # and (stale refs) the faces and edges it consumed.
 FEATURE_TAKES = frozenset({"body"})
 FEATURE_STALE_PREFIXES = frozenset({"fc", "e", "b"})
+# NX's automatic mass properties (part templates with them, live NX 2512): expressions
+# MassPropMass, MassPropWeight... that it deletes and makes again as the solids change.
+AUTO_EXPRESSION = "MassProp"
 UNDO_TOOLS = frozenset({"nx_undo_operation", "nx_restore_checkpoint", "nx_redo_operation"})
 # Calls whose children are the units (each child's changes and before-values).
 COMPOSITE = frozenset({"nx_run_batch", "nx_finish_preview"})
@@ -212,9 +215,20 @@ def _floor(entry: dict) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _automatic(row) -> bool:
+    """An expression NX makes and deletes on its own when the solids change (a part template
+    with automatic mass properties)."""
+    return (
+        isinstance(row, dict)
+        and row.get("kind") == "expression"
+        and str(row.get("name") or "").startswith(AUTO_EXPRESSION)
+    )
+
+
 def own_changes(changes: dict, name: str) -> list:
-    """``changes[name]`` without the derived objects NX refreshed (drawing views...)."""
-    rows = changes.get(name) or []
+    """``changes[name]`` without the derived objects NX refreshed (drawing views...) and
+    the mass expressions NX keeps itself (``AUTO_EXPRESSION``)."""
+    rows = [r for r in changes.get(name) or [] if not _automatic(r)]
     if name != "modified":
         return list(rows)
     return [r for r in rows if not (isinstance(r, dict) and r.get("kind") in DERIVED_KINDS)]
