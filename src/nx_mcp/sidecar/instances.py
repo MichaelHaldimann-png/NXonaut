@@ -105,7 +105,7 @@ SCHEMA: dict[str, Any] = {
             "type": "array",
             "maxItems": JOBS_MAX,
             "items": {"type": "object"},
-            "description": "{tool, arguments} or {steps}; name, instance, after: [earlier job]; \"$0.data.x\" in a step = step 0's answer",
+            "description": '{tool, arguments} or {steps}; name, instance, after: [earlier job]; "$0.data.x" in a step = step 0\'s answer',
         },
     },
     "additionalProperties": False,
