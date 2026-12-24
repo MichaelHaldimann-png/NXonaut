@@ -44,6 +44,20 @@ def test_every_curve_type_is_created_read_back_and_closed_shapes_are_joined():
     assert len(ok.changes["created"]) == len(rows)
 
 
+def test_a_slot_turns_about_its_center():
+    """Live: agents asked for a turned slot (rotation) and were refused."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    ok = _curves(nx, sk, {"type": "slot", "center": [10, 0], "width": 30, "height": 10,
+                          "rotation": 90})  # fmt: skip
+    assert ok.ok, ok
+    rows = ok.data["curves"]
+    assert rows[0]["start"] == pytest.approx([15, -10]) and rows[0]["end"] == pytest.approx(
+        [15, 10]
+    )
+    assert ok.data["loops"] == [{"closed": True, "curves": 4}]
+
+
 def test_inactive_sketch_is_activated_for_the_call_and_restored():
     nx = sketch_nx()
     sk = nx.sketch(origin=(0, 0, 7), x_axis=(0, 1, 0), y_axis=(0, 0, 1))
