@@ -337,6 +337,7 @@ def test_a_recipe_builds_a_fully_constrained_part_in_one_call(name, args, tool_c
     def call(self, tool, **arguments):
         if tool.removeprefix("nx_") in ("create_extrude", "create_revolve", "create_hole"):
             catalogue.load()["nx_" + tool.removeprefix("nx_")].check(tools._ref_ids(arguments))
+            nx.status = (3, 0)  # NX, live: WellConstrained (the fake says UnderConstrained)
             self.calls += 1
             return {"feature": "fe:1"}
         return real(self, tool, **arguments)
@@ -349,6 +350,7 @@ def test_a_recipe_builds_a_fully_constrained_part_in_one_call(name, args, tool_c
     assert ok.data["tool_calls"] == tool_calls
     assert ok.data["result"]["expressions"]
     assert ok.data["result"]["free_curves"] == 0, ok.data  # NX itself counts DOF live
+    assert "loose_sketches" not in ok.data, ok.data["loose_sketches"]
     assert len(nx.undo_marks) == marks + 1
 
 
@@ -358,3 +360,21 @@ def test_a_recipe_refuses_bad_arguments_and_rolls_back():
     nx = sketch_nx()
     bad = run(nx, "nx_run_journal", snippet="shaft", args={"sections": [[20, 10], [20, 5]]})
     assert not bad.ok and "same diameter" in bad.error["message"], bad
+
+
+def test_a_script_lists_the_sketches_it_left_loose():
+    """Speed must not cost fully constrained sketches: the result names the loose ones."""
+    from tests.unit.sketch.fakes import sketch_nx
+
+    nx = sketch_nx()
+    code = (
+        's = nx.create_sketch(placement={"principal": "xy"})\n'
+        'nx.create_sketch_curves(sketch=s["sketch"], curves=[\n'
+        '    {"type": "line", "start": [0, 0], "end": [10, 0]}])\n'
+        'nx.finish_sketch(sketch=s["sketch"])\n'
+    )
+    ok = run(nx, "nx_run_journal", code=code)
+    assert ok.ok, ok
+    loose = ok.data["loose_sketches"]
+    assert len(loose) == 1 and loose[0]["sketch"]["kind"] == "sketch", loose
+    assert any("not fully constrained" in w["message"] for w in ok.warnings)

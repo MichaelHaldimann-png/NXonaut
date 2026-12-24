@@ -148,3 +148,18 @@ def test_studio_png_removes_a_wrong_size_and_refuses_batch(tmp_path):
     with pytest.raises(NXError) as batch:
         capture.studio_png(nx.tx, tmp_path / "f.png", 320, 240)
     assert batch.value.code == "NX_VIEWPORT_UNAVAILABLE"
+
+
+def test_a_rounded_rotation_is_made_exact_and_a_wrong_one_refused():
+    from nx_mcp.kit import geom
+
+    h = 0.7071  # what an agent writes for 45 degrees
+    r = geom.rotation([[h, h, 0], [-h, h, 0], [0, 0, 1]])
+    for i in range(3):
+        for j in range(3):
+            assert abs(geom.dot(r[i], r[j]) - (i == j)) < 1e-12
+    assert abs(r[0][0] - 2**-0.5) < 1e-12
+    with pytest.raises(NXError):
+        geom.rotation([[1, 0, 0], [0, 1, 0], [0, 0, -1]])  # left-handed
+    with pytest.raises(NXError):
+        geom.rotation([[0.9, 0, 0], [0, 1, 0], [0, 0, 1]])

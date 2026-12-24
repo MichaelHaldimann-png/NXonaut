@@ -31,6 +31,7 @@ from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Json, PathTo, Range, Text
 from nx_mcp.kit import scripting, watchdog
+from nx_mcp.kit import sketch as ksketch
 
 DEFAULT_TIMEOUT = 120
 MAX_TIMEOUT = 600
@@ -46,6 +47,7 @@ class JournalData(TypedDict, total=False):
     seconds: float
     source: Annotated[str, Doc("code, path:<file> or snippet:<name>")]
     tool_calls: Annotated[int, Doc("NXonaut tools the script ran through nx")]
+    loose_sketches: Annotated[list, Doc("Sketches the script made that are not fully constrained")]
 
 
 class SnippetData(TypedDict):
@@ -219,6 +221,7 @@ def nx_run_journal(
         session, work_part = tx.session, tx.part
     result: dict = {}
     calls = ToolCalls(tx)
+    before = _sketch_tags(work_part)
     namespace: dict[str, Any] = {
         "__builtins__": scripting.script_builtins(),
         "__name__": "__nx_run_journal__",
@@ -284,11 +287,50 @@ def nx_run_journal(
     out_data: JournalData = {"result": data, "seconds": seconds, "source": label}
     if calls.calls:
         out_data["tool_calls"] = calls.calls
+    loose = _loose_sketches(tx, work_part, before)
+    if loose:
+        out_data["loose_sketches"] = loose
+        tx.warn(
+            "NX_NOTE",
+            f"{len(loose)} sketch(es) the script made are not fully constrained "
+            "(loose_sketches): add their constraints and named dimensions "
+            "(nx.create_sketch_constraints/dimensions) unless the engineer's rule "
+            "modelling/fully_constrained is off",
+        )
     if stdout:
         out_data["stdout"] = stdout
     if stderr:
         out_data["stderr"] = stderr
     return out_data
+
+
+def _sketch_tags(part) -> set[int]:
+    try:
+        return {int(x.Tag) for x in getattr(part, "Sketches", None) or []}
+    except Exception:  # noqa: BLE001 - the check is advice, never the run's failure
+        return set()
+
+
+def _loose_sketches(tx: Tx, part, before: set[int]) -> list[dict]:
+    """The sketches with curves the script made that NX does not call well constrained:
+    ``[{sketch, state, free_curves}]``. Speed must not cost the engineer's rule that every
+    sketch is fully constrained, so the result says which ones are not."""
+    out: list[dict] = []
+    for sk in list(getattr(part, "Sketches", None) or []):
+        try:
+            if int(sk.Tag) in before or not ksketch.geometry(sk):
+                continue
+            with ksketch.editing(tx, sk, read=True) as editing:
+                state = ksketch.status(tx, editing)
+            name = ksketch.snake(state["status"])
+            if name != "well_constrained":
+                row = {"sketch": tx.ref(sk, "sketch"), "state": name}
+                if state.get("dof") is not None:
+                    row["free_curves"] = state["dof"]
+                out.append(row)
+        except Exception:  # noqa: BLE001 - an unreadable sketch is left out, never fatal
+            continue
+    return out
 
 
 def _failure(error, violations, filename, timeout, stdout, stderr) -> NXError | None:
