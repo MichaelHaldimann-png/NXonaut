@@ -22,7 +22,7 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan, freecad_sketch,
   freecad_form and freecad_formula (FreeCAD files, NX-free), freecad_read, freecad_constraints,
   freecad_expressions and freecad_write (NX to
-  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, kinematics, licenses, massprops, measure,
+  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, groove_sizes, kinematics, licenses, massprops, measure,
   mesh, model, parts, pose, positioning, readback, records, result, scripting, select,
   selftest, sketch, snapshots, surface, switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,

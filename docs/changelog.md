@@ -5,6 +5,14 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Keyways and circlip grooves in one call: `nx_create_grooves` takes the cylindrical face of
+  a shaft or bore and picks the size from its diameter: parallel keys DIN 6885-1, retaining
+  rings DIN 471 and DIN 472, or your own width and depth for any turned groove. Turned
+  grooves on one axis share one sketch and one revolve; the sketches are fully constrained
+  and every size is a named expression. A hub keyway runs through the bore and stops at a
+  solid bottom. Acceptance: `modeling/grooves`.
+- `nx_create_sketch` lines take `construction: true`: a centreline or reference line in the
+  one-call sketch.
 - Exploded views by themselves: `nx_create_explosion` with `auto` takes any assembly apart in
   one call. Screws leave along their axes, parts in the reverse order of assembly (returned),
   shafts with their bearings stay in line, the fixed or largest part stays put. `picture`

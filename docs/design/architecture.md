@@ -322,6 +322,7 @@ sketch, `fc:88` face, `e:90` edge, `d:7` datum, `o:5` component).
 | `facts` | `edge(tx, edge)` (line/arc data), `face_point(tx, face)` (a point inside a trimmed face), `on_object` |
 | `fcstd`, `freecad_sketch`, `freecad_form`, `freecad_formula`, `freecad_plan` | NX-free: a FreeCAD file's objects (`fcstd.read`: size limits, no entities, nothing executed), a sketch as NX sketch items (`convert`), tapers, flat faces and paths read from saved shapes, formulas and spreadsheet cells in NX's words (`Book.of`, checked against the saved value) and the document as ordered modelling steps (`make`) for `nx_import_freecad` |
 | `freecad_read`, `freecad_constraints`, `freecad_expressions`, `freecad_write` | The way back, for `nx_export_freecad`: the work part's timeline as steps (`Reader(tx).run()`, from edit builders destroyed uncommitted), a sketch's rules as FreeCAD constraints without a redundant one (`back`, NX-free), NX formulas as FreeCAD expressions and spreadsheet cells (`Book.tie`, NX-free), and the steps as a FreeCAD document (`document`, NX-free, no FreeCAD needed) |
+| `groove_sizes` | NX-free: circlip grooves DIN 471/472 (`ring_groove`) and parallel keys DIN 6885-1 (`key_size`, `key_length`), the one source for `nx_create_grooves` and the bearing tools |
 | `freecad_app` | An installed FreeCAD, run without a window on a file NXonaut wrote (`find`, `finish`; `NXONAUT_FREECAD` names another one); `nx_mcp/freecad_finish.py` is the fixed script it runs: edge numbers of blends, fixed bodies, recompute, comparison with NX |
 | `features` | The feature timeline as the Part Navigator shows it (`timeline`, `internal`) and each feature's state (`states`) |
 | `files` | Workspace files: `metadata(path, root)` (`{path, size, sha256}`), `write_new`, `temp_path`, `png_size` |
@@ -1309,13 +1310,13 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,743 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,207.5 over 310 tools (374,314, about 98.5K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 2,358 (213 plain tools), 2,998 (90 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,070, union 1,860 | plain 1,067, union 1,858.8 |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,209.4 over 311 tools (376,122, about 99.0K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 2,358 (214 plain tools), 2,998 (90 unions) |
+| Tool definition drift (75th percentile per kind) | plain 1,070, union 1,860 | plain 1,063.8, union 1,858.8 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
 | `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 240, mean 58.2 |
-| Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,800 | 13,662 (about 3.6K tokens) |
+| Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,800 | 13,695 (about 3.6K tokens) |
 
 <!-- END budget table -->
 
