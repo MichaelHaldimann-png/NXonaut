@@ -378,3 +378,24 @@ def test_a_script_lists_the_sketches_it_left_loose():
     loose = ok.data["loose_sketches"]
     assert len(loose) == 1 and loose[0]["sketch"]["kind"] == "sketch", loose
     assert any("not fully constrained" in w["message"] for w in ok.warnings)
+
+
+def test_a_failing_script_names_the_failing_call_and_what_came_before():
+    """Live: a pattern failed on a parent two steps back and nothing said which."""
+    from tests.unit.sketch.fakes import sketch_nx
+
+    nx = sketch_nx()
+    code = (
+        's = nx.create_sketch(placement={"principal": "xy"})\n'
+        'nx.create_sketch_curves(sketch=s["sketch"], curves=[\n'
+        '    {"type": "line", "start": [0, 0], "end": [10, 0]}])\n'
+        'nx.create_sketch_dimensions(sketch=s["sketch"], dimensions=[\n'
+        '    {"kind": "length", "first": "c:999999", "value": 5}])\n'
+    )
+    bad = run(nx, "nx_run_journal", code=code)
+    assert bad.error["code"] == "NX_SCRIPT_FAILED", bad
+    assert "Failing call: nx_create_sketch_dimensions at line 4" in bad.error["message"], bad
+    assert "create_sketch s" in bad.error["message"], bad.error["message"]
+    steps = bad.error["details"]["steps"]
+    assert [r["tool"] for r in steps][-1] == "nx_create_sketch_dimensions"
+    assert steps[-1]["error"]["code"] and steps[0]["made"]["sketch"]

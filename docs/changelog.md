@@ -5,6 +5,9 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- A failing `nx_run_journal` script names the `nx.*` call that failed and its line, the ids
+  the calls just before it made, and passes on that call's hint (`details.steps` lists the
+  last six calls). Seen live: a pattern failed on a parent two steps back and nothing said which.
 - `nx_find_geometry` that matches nothing now says what the owner has (`available`: count,
   faces or edges by type, the radii of round ones) and notes it, so an empty edge list no
   longer reaches a blend or chamfer without a reason (seen live in a whole-part script).
