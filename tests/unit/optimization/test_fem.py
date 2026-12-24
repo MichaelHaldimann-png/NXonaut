@@ -129,3 +129,23 @@ def test_fem_unknown_descriptor_is_reported():
 def test_fem_name_beside_a_given_sim():
     assert fem_module._fem_name(Path("a/b/x_sim2.sim")) == Path("a/b/x_fem2.fem")
     assert fem_module._fem_name(Path("a/plate.sim")) == Path("a/plate_fem.fem")
+
+
+def test_fem_takes_listed_property_names_with_a_key_word():
+    nx = fem_nx()
+    nx.properties = {"Force Magnitude", "Load Direction"}
+    nx.listed = ["Coordinate System", "Force Magnitude", "Load Direction"]
+    *_rest, ok = _call(nx)
+    assert ok.ok, ok
+    _fem, sim = cae_parts(nx)
+    force = sim.bcs[1]
+    assert set(force.values) == {"Force Magnitude", "Load Direction"}
+
+
+def test_fem_names_the_listed_properties_when_none_fits():
+    nx = fem_nx()
+    nx.properties = {"Something"}
+    nx.listed = ["Something"]
+    *_rest, bad = _call(nx)
+    assert bad.error["code"] == "NX_UNSUPPORTED_OPTION"
+    assert bad.error["details"]["listed"] == ["Something"]
