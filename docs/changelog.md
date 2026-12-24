@@ -47,6 +47,11 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - `nx_run_journal` checks every sketch a script made: `loose_sketches` and a note name those
   that are not fully constrained, so a fast script keeps the rule that sketches are fully
   constrained and parametric.
+- `nx_create_sketch` takes `constraints` and `dimensions` (the items of the sketch tools;
+  `"$2"` names the third curve the call made) besides `curves` and `finish`: a fully
+  constrained, dimensioned profile in one call instead of four.
+- `nx_create_sketch_dimensions` asks NX's solver for the sketch status once per call
+  instead of once per dimension (live: 0.13 s per dimension of 0.46 s).
 - `nx_set_expression` takes `value` as well as `formula` (the name sketch dimensions use).
 - An angle dimension that turns its line more than 45 degrees says so and names the value
   that keeps the shape (the angle is between start->end directions, so swapped line ends
