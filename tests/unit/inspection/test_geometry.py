@@ -33,6 +33,16 @@ def test_planar_faces_ranked_highest_with_normal_filter_and_selector():
     assert lowest.data["items"][0]["center"][2] == 0 and lowest.page["total"] == 6
 
 
+def test_no_match_says_what_the_part_has():
+    """Live: an empty edge list reached nx_create_blend and nothing said why."""
+    nx = inspection_nx()
+    nx.block(10, 10, 10)
+    ok = run(nx, "nx_find_geometry", kind="face", geometry_type="cylinder")
+    assert ok.ok and ok.data["items"] == [], ok
+    assert ok.data["available"]["count"] == 6 and ok.data["available"]["by_type"] == {"plane": 6}
+    assert any("No face matched; there are 6 (plane 6)" in w["message"] for w in ok.warnings)
+
+
 def test_a_tie_of_the_best_two_is_named_in_a_note():
     nx = inspection_nx()
     nx.block(10, 10, 10)
