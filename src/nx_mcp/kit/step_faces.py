@@ -309,12 +309,24 @@ def surfaces(faces: list[dict]) -> list[tuple]:
         p = face["point"]
         if t == PLANE:
             out.append((t, *n, geom.dot(p, n)))
-        elif t in (SPHERE, TORUS):
-            out.append((t, *n, *p, face["radius"], face["minor"] if t == TORUS else 0.0))
+        elif t == TORUS:  # NX gives a point on the axis, not always the centre
+            foot = geom.sub(p, geom.scale(n, geom.dot(p, n)))
+            out.append((t, *n, *foot, face["radius"], face["minor"], *_along(face, n)))
+        elif t == SPHERE:
+            out.append((t, *n, *p, face["radius"], 0.0))
         else:  # NX and STEP give a cone's size differently: its axis is enough
             foot = geom.sub(p, geom.scale(n, geom.dot(p, n)))
             out.append((t, *n, *foot, face["radius"] if t == CYLINDER else 0.0))
     return out
+
+
+def _along(face: dict, n: list) -> tuple:
+    """The face's extent along ``n`` (from its box corners): ``(low, high)``."""
+    box = face.get("box")
+    if not box or len(box) != 6:
+        return (-math.inf, math.inf)
+    ends = [geom.dot([box[i], box[j], box[k]], n) for i in (0, 3) for j in (1, 4) for k in (2, 5)]
+    return (min(ends), max(ends))
 
 
 def same_surfaces(a: list[dict], b: list[dict], tol: float) -> bool:
@@ -329,7 +341,7 @@ def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
     sa, sb = surfaces(a), surfaces(b)
 
     def radius_of(x):  # a torus' minor radius, a cylinder's or sphere's radius
-        return {TORUS: x[-1], CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
+        return {TORUS: x[-3], CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
 
     def found(x, pool):
         if x == (0,):
@@ -339,6 +351,10 @@ def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
                 r = radius_of(y if x[0] == BLEND else x)
                 blend = x if x[0] == BLEND else y
                 if r is not None and min(abs(r - v) for v in blend[1:]) <= tol:
+                    return True
+            elif x[0] == y[0] == TORUS:  # same axis and radii, overlapping along the axis
+                same = all(abs(u - v) <= tol for u, v in zip(x[1:9], y[1:9], strict=True))
+                if same and x[9] <= y[10] + tol and y[9] <= x[10] + tol:
                     return True
             elif (
                 len(x) == len(y)

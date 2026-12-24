@@ -119,6 +119,16 @@ def test_an_nx_blend_face_matches_the_files_torus_by_its_radius():
     assert step_faces.differing_surfaces(faces, wrong, 1e-6)[0][0] == step_faces.TORUS
 
 
+def test_a_torus_is_compared_by_its_axis_and_extent_not_the_point_nx_gives():
+    faces = solid("chained_fillets")
+    torus = next(f for f in faces if f["type"] == step_faces.TORUS)
+    up = {**torus, "point": [torus["point"][0], torus["point"][1], torus["point"][2] + 1]}
+    assert step_faces.same_surfaces(faces, [up if f is torus else f for f in faces], 1e-6)
+    box = torus["box"]
+    moved = {**up, "box": [box[0], box[1], box[2] + 30, box[3], box[4], box[5] + 30]}
+    assert not step_faces.same_surfaces(faces, [moved if f is torus else f for f in faces], 1e-6)
+
+
 def test_inches_and_the_surface_check():
     mm, inch = solid("countersink"), solid("countersink", "in")
     big = max(f["box"][3] for f in mm)

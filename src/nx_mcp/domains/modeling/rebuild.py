@@ -203,7 +203,7 @@ def _add_chamfers(tx, made_ref, chamfers, tol) -> tuple[int, dict | None]:
 def _surface_text(x: tuple) -> str:
     """``"cylinder 0,0,1 5,5,0 r5"``: a surface of step_faces.surfaces, short."""
     name = recognize.TYPE_NAMES.get(x[0], "blend" if x[0] == step_faces.BLEND else str(x[0]))
-    return " ".join([name, *(f"{round(v, 4):g}" for v in x[1:])])
+    return " ".join([name, *(f"{round(v, 4):g}" for v in x[1:] if math.isfinite(v))])
 
 
 def _original(tx, solid, source) -> result.Row:
