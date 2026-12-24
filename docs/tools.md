@@ -1054,7 +1054,7 @@ Place a drawing view at a sheet point (position: its reference point, sheet unit
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `type` | `base` \| `projected` \| `section` \| `detail` \| `flat_pattern` \| `auxiliary` \| `broken` \| `half_section` \| `stepped_section` \| `revolved_section` \| `break_out` | required |  |
-| `sheet` | Ref or string | optional | Sheet ref or name; default the open sheet |
+| `sheet` | Ref or string | optional | Sheet ref or name; default: open sheet |
 | `parent` | Ref or string | optional | View ref v:N, or name 'TOP@1' |
 | `orientation` | `top` \| `front` \| `back` \| `right` \| `left` \| `bottom` \| `isometric` | optional |  |
 | `body` | Ref | optional | Ref: body |
@@ -1062,7 +1062,7 @@ Place a drawing view at a sheet point (position: its reference point, sheet unit
 | `direction` | `right` \| `left` \| `top` \| `bottom` | optional | Projected: side of the parent |
 | `spacing` | Number | optional | Projected: border gap, sheet units |
 | `hinge` | Ref | optional | Auxiliary: straight edge |
-| `cut` | Ref | optional | section/half_section: cut edge |
+| `cut` | Ref | optional | section, half_section: cut edge |
 | `cut_point` | `start` \| `end` \| `center` | `"start"` |  |
 | `bend` | Object | optional | half_section: bend point |
 | `rotation` | Object | optional | revolved_section: rotation point |
@@ -1072,7 +1072,7 @@ Place a drawing view at a sheet point (position: its reference point, sheet unit
 | `axis` | `x` \| `y` | `"x"` |  |
 | `breaks` | array[1-4] of Point2 | optional | Broken: sheet [start, end] |
 | `gap` | Number | optional | Broken: sheet units |
-| `center` | array[3] of number | optional | detail/break_out: model point |
+| `center` | array[3] of number | optional | detail/break_out/section point |
 | `radius` | Number | optional | detail/break_out: part units |
 | `depth` | Number | optional | Break_out: part units |
 | `flat_pattern` | Ref | optional | Ref: feature |

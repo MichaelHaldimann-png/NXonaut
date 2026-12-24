@@ -181,7 +181,10 @@ def test_a_view_type_names_everything_it_still_needs_at_once():
         return [e["field"] for e in result.error["details"].get("errors", [result.error])]
 
     bad = run(nx, "nx_create_drawing_view", type="section", parent=parent.ref)
-    assert missing(bad) == ["/cut", "/arrow_direction", "/position"]  # gate 1 (required_by)
+    assert missing(bad) == ["/arrow_direction", "/position"]  # gate 1 (required_by)
+    no_cut = run(nx, "nx_create_drawing_view", type="section", parent=parent.ref,
+                 arrow_direction=[0, 1], position=[300, 100])  # fmt: skip
+    assert missing(no_cut) == ["/cut"] and "center" in no_cut.error["hint"]
     edge = line_edge(nx, (0, 0, 20), (80, 0, 20))
     rest = run(nx, "nx_create_drawing_view", type="section", parent=parent.ref, cut=edge.ref)
     assert missing(rest) == ["/arrow_direction", "/position"]
@@ -368,8 +371,8 @@ def test_each_view_type_schema_requires_its_own_fields():
 
     spec = catalogue.get("nx_create_drawing_view")
     needs = {
-        "section": {"cut", "arrow_direction", "position"},  # parent: refused by the tool
-        "half_section": {"cut", "arrow_direction", "position"},
+        "section": {"arrow_direction", "position"},  # parent, cut or center: by the tool
+        "half_section": {"arrow_direction", "position"},
         "revolved_section": {"cuts"},
         "detail": {"center"},
         "auxiliary": {"hinge"},
@@ -413,3 +416,35 @@ def test_a_rescaled_free_view_keeps_its_border_centre_both_ways():
     down = run(nx, "nx_edit_drawing_view", view=view.ref, scale=1)
     assert down.ok and down.data["center"] == pytest.approx(before)
     assert down.data["position"] == pytest.approx([120, 200])
+
+
+def test_a_section_cuts_through_a_model_point_at_the_arc_centre_there():
+    """Live: the agent had the hole centre, not an edge (45 s lost)."""
+    from tests.unit.drawing.fakes import arc_edge, install_eval
+
+    nx = views_nx()
+    parent = make_view(nx, nx.sheet_obj, pos=(120, 200))
+    line = line_edge(nx, (0, 0, 20), (80, 0, 20))
+    hole = arc_edge(nx, (40, 10, 20), 5)
+    nx.part.Bodies[0].GetEdges = lambda: [line, hole]
+    install_eval(nx, [line, hole])
+    far = run(nx, "nx_create_drawing_view", type="section", parent=parent.ref,
+              center=[40, 40, 0], arrow_direction=[0, 1], position=[300, 100])  # fmt: skip
+    assert far.error["field"] == "/center" and far.mutation_outcome == "not_started", far
+    assert [40.0, 10.0, 20.0] in far.error["details"]["nearest"]
+    from nx_mcp.domains.drawing import view_kinds
+
+    seen = []
+    real = view_kinds.edge_point
+
+    def spy(tx, cut, at, *rest):
+        seen.append((cut, at))
+        return real(tx, cut, at, *rest)
+
+    view_kinds.edge_point = spy
+    try:
+        run(nx, "nx_create_drawing_view", type="section", parent=parent.ref,
+            center=[40, 10, 20], arrow_direction=[0, 1], position=[300, 100])  # fmt: skip
+    finally:
+        view_kinds.edge_point = real
+    assert seen and seen[0][1] == "center", seen
