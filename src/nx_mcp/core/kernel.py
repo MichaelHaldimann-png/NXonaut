@@ -1952,7 +1952,7 @@ def run_child(
     bound: switching.Bound | None = None
     started = False  # the child's handler ran: a failure before it changed nothing
     try:
-        if mode == "batch" and not spec.batchable:
+        if mode == "batch" and not scriptable(spec):
             fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run in a batch", field="/tool")
         if mode == "script" and not scriptable(spec):
             fail("NX_UNSUPPORTED_OPTION", f"{spec.name} cannot run from a script",

@@ -10,6 +10,10 @@ live NX.
   threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
   took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
   `nx_find_tools` lists them; a saved snippet of the same name replaces one.
+- `nx_run_batch` also runs NX reads (find geometry, list, measure) between its steps: the
+  lookups for several components or faces are one call, and a later step can use a lookup's
+  result. In real use, about 900 of 6,700 calls were the same lookup repeated one after the
+  other.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
