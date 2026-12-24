@@ -1,0 +1,11 @@
+{
+  "covers": {"nx_import_freecad": []},
+  "fixture": "fixtures/freecad_formulas.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "intent": "A plate whose sizes come from a spreadsheet and from another sketch's dimension", "args": {"path": "$fixture"}, "expect": {"mutation_outcome": "committed", "data.objects": {"count": 1}, "data.objects.0.result": "features", "data.formulas": 7, "data.objects.0.volume": {"close": 47146.6813, "tol": 5}}},
+    {"call": "nx_set_expression", "intent": "The whole part follows the spreadsheet value: length, width, bore, spacing and rounding", "args": {"name": "breite", "formula": "72"}, "expect": {"mutation_outcome": "committed"}},
+    {"call": "nx_measure_mass", "args": {}, "expect": {"data.volume": {"close": 67891.2211, "tol": 7}}}
+  ]
+}

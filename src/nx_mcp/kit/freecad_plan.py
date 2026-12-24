@@ -11,10 +11,14 @@ first, for every FreeCAD feature:
 
 1. **Native**: the NX feature of the same kind, with FreeCAD's numbers.
 2. **Tool body**: FreeCAD stores what a feature adds or removes (``AddSubShape``). A
-   feature without an NX form here (a loft, a helix) comes in as that exact solid and is
+   feature without an NX form here (a helix, a scaled pipe) comes in as that exact solid and is
    united or subtracted, so everything before and after it stays parametric.
 3. **Geometry**: the object's saved shape at that feature replaces what came before (an
    unusual pattern, say); features after it are native again.
+
+Lofts, pipes, tapers, shells and drafts are native too, but two kernels may shape them
+slightly differently. An item with one of them has a ``careful`` twin, planned without them
+(levels 2 and 3), for when the rebuilt body turns out not to be FreeCAD's.
 
 Nothing is guessed: extents come from the saved shapes and are checked to be straight
 prisms, so an unusual option can only lead to level 2 or 3, not to another shape.
@@ -22,6 +26,10 @@ prisms, so an unusual option can only lead to level 2 or 3, not to another shape
 Frames: a feature's coordinates are local to its Body, a Body sits in an ``App::Part``;
 ``frame`` is the product of those placements and every step is in the part's coordinates.
 Edges are found by FreeCAD's own numbering in the saved shape and handed on as points.
+
+A number FreeCAD works out by a formula keeps it: ``op["formulas"]`` (and ``formula`` of a
+sketch dimension) next to the number itself, and ``Plan.cells`` are the spreadsheet values
+they use. The number always stands, so a formula NX does not take costs nothing else.
 """
 
 from __future__ import annotations
@@ -30,7 +38,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from nx_mcp.kit import brep, freecad_sketch, geom
+from nx_mcp.kit import brep, freecad_form, freecad_formula, freecad_sketch, geom
 from nx_mcp.kit.brep import BrepError, apply, compose, turn
 from nx_mcp.kit.fcstd import Document, Obj
 
@@ -68,6 +76,7 @@ class Item:
     ops: list[dict] = field(default_factory=list)
     models: list[tuple[str, brep.Model]] = field(default_factory=list)
     notes: list[dict] = field(default_factory=list)
+    careful: Item | None = None
 
     @property
     def native(self) -> int:
@@ -78,12 +87,27 @@ class Item:
 class Plan:
     items: list[Item] = field(default_factory=list)
     skipped: list[dict] = field(default_factory=list)
+    cells: list[freecad_formula.Cell] = field(default_factory=list)
 
 
 def make(doc: Document, only: list[str] | None = None, geometry: bool = False) -> Plan:
     """The plan of a document. ``only``: names or labels of the objects wanted;
     ``geometry``: every object as geometry, no features."""
-    return _Planner(doc, only, geometry).run()
+    book = freecad_formula.Book(doc)
+    plan = _Planner(doc, only, geometry, book).run()
+    if any(_shaped(item) for item in plan.items):
+        twins = _Planner(doc, only, geometry, book, careful=True).run().items
+        for item, twin in zip(plan.items, twins, strict=True):
+            if _shaped(item):
+                item.careful = twin
+    plan.cells = book.cells
+    return plan
+
+
+def _shaped(item: Item) -> bool:
+    """Whether the item has a feature another kernel may shape differently."""
+    return any(op["op"] in ("loft", "sweep", "shell", "draft") or op.get("draft")
+               for op in item.ops)  # fmt: skip
 
 
 def _close_to(a, b) -> bool:
@@ -166,8 +190,9 @@ def _snap(v: float) -> float:
 
 
 class _Planner:
-    def __init__(self, doc: Document, only, geometry: bool) -> None:
-        self.doc, self.geometry = doc, geometry
+    def __init__(self, doc: Document, only, geometry: bool, book, careful: bool = False) -> None:
+        self.doc, self.geometry, self.careful = doc, geometry, careful
+        self.book: freecad_formula.Book = book
         self.only = {str(o).casefold() for o in only} if only else None
         self.plan = Plan()
         self.item = Item("", "", "")
@@ -303,6 +328,19 @@ class _Planner:
         self.item.ops.append(op)
         return op["key"]
 
+    def tie(self, key: str, obj: Obj, **values) -> None:
+        """Give a step's numbers FreeCAD's formulas: ``end=("Length", 20.0, "length")``."""
+        op = next(op for op in self.item.ops if op["key"] == key)
+        for name, (path, value, dim) in values.items():
+            found = self.book.tie(obj, path, obj.number(path), value, dim)
+            if found is not None:
+                op.setdefault("formulas", {})[name] = found
+
+    def tie_limits(self, key: str, obj: Obj, low, high, first: str, second: str = "") -> None:
+        """The formulas of an extrude's two limits; ``second`` is the length downwards."""
+        up, down = (second or first, first) if obj.get("Reversed") is True else (first, second)
+        self.tie(key, obj, start=(down or first, low, "length"), end=(up, high, "length"))
+
     def solid(self, obj: Obj, frame, depth: int) -> str:
         """Steps that build ``obj``; returns the key of its body."""
         if depth > MAX_NESTING:
@@ -380,7 +418,10 @@ class _Planner:
         origin, _x, _y, n = frame_of(at)
         low, high = prism(self.model(obj, frame), origin, n)
         sketch = self.sketch(base, frame)
-        return self.extrude(obj, sketch, n, low, high)
+        made = self.extrude(obj, sketch, n, low, high)
+        back = "LengthRev" if obj.number("LengthRev") else ""
+        self.tie_limits(made, obj, low, high, "LengthFwd", back)
+        return made
 
     def _part_revolution(self, obj, frame, _depth):
         base = self.profile(obj, "Source")
@@ -389,8 +430,10 @@ class _Planner:
         angle = obj.number("Angle", 360.0)
         sketch = self.sketch(base, frame)
         start = -angle / 2 if obj.get("Symmetric") else 0.0
-        return self.revolve(obj, sketch, frame, obj.get("Base"), obj.get("Axis"), start,
+        made = self.revolve(obj, sketch, frame, obj.get("Base"), obj.get("Axis"), start,
                             start + angle)  # fmt: skip
+        self.tie(made, obj, start=("Angle", start, "angle"), end=("Angle", start + angle, "angle"))
+        return made
 
     def _primitive(self, obj: Obj, frame, profile, axis=False) -> str:
         """A FreeCAD solid primitive as a dimensioned sketch and one feature.
@@ -401,13 +444,20 @@ class _Planner:
         if axis:  # sketch x, y = the primitive's x, z
             place = compose(place, ((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0)))
         lines = profile
+        for rule in lines["constraints"]:  # "Diameter" is twice the Radius
+            path = "Radius" if rule["name"] == "Diameter" else rule["name"]
+            if path:
+                found = self.book.tie(obj, path, obj.number(path), rule["value"], "length")
+                rule["formula"] = found
         geometry = [{**g, "construction": False} for g in lines["geometry"]]
         sketch = self.draw(obj, geometry, lines["constraints"], [], place)
         if axis:
             z = [0.0, 0.0, 1.0]
             base = compose(frame, obj.get("Placement", brep.IDENTITY))
             return self.revolve(obj, sketch, base, [0.0, 0.0, 0.0], z, 0.0, 360.0)
-        return self.extrude(obj, sketch, frame_of(place)[3], 0.0, lines["height"])
+        made = self.extrude(obj, sketch, frame_of(place)[3], 0.0, lines["height"])
+        self.tie(made, obj, end=("Height", lines["height"], "length"))
+        return made
 
     def _part_box(self, obj, frame, _depth):
         size = [obj.number(n) for n in ("Length", "Width", "Height")]
@@ -499,7 +549,18 @@ class _Planner:
 
     def sketch(self, obj: Obj, frame) -> str:
         place = compose(frame, obj.get("Placement", brep.IDENTITY))
-        return self.draw(obj, obj.get("Geometry", []), obj.get("Constraints", []),
+        rules = []
+        for i, c in enumerate(obj.get("Constraints", [])):
+            if c["driving"] and c["value"]:
+                value = math.degrees(c["value"]) if c["type"] == "angle" else c["value"]
+                path = f"Constraints.{c['name']}" if c["name"] else f"Constraints[{i}]"
+                if c["name"] and self.book.expression(obj, path) is None:
+                    path = f"Constraints[{i}]"
+                dim = "angle" if c["type"] == "angle" else "length"
+                c = {**c, "formula": self.book.tie(obj, path, value, abs(value), dim),
+                     "key": f"{obj.name}.{c['name']}" if c["name"] else ""}  # fmt: skip
+            rules.append(c)
+        return self.draw(obj, obj.get("Geometry", []), rules,
                          obj.get("ExternalGeo", []), place)  # fmt: skip
 
     def draw(self, obj: Obj, geometry, constraints, external, place) -> str:
@@ -666,9 +727,9 @@ class _Planner:
     def _swept(self, obj, frame, current, cut: bool) -> str:
         """Pad and Pocket: the extent is read from the solid FreeCAD saved for it."""
         base = self.profile(obj, "Profile")
-        if any(abs(obj.number(n)) > 1e-9 for n in ("TaperAngle", "TaperAngle2")):
-            raise NotNative("it has a taper")
         origin, _x, _y, n = frame_of(compose(frame, base.get("Placement", brep.IDENTITY)))
+        if any(abs(obj.number(n)) > 1e-9 for n in ("TaperAngle", "TaperAngle2")):
+            return self._tapered(obj, base, frame, current, cut, origin, n)
         low, high = prism(self.model(obj, frame, "AddSubShape"), origin, n)
         sketch = self.sketch(base, frame)
         kind, side = int(obj.number("Type")), int(obj.number("SideType"))
@@ -679,10 +740,149 @@ class _Planner:
                              end=None)  # fmt: skip
         else:
             made = self.extrude(obj, sketch, n, low, high)
+            if kind in (0, 4):
+                two = side == 1 or kind == 4
+                self.tie_limits(made, obj, low, high, "Length", "Length2" if two else "")
             if kind in (1, 2, 3, 5):
                 self.item.notes.append(self.note(
                     obj, f"'up to' limit kept as a distance ({high - low:g} mm)", "fixed_limit"))  # fmt: skip
         self.combine(cut, current)
+        return made
+
+    def risky(self) -> None:
+        if self.careful:
+            raise NotNative("NX shapes it differently")
+
+    def _tapered(self, obj, base, frame, current, cut: bool, origin, n) -> str:
+        """A pad or pocket with sloping sides, from its sketch to one side."""
+        self.risky()
+        found = freecad_form.taper(self.model(obj, frame, "AddSubShape"), origin, n)
+        if found is None:
+            raise NotNative("it has a taper of a kind not covered here")
+        low, high, angle = _snap(found[0]), _snap(found[1]), found[2]
+        if low and high:
+            raise NotNative("it has a taper and does not start at its sketch")
+        if high == 0.0:  # downwards: turned round, the taper runs the other way
+            n, low, high, angle = geom.scale(n, -1.0), 0.0, -low, -angle
+        sketch = self.sketch(base, frame)
+        self.outline(sketch)
+        made = self.extrude(obj, sketch, n, low, high, draft=_snap(angle))
+        self.tie(made, obj, end=("Length", high, "length"), draft=("TaperAngle", angle, "angle"))
+        self.combine(cut, current)
+        return made
+
+    def drawn(self, key: str) -> list[dict]:
+        """The profile curves of a sketch step."""
+        op = next(op for op in self.item.ops if op["key"] == key)
+        extra = set(op["construction"])
+        return [c for i, c in enumerate(op["curves"]) if i not in extra]
+
+    def outline(self, key: str) -> None:
+        if not freecad_form.one_loop(self.drawn(key)):
+            raise NotNative("its sketch is not one closed outline")
+
+    def _lofted(self, obj, frame, current, cut: bool) -> str:
+        self.risky()
+        rows = obj.links("Sections")
+        others = [self.doc.objects.get(n) for n, _ in rows]
+        if obj.get("Closed") is True or (obj.get("Ruled") is True and len(rows) > 1):
+            raise NotNative("a closed loft or one ruled over several sections")
+        if any(sub for _, sub in rows) or any(
+            o is None or o.type != "Sketcher::SketchObject" for o in others
+        ):
+            raise NotNative("it does not run through whole sketches")
+        sketches = [self.sketch(s, frame) for s in [self.profile(obj, "Profile"), *others] if s]
+        if len(sketches) < 2:
+            raise NotNative("it has one section only")
+        for key in sketches:
+            self.outline(key)
+        if len({len(self.drawn(key)) for key in sketches}) > 1:
+            raise NotNative("its sections have different numbers of curves")
+        made = self.step(obj, op="loft", sketches=sketches)
+        self.combine(cut, current)
+        return made
+
+    def _f_additiveloft(self, obj, frame, current, _done):
+        return self._lofted(obj, frame, current, False)
+
+    def _f_subtractiveloft(self, obj, frame, current, _done):
+        return self._lofted(obj, frame, current, True)
+
+    def _piped(self, obj, frame, current, cut: bool) -> str:
+        self.risky()
+        rows = obj.links("Spine")
+        spine = self.doc.objects.get(rows[0][0]) if rows else None
+        if spine is None or spine.type != "Sketcher::SketchObject":
+            raise NotNative("its path is no sketch")
+        if (int(obj.number("Mode")) or int(obj.number("Transformation")) or obj.links("Sections")
+                or obj.links("AuxiliarySpine")):  # fmt: skip
+            raise NotNative("its section turns or changes along the path")
+        section = self.sketch(self.profile(obj, "Profile"), frame)
+        self.outline(section)
+        guide = self.sketch(spine, frame)
+        curves = self.drawn(guide)
+        subs = {sub for _, sub in rows if sub}
+        if subs and len(subs) != len(curves):
+            raise NotNative("it follows only a part of its path sketch")
+        smooth = freecad_form.path(curves)
+        if smooth is None:
+            raise NotNative("its path is no single chain of lines and arcs")
+        if not smooth and int(obj.number("Transition")) != 1:
+            raise NotNative("its path has corners that are not mitred")
+        made = self.step(obj, op="sweep", sketch=section, guide=guide)
+        self.combine(cut, current)
+        return made
+
+    def _f_additivepipe(self, obj, frame, current, _done):
+        return self._piped(obj, frame, current, False)
+
+    def _f_subtractivepipe(self, obj, frame, current, _done):
+        return self._piped(obj, frame, current, True)
+
+    def flat(self, model, sub: str) -> dict:
+        found = freecad_form.flat_face(model, sub)
+        if found is None:
+            raise NotNative("one of its faces is not flat")
+        return {"normal": _tidy(found["normal"]), "points": [_tidy(p) for p in found["points"]],
+                "axis": found["axis"]}  # fmt: skip
+
+    def walls(self, obj, frame, current):
+        """The saved body a shell or draft starts from, and its faces as points."""
+        self.risky()
+        links = obj.links("Base")
+        base = self.doc.objects.get(links[0][0]) if links else None
+        if base is None or current is None:
+            raise NotNative("its base is missing")
+        model = self.model(base, frame)
+        return base, model, [self.flat(model, sub) for _, sub in links if sub]
+
+    def _f_thickness(self, obj, frame, current, _done):
+        _base, _model, faces = self.walls(obj, frame, current)
+        size, inward = obj.number("Value"), obj.get("Reversed") is True
+        if size <= 0 or int(obj.number("Mode")) or not faces:
+            raise NotNative("a shell of a kind not covered here")
+        if not inward and int(obj.number("Join")) != 1:
+            raise NotNative("a shell that rounds its outer edges")
+        made = self.step(obj, op="shell", body=current, faces=faces, size=size,
+                         outward=not inward)  # fmt: skip
+        self.tie(made, obj, size=("Value", size, "length"))
+        return made
+
+    def _f_draft(self, obj, frame, current, _done):
+        base, model, faces = self.walls(obj, frame, current)
+        rows = obj.links("NeutralPlane")
+        angle = obj.number("Angle")
+        if not rows or rows[0][0] != base.name or obj.links("PullDirection"):
+            raise NotNative("its neutral plane is no face of the body")
+        if not faces or not 0 < abs(angle) < 45:
+            raise NotNative("a draft without faces or angle")
+        neutral = self.flat(model, rows[0][1])
+        pull = neutral["axis"]
+        if (obj.get("Reversed") is True) != (angle < 0):  # the same slope, pulled from behind
+            pull = geom.scale(pull, -1.0)
+        made = self.step(obj, op="draft", body=current, faces=faces, neutral=neutral,
+                         direction=_tidy(pull), angle=abs(angle))  # fmt: skip
+        self.tie(made, obj, angle=("Angle", abs(angle), "angle"))
         return made
 
     def _f_pad(self, obj, frame, current, _done):
@@ -693,13 +893,20 @@ class _Planner:
 
     def _turned(self, obj, frame, current, cut: bool) -> str:
         base = self.profile(obj, "Profile")
-        if int(obj.number("Type")) != 0 or int(obj.number("SideType")) == 1:
+        side = int(obj.number("SideType"))
+        if int(obj.number("Type")) != 0 or side == 1:
             raise NotNative("it turns up to a face or to two angles")
         angle = obj.number("Angle", 360.0)
-        if abs(angle - 360.0) > NEAR:
-            raise NotNative("it is not a full turn")
+        start, end, axis = 0.0, angle, obj.get("Axis")
+        if side == 2 or obj.get("Midplane") is True:
+            start, end = -angle / 2, angle / 2
+        elif obj.get("Reversed") is True and axis:
+            axis = geom.scale(axis, -1.0)
+        if abs(angle - 360.0) <= NEAR:
+            start, end = 0.0, 360.0
         sketch = self.sketch(base, frame)
-        made = self.revolve(obj, sketch, frame, obj.get("Base"), obj.get("Axis"), 0.0, 360.0)
+        made = self.revolve(obj, sketch, frame, obj.get("Base"), axis, start, end)
+        self.tie(made, obj, start=("Angle", start, "angle"), end=("Angle", end, "angle"))
         self.combine(cut, current)
         return made
 
@@ -754,7 +961,11 @@ class _Planner:
             self.item.notes.append(self.note(
                 obj, f"thread{size}: the hole is there, its thread is not (nx_create_thread)",
                 "without_thread"))  # fmt: skip
-        return self.step(obj, op="hole", **op)
+        made = self.step(obj, op="hole", **op)
+        self.tie(made, obj, diameter=("Diameter", op["diameter"], "length"))
+        if op["depth"] is not None:
+            self.tie(made, obj, depth=("Depth", op["depth"], "length"))
+        return made
 
     @staticmethod
     def hole_top(obj: Obj, op: dict) -> None:
@@ -786,7 +997,9 @@ class _Planner:
         else:
             subs = [s for _, s in links]
         points = self.edge_points(edges, subs, model.faces())
-        return self.step(obj, op=op, body=current, points=points, size=size)
+        made = self.step(obj, op=op, body=current, points=points, size=size)
+        self.tie(made, obj, size=("Radius" if op == "blend" else "Size", size, "length"))
+        return made
 
     @staticmethod
     def edge_points(edges, subs, faces) -> list[list[float]]:
@@ -858,9 +1071,13 @@ class _Planner:
             step = obj.number("Offset") if int(obj.number("Mode")) == 1 \
                 else total / (count if whole else count - 1)  # fmt: skip
             axis = {"origin": _tidy(origin), "direction": _tidy(d)}
+            even = int(obj.number("Mode")) != 1
             return {"op": "pattern", "layout": "circular",
+                    "formulas": self.spread(obj, "", "Angle" if even else "Offset", "angle",
+                                            count, step, even, 0 if whole else 1),
                     "parameters": {"axis": axis, "count": count, "angle": _snap(step)}}  # fmt: skip
         layout: dict[str, Any] = {}
+        formulas: dict[str, Any] = {}
         for tail in ("", "2"):
             count = int(obj.number("Occurrences" + tail, 1))
             if count < 2:
@@ -874,7 +1091,33 @@ class _Planner:
                 else obj.number("Length" + tail) / (count - 1)  # fmt: skip
             layout["direction" + tail] = _tidy(d)
             layout["count" + tail], layout["spacing" + tail] = count, _snap(spacing)
-        return {"op": "pattern", "layout": "linear", "parameters": layout}
+            even = int(obj.number("Mode" + tail)) != 1
+            path = ("Length" if even else "Offset") + tail
+            formulas.update(self.spread(obj, tail, path, "spacing", count, spacing, even, 1))
+        return {"op": "pattern", "layout": "linear", "parameters": layout, "formulas": formulas}
+
+    def spread(self, obj: Obj, tail: str, path: str, name: str, count: int, step: float,
+               even: bool, less: int) -> dict:  # fmt: skip
+        """The formulas of a pattern's count and step. FreeCAD's ``even`` patterns give the
+        whole extent, NX takes the step: the extent over the count ``less`` one or none."""
+        found = {}
+        dim = "angle" if name == "angle" else "length"
+        whole = self.book.of(obj, path, obj.number(path), dim)
+        many = self.book.of(obj, "Occurrences" + tail, float(count), "count")
+        if many is not None:
+            found["count" + tail] = many
+        if not even:
+            made = whole
+        elif many is not None:
+            minus = "-1" if less else ""
+            extent = whole or freecad_formula.Formula(f"{obj.number(path):.12g}", [], 0.0)
+            made = freecad_formula.join(f"({{0}})/(({{1}}){minus}+0.0)", extent, many)
+        else:
+            made = whole and freecad_formula.join(f"({{0}})/{float(count - less)}", whole)
+        if made is not None:
+            made.value = step
+            found[name + tail] = made
+        return found
 
     def _repeat(self, obj, frame, current, done) -> str:
         features = self.originals(obj, current, done)
