@@ -8,6 +8,19 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Every call is lighter on NX: the modal-dialog watcher walks only NX's dialog windows
   (`FindWindowExW`) instead of calling back into Python for every window on the desktop,
   which took about 0.1 s of NX's time every quarter second during a call.
+- Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
+  parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
+  extrude, then one cut per floor level) and round cross holes in milled and turned parts
+  (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
+  chamfers, drill points and countersinks, undercuts and parts machined from both sides.
+- `nx_create_assembly`: a whole assembly in one call, components and constraints together.
+  Before, every component, every face lookup and every constraint was a call of its own, and
+  NX updated and solved after each. Now all components go in first, NXonaut works out their
+  poses from the constraints, and NX solves everything once. Faces are named in the part's
+  own coordinates, such as `COVER/-z` or `COVER/d9@20,0,0`, so nothing has to be looked up.
+  At the end every constraint must report solved and its geometry must really meet, else
+  nothing is kept and the constraints that contradict each other are named. Calling it again
+  adds more components to the same assembly. Acceptance: `assembly/create_assembly`.
 - Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
   threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
   took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
