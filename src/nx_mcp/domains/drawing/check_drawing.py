@@ -84,8 +84,13 @@ def leader_lines(kind: str, text, bounds, mm: float) -> list[tuple[Any, Any]]:
     down, up = text[1] - bounds[1], bounds[3] - text[3]
     stub = LEADER_STUB_MM * mm
     sides = [s for s, more in ((-1, left), (1, right)) if more > mm]
-    if not sides or max(down, up) <= mm:
+    if max(down, up) <= mm:
         return []
+    if not sides:  # no stub beside it: the leader leaves through the symbol's own texts
+        if kind != "DraftingSurfaceFinishSymbol":
+            return []
+        middle = (text[0] + text[2]) / 2
+        return [((middle, text[1]), (middle, bounds[1] if down > up else bounds[3]))]
     side = sides[0]
     if len(sides) == 2:  # the stub on one side, the arrow back past the other
         side = min(sides, key=lambda s: abs((left if s < 0 else right) - stub))
@@ -311,6 +316,13 @@ class Sheet:
             found = [(e, r) for e, r in rows if int(e.Tag) in tags]
             if found:
                 return view, found
+        if named in self.views and tags:  # an edge the view does not draw (switched off)
+            with contextlib.suppress(Exception):
+                shown = self.views[named]
+                found = [(o, drawing.edge_in_view(self.tx, shown, o, None, self.sh.scale))
+                         for o in associated(obj) if hasattr(o, "GetVertices")]  # fmt: skip
+                if found:
+                    return named, found
         origin = self.sh.to_sheet(obj.AnnotationOrigin)
         steps = [
             (math.dist(r["center"], origin), i, view, e, r)

@@ -128,6 +128,27 @@ def test_frame_with_datum_letters_is_read_back_with_leader_and_origin():
     assert nx.made and attached.destroyed and nx.live_builders == 0
 
 
+def test_a_datum_nx_moved_along_the_surface_is_kept_where_nx_put_it():
+    nx = gdt_nx()
+    kind, by = "DraftingDatumFeatureSymbolBuilder", [6.7, 0.0]
+    real = nx.hooks[kind]
+
+    def moved(b):
+        obj = real(b)
+        at = obj.AnnotationOrigin
+        obj.AnnotationOrigin = NS(X=at.X + by[0], Y=at.Y + by[1], Z=at.Z)
+        return obj
+
+    nx.on_commit(kind, moved)
+    asked = {"kind": "view_datum_feature", **view_args(nx, nx.front, [60, 40])}
+    ok = run(nx, "nx_create_gdt", letter="A", **asked, leader_at=[110, 100])
+    assert ok.ok and ok.data["origin"] == pytest.approx([66.7, 40]), ok
+    assert "leader_at" in ok.warnings[0]["message"]
+    by[1] = 3.0  # also at another distance: not what was asked
+    bad = run(nx, "nx_create_gdt", letter="B", **asked)
+    assert not bad.ok and bad.mutation_outcome == "rolled_back"
+
+
 def test_datum_target_sizes_on_an_inch_sheet():
     nx = gdt_nx(sheet_units="in")
     ok = run(nx, "nx_create_gdt", kind="view_datum_target", letter="B",

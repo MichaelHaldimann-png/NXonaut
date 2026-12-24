@@ -236,16 +236,6 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         _simplified(run)
     yield from _tolerances(run)
     yield from _place_marks(run, wanted, plans, edges, size)
-    if own:
-        # Where fillets run out stays a dense web of lines: off, once nothing reads them.
-        webs = [v for v, rows in edges.items() if any(e.get("tangent") for e in rows)]
-        if webs:
-            yield Step(
-                "nx_set_view_settings",
-                {"views": webs, "settings": {"smooth_edges": False}},
-                "Hiding smooth edges",
-                optional=True,
-            )
 
 
 def _simplified(run: Report) -> None:
@@ -308,8 +298,11 @@ def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
         if placed is None:
             run.problem(f"{what} left out, there is no room for it: take a larger sheet")
             continue
-        origin = [round(placed.box[0], 3), round((placed.box[1] + placed.box[3]) / 2, 3)]
-        call.update(object=placed.target.ref, origin=origin)
+        square = mark.kind == "datum"  # NX places its box itself, straight off the point
+        high = placed.box[3] if square else (placed.box[1] + placed.box[3]) / 2
+        origin = [round(placed.box[0], 3), round(high, 3)]
+        call.update(object=placed.target.ref, origin=origin,
+                    leader_at=[round(v, 3) for v in placed.arrow])  # fmt: skip
         try:
             made = yield Step(mark.tool, call, title)
         except NXError as error:
@@ -324,7 +317,10 @@ def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
         run.notes.append(ref)
         run.marks.append({"id": ref, "kind": mark.kind,
                           "surface": symbols.name(run.inputs["surfaces"][mark.surface])})  # fmt: skip
-        yield from _settle(ref, origin, made.get("box"), placed.box, title)
+        if not square:
+            yield from _settle(ref, origin, made.get("box"), placed.box, title)
+        elif made.get("box"):
+            placed.box = [float(v) for v in made["box"]]
         symbols.grown(placed, made.get("box"))
     run.taken += [p.box for rows in used.values() for p in rows]
     run.say("Functional surfaces: "

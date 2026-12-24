@@ -129,7 +129,7 @@ def drawn_lines(label: Label, mm: float) -> tuple[list[Segment], list[Segment]]:
         return own, [(spot(span.low, at), spot(span.high, at))]
     if label.pivot is not None:
         return [], [(label.pivot, tuple(label.center))]
-    return [], list(label.lines)
+    return ([], list(label.lines)) if label.note else (list(label.lines), [])
 
 
 def hits(label: Label, segment: Segment, mm: float) -> bool:

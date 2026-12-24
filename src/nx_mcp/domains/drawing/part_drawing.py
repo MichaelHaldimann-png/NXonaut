@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
-from nx_mcp.core import target
+from nx_mcp.core import catalogue, target
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
@@ -143,13 +143,30 @@ def _assembly(part) -> bool:
     return bool(root is not None and root.GetChildren())
 
 
+def _step(tx: Tx, step) -> dict:
+    """One child call; NX's half-made object of a refused one is taken back."""
+    spec = catalogue.get(step.tool)
+    if spec is None or spec.effect != "model":
+        return tx.run(step.tool, step.arguments, mode="recipe").get("data") or {}
+    session = tx.session
+    mark = session.SetUndoMark(tx.nx.Session.MarkVisibility.Invisible, "NXonaut drawing step")
+    try:
+        return tx.run(step.tool, step.arguments, mode="recipe").get("data") or {}
+    except NXError as error:
+        if not getattr(error, "unchanged", False):
+            session.UndoToMark(mark, None)
+        raise
+    finally:
+        session.DeleteUndoMark(mark, None)
+
+
 def play(tx: Tx, steps) -> dict | None:
     """Run a recipe's steps as child calls of ``tx``; what the recipe returns."""
     try:
         step = next(steps)
         while True:
             try:
-                data = tx.run(step.tool, step.arguments, mode="recipe").get("data") or {}
+                data = _step(tx, step)
             except NXError as error:  # refused: the recipe notes it, or ends the call
                 if error.code in STOPS:
                     raise

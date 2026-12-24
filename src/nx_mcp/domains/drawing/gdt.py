@@ -55,6 +55,7 @@ from nx_mcp.domains.drawing.common import (
     leader_row,
     report_bounds,
     set_origin,
+    sheet_xy,
     update,
     verify_origin,
 )
@@ -378,6 +379,8 @@ def nx_create_gdt(
     view: ViewArg | None = None,
     object: Annotated[str, RefTo("edge", "face")] | None = None,  # noqa: A002
     origin: SheetPoint | None = None,
+    leader_at: Annotated[SheetPoint, Doc("View kinds: where on object the leader ends")]
+    | None = None,
     letter: Annotated[str, Text(3, r"^[A-Za-z]{1,3}$")] | None = None,
     frame: FrameSpec | None = None,
     target: TargetSpec | None = None,
@@ -389,7 +392,7 @@ def nx_create_gdt(
     letter = letter.upper() if letter else letter
     _check_shape(kind, faces, position, view, object, origin, letter, frame, target)
     if kind not in PMI_KINDS:
-        return _in_view(tx, kind, view, object, origin, letter, frame, target)
+        return _in_view(tx, kind, view, object, origin, letter, frame, target, leader_at)
     with tx.checks():
         targets = select.faces(tx, faces)
     annotations = tx.part.Annotations
@@ -605,7 +608,21 @@ def _same(actual, wanted):
     )
 
 
-def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
+def _datum_origin(tx, sh, made, wanted):
+    """Where NX put a datum letter: it keeps the leader square to the surface, so it moves
+    the box along it (NX 2512) and keeps the distance."""
+    actual = sheet_xy(sh, made)
+    off = [abs(a - float(b)) for a, b in zip(actual, wanted, strict=True)]
+    near = 0.01 if sh.units != "in" else 0.01 / 25.4
+    if min(off) > near:
+        return verify_origin(sh, made, wanted)
+    if max(off) > near:
+        tx.warn("NX_NOTE", f"NX put the datum letter at {actual}, straight off the surface: "
+                "leader_at chooses the point")  # fmt: skip
+    return actual
+
+
+def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target, at=None):
     with tx.checks():
         view, sheet = drawing.view(tx, view_ref)
         drawing.check_on_sheet(sheet, origin, "/origin")
@@ -627,7 +644,7 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
             else:
                 _configure_target(tx, b, letter, target)
             head = "FilledDatum" if kind == "view_datum_feature" else "FilledArrow"
-            anchor = add_leader(tx, b.Leader, obj, view, origin, head)
+            anchor = add_leader(tx, b.Leader, obj, view, origin, head, at=at)
             origin = origin if origin is not None else default_origin(sh, anchor, view)
             set_origin(tx, b.Origin, sh, origin)
             made = commit(b, what)
@@ -635,7 +652,9 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
         out = {
             "annotation": tx.ref(made, "annotation"),
             "sheet": tx.ref(sheet, "drawing_sheet"),
-            "origin": verify_origin(sh, made, origin),
+            "origin": _datum_origin(tx, sh, made, origin)
+            if kind == "view_datum_feature"
+            else verify_origin(sh, made, origin),
             "text": _text(made),
             "leader": leader_row(tx, obj, view, anchor),
         }

@@ -25,6 +25,7 @@ FIRST = 10.0  # from the outline to the first dimension line
 STEP = 8.0  # between dimension lines
 TOLERANCE_STEP = 10.0  # when a line carries two-line deviations
 CHAR = 2.3
+SMALL_CHAR = 1.8  # of two deviations over each other
 LETTER = 3.5
 TEXT_HEIGHT = 5.0
 CLEAR = 2.0
@@ -170,6 +171,11 @@ def _wanted(kind: str, value: float, feature: str, tolerances: list[dict]) -> di
     return None
 
 
+def even(want: dict) -> bool:
+    """±x: also when both deviations were given, +x and -x."""
+    return "lower" not in want or abs(want["upper"] + want["lower"]) <= 1e-9
+
+
 def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[float, bool, str]:
     """``(text length, two lines, fit display)``: the deviations only where they fit."""
     size = len(f"{sign}{value:.6g}") * CHAR
@@ -181,9 +187,10 @@ def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[floa
         if full + CLEAR <= room:
             return full, True, "symbol_and_deviations"
         return size, False, "symbol"
-    signs = [f" ±{want['upper']:g}"] if "lower" not in want else [
-        f" {want[k]:+g}" for k in ("upper", "lower")]  # fmt: skip
-    return size + max(map(len, signs)) * CHAR, "lower" in want, ""
+    if even(want):
+        return size + len(f" ±{want['upper']:g}") * CHAR, False, ""
+    signs = [f" {want[k]:+g}" for k in ("upper", "lower")]
+    return size + max(map(len, signs)) * SMALL_CHAR, True, ""
 
 
 # ---- planning one view -------------------------------------------------------------------------
@@ -247,10 +254,8 @@ def _circle(edge: dict) -> Circle:
     out = Circle(edge["id"], center, math.dist(center, edge["start"]))
     if not closed(edge):
         middle = [(edge["start"][i] + edge["end"][i]) / 2 for i in (0, 1)]
-        if math.dist(middle, center) > SAME:
+        if math.dist(middle, center) > SAME and not edge.get("eye"):  # a diameter: any way
             along = _direction(center, middle)
-            if edge.get("eye"):  # more than half a circle: its gap is where the shank starts
-                along += 180
             out.angles = (along, along + 15, along - 15)
     return out
 

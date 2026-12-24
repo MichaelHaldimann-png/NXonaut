@@ -302,6 +302,31 @@ def test_a_refused_dimension_is_reported_and_a_refused_sheet_ends_the_call(monke
     assert run(drawing_nx(), "nx_create_part_drawing").error["code"] == "NX_BUILD_FAILED"
 
 
+def test_what_a_refused_step_made_is_taken_back(monkeypatch):
+    nx = drawing_nx()
+    undone = []
+    undo = nx.session.UndoToMark
+    monkeypatch.setattr(nx.session, "UndoToMark",
+                        lambda *a: (undone.append(a[0]), undo(*a)), raising=False)  # fmt: skip
+    tools = Tools(monkeypatch, nx_create_drawing_dimension=NXError("NX_BUILD_FAILED", "no"))
+    ok = run(nx, "nx_create_part_drawing")
+    assert (
+        ok.ok
+        and undone
+        and len(undone) == len([c for c in tools.calls if c[0] == "nx_create_drawing_dimension"])
+    )  # each half-made dimension, not the drawing
+
+
+def test_a_datum_stands_straight_off_its_surface():
+    target = marks.Target("fc:1", [100, 50], [140, 50], [0.0, -1.0])
+    mark = marks.Mark("datum", 0, "v:1", "nx_create_gdt", {}, [target], 6.0, 6.0)
+    for used in ([], [marks.Placed(target, [0, 0, 1, 1], [120, 50], [120, 40])]):
+        spot = marks.place(mark, [95, 50, 145, 90], [], [], used, [20, 10, 200, 200])
+        assert spot and spot.box[3] < 50 and spot.arrow[1] == 50
+        assert (spot.box[0] + spot.box[2]) / 2 == pytest.approx(spot.arrow[0])
+        assert not used or abs(spot.arrow[0] - 120) >= marks.APART
+
+
 def test_a_cancelled_step_stops_the_drawing(monkeypatch):
     Tools(monkeypatch, nx_set_sheet_borders=NXError("NX_CANCELLED", "stopped"))  # optional step
     assert run(drawing_nx(), "nx_create_part_drawing").error["code"] == "NX_CANCELLED"
@@ -515,30 +540,12 @@ def test_a_leader_ends_on_the_outline_nearest_to_its_text():
         spot = common._nearest_rim(tx, view, face, far)
         at = drawing.to_sheet(tx, view, spot)
         assert at[1] == pytest.approx(line[0][1])  # that side of the shaft, not its middle
+        wanted = [(line[0][0] + line[1][0]) / 2 + 1.3, line[0][1]]
+        spot = common._nearest_rim(tx, view, face, far, wanted)
+        at = drawing.to_sheet(tx, view, spot)
+        assert at[:2] == pytest.approx(wanted)  # where the caller wants its end
 
 
 def test_a_bore_has_no_outline_outside_a_section():
     nx, view, _end, face, _ = shaft_nx(sign=-1)
     assert common.outline_of(NS(uf=nx.uf, nx=nx.nx, part=nx.part), view, face) == []
-
-
-def test_smooth_edges_are_switched_off_once_the_view_is_dimensioned(monkeypatch):
-    tools = Tools(monkeypatch)
-    plain = run(drawing_nx(), "nx_create_part_drawing")
-    assert plain.ok and not tools.made("nx_set_view_settings")
-
-    class Filleted(Tools):
-        def nx_list_view_edges(self, args):
-            data = super().nx_list_view_edges(args)
-            row = data["items"][0]
-            data["items"].append({**row, "id": "e:99", "tangent": True})
-            return data
-
-    tools = Filleted(monkeypatch)
-    ok = run(drawing_nx(), "nx_create_part_drawing")
-    assert ok.ok, ok
-    names = [t for t, _ in tools.calls]
-    made = tools.made("nx_set_view_settings")
-    assert made == [{"views": ["v:1"], "settings": {"smooth_edges": False}}]
-    last = len(names) - 1 - names[::-1].index("nx_create_drawing_dimension")
-    assert names.index("nx_set_view_settings") > last

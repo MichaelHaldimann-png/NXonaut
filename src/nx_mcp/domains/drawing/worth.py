@@ -19,6 +19,7 @@ NEAR = 0.01  # of the view's extent: positions closer than this (and than 1 mm) 
 SAME = 1e-3
 OUTER = 10.0  # sheet mm: a view's border stands about 7 mm out of what it shows
 EYE = 1.25  # of its bore: a smaller concentric circle is the bore's chamfer
+HALF = 0.9 * math.pi  # an arc that turns farther is dimensioned as a diameter
 REST = 0.1  # of the view: a shorter line between two roundings is what they left over
 
 
@@ -67,8 +68,18 @@ def _rest(edge: dict, round_: Sequence[dict], reach: float) -> bool:
     )
 
 
+def _turn(edge: dict) -> float:
+    """How far an arc turns (radians); without a length at least by its chord."""
+    if edge.get("length"):
+        return edge["length"] / edge["radius"]
+    chord = math.dist(edge["start"], edge["end"])
+    r = math.dist(edge["center"], edge["start"]) or 1.0
+    return 2 * math.asin(min(1.0, chord / (2 * r)))
+
+
 def _eyes(true: Sequence[dict], bores: Sequence[dict]) -> list[dict]:
-    """The outer edge of the eye around each bore, also where it is drafted: a diameter."""
+    """The outer edge around each bore, also where it is drafted: a diameter for an eye, a
+    radius for less than half a circle (the rounded corner around a corner hole)."""
     out: list[dict] = []
     for bore in bores:
         around = [e for e in true if size_of(e) and e not in bores
@@ -77,7 +88,9 @@ def _eyes(true: Sequence[dict], bores: Sequence[dict]) -> list[dict]:
         if around:
             eye = max(around, key=lambda e: e["radius"])
             if not any(eye["id"] == o["id"] for o in out):
-                out.append({**eye, "eye": True})
+                same = {(tuple(e["start"]), tuple(e["end"])): _turn(e) for e in around
+                        if abs(e["radius"] - eye["radius"]) <= SAME}  # fmt: skip
+                out.append({**eye, "eye": True} if sum(same.values()) > HALF else dict(eye))
     return out
 
 
@@ -95,10 +108,14 @@ def choose(edges: Sequence[dict], bounds: Sequence[float] | None = None) -> Wort
         out.positions = true
     count = sum(max(0, len(_places(true, i)) - 1) for i in (0, 1))
     count += len({size_of(e) for e in sizes})
+    bores = [e for e in true if closed(e) and not e.get("sloped")]
+    if curved and not turned:
+        # Of the circles around a bore only its eye counts: no chamfers and draft edges.
+        near = {e["id"] for e in sizes for b in bores
+                if math.dist(e["center"], b["center"]) <= SAME}  # fmt: skip
+        out.sizes = [e for e in sizes if e["id"] not in near] + bores + _eyes(true, bores)
     if curved and not turned and count > MANY:
         out.simplified = True
-        walls = [e for e in true if not e.get("sloped")]
-        bores = [e for e in walls if closed(e)]
         out.sizes = bores + _eyes(true, bores)
         out.positions = list(bores)
         for axis, across in ((0, "vertical"), (1, "horizontal")):

@@ -709,6 +709,7 @@ def nx_create_drawing_symbol(
     standard: Annotated[
         Literal["part", "iso_21920"], Doc("Surface: the part's drafting standard, or ISO 21920")
     ] = "part",
+    leader_at: Annotated[SheetPoint, Doc("Surface: where on object the leader ends")] | None = None,
     weld: Literal["fillet", "square_butt", "v_butt"] | None = None,
     size: Annotated[float, Range(gt=0, le=1000)] | None = None,
     side: Literal["arrow", "other", "both"] = "arrow",
@@ -734,7 +735,7 @@ def nx_create_drawing_symbol(
     if symbol == "weld":
         return _weld(tx, shown, sheet, obj, origin, {"type": weld, "size": size, "side": side})
     spec = {"roughness_ra": roughness_ra, "removal": removal, "process": process, "comma": comma,
-            "standard": standard}  # fmt: skip
+            "standard": standard, "leader_at": leader_at}  # fmt: skip
     return _finish(tx, shown, sheet, obj, origin, spec)
 
 
@@ -791,7 +792,10 @@ def _finish(tx, view, sheet, obj, origin, spec):
                 setattr(b, field, process)
                 if standard == "Jis":
                     tx.warn("NX_NOTE", "A JIS surface symbol does not draw the process: add a note")
-            anchor = add_leader(tx, b.Leader, obj, view, origin) if obj is not None else None
+            anchor = None
+            if obj is not None:
+                at = spec.get("leader_at")
+                anchor = add_leader(tx, b.Leader, obj, view, origin, at=at, foot=True)
             origin = origin if origin is not None else default_origin(sh, anchor, view)
             set_origin(tx, b.Origin, sh, origin)
             symbol = commit(b, "surface finish symbol")

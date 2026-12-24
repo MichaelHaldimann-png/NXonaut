@@ -357,6 +357,9 @@ def test_a_leader_is_read_from_the_two_boxes_nx_gives():
     assert lines("DraftingFcf", *clear, 1.0) == [((189, 93), (120, 115))]
     alone = [97, 60, 119.45, 69]
     assert lines("DraftingSurfaceFinishSymbol", alone, alone, 1.0) == []
+    # The stub under a symbol's own texts: its leader runs up through them.
+    through = ([155, 72.5, 177, 85.5], [155, 72.5, 177, 117.5])
+    assert lines("DraftingSurfaceFinishSymbol", *through, 1.0) == [((166, 72.5), (166, 117.5))]
 
 
 def test_a_leader_over_a_text_is_named(monkeypatch):
@@ -385,3 +388,6 @@ def test_a_leader_over_a_text_is_named(monkeypatch):
     assert covered() == [1]
     boxes[int(other.Tag)] = ([20, 6, 90, 40], [20, 36, 32, 40])
     assert covered() == []
+    boxes[int(other.Tag)] = ([5, 36, 37, 42], [20, 36, 32, 40])  # back over its own text
+    faults = run(nx, "nx_check_drawing").data["faults"]
+    assert [f["by"] for f in faults if f["text"] == "ground"] == [["its own line"]]

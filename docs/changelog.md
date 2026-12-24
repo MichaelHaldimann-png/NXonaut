@@ -14,13 +14,13 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Leaders to a shaft's face or a hole end on the drawn outline nearest to the text instead of
   in the middle of the part; datum symbols end in the filled triangle of ISO 5459.
   `nx_create_drawing_symbol` takes `process` and places a general symbol without a leader,
-  `nx_create_gdt` takes datums by their letters (`A`, common: `A-B`), and
+  `leader_at` names the point a leader ends at, `nx_create_gdt` takes datums by their letters (`A`, common: `A-B`), and
   `nx_list_view_edges` tells how a view shows given `faces`.
 - Drawings of parts with fillets and drafts stay readable: edges where a fillet runs out
   smoothly get no dimension (they gave sizes like 0.055 or R25.739), positions closer than
   1 mm become one, and a view with more than 15 sizes on such a shape falls back to bores,
-  the eyes around them, their distances and the overall sizes, and says so. `nx_list_view_edges` marks those edges, and
-  the drawing hides them. Equal deviations are written as one value, 110 ±0,02. `nx_check_drawing` also names
+  the eyes around them, their distances and the overall sizes, and says so. `nx_list_view_edges` marks
+  those edges. Equal deviations are written as one value, 110 ±0,02. `nx_check_drawing` also names
   leaders that run through a text, and tolerance frames can show a decimal comma (`comma`).
 - Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
   standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance

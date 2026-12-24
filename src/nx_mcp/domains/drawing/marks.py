@@ -24,7 +24,7 @@ STUB = 5.0  # the level piece of a leader beside its text
 GRID = 4.0
 REACH = 60.0  # a mark stands no farther from its surface
 CLEAR = 2.0
-APART = 4.0  # between two arrows on one surface
+APART = 6.0  # between two arrows on one surface
 SAME = 1e-3
 BEST = {"outline": 0, "edge_on": 0, "circle": 1, "open": 2}
 # A tolerance of an axis or median plane: on the outline of a shaft its leader would name
@@ -58,6 +58,7 @@ class Mark:
     width: float
     height: float
     letters: list[str] = field(default_factory=list)
+    shared: bool = False  # a frame ends on the same surface
 
 
 def name(want: dict) -> str:
@@ -138,7 +139,7 @@ def _marks(want, index, view, targets, comma) -> list[Mark]:
     if want.get("datum"):
         out.append(Mark("datum", index, view, "nx_create_gdt",
                         {"view": view, "kind": "view_datum_feature", "letter": want["datum"]},
-                        targets, 8.0, 8.0))  # fmt: skip
+                        targets, 6.0, 6.0))  # fmt: skip
     if want.get("ra") is not None:
         text = finish_text(want["ra"], comma)
         call = {"view": view, "symbol": "surface_finish", "roughness_ra": text, **SYMBOL[comma]}
@@ -147,7 +148,7 @@ def _marks(want, index, view, targets, comma) -> list[Mark]:
         width = 10 + max(len(text) + 3, len(want.get("process") or "")) * CHAR
         height = FINISH_HEIGHT + 4.0 * bool(want.get("process"))  # the process, over the bar
         out.append(Mark("finish", index, view, "nx_create_drawing_symbol", call, targets,
-                        width, height))  # fmt: skip
+                        width, height, shared=bool(want.get("geometry"))))  # fmt: skip
     for frame in want.get("geometry") or []:
         text = f"{frame['tolerance']:g}"
         width = 13 + (len(text) + bool(frame.get("zone"))) * CHAR
@@ -265,6 +266,33 @@ def _stubs(mark: Mark, x: float, y: float) -> list[list[float]]:
     return [[x - STUB, y + mark.height / 2], [x + mark.width + STUB, y + mark.height / 2]]
 
 
+def _datum_spots(mark: Mark, used: Sequence[Placed]):
+    """A datum's letter box stands straight off the surface (NX keeps its leader square):
+    points along the surface, each at growing distances."""
+    w, h = mark.width, mark.height
+    for target in mark.targets:
+        r = target.radius
+        if target.out is not None:
+            ways = [target.out]
+        elif r or target.a == target.b:
+            ways = [[0.0, -1.0], [0.0, 1.0], [1.0, 0.0], [-1.0, 0.0]]
+        else:
+            continue
+        for way in ways:
+            if min(abs(way[0]), abs(way[1])) > SAME:
+                continue
+            for part in range(1, 12) if target.a != target.b else (6,):
+                f = part / 12
+                foot = [target.a[i] + f * (target.b[i] - target.a[i]) + r * way[i] for i in (0, 1)]
+                for far in range(8, int(REACH), 2):
+                    stub = [foot[i] + far * way[i] for i in (0, 1)]
+                    x = stub[0] - w / 2 + way[0] * w / 2
+                    y = stub[1] - h / 2 + way[1] * h / 2
+                    crowd = APART * 4 * sum(math.dist(foot, u.arrow) < APART for u in used)
+                    # Beside the middle of a surface: its other symbols need room too.
+                    yield far + crowd + 4 * min(f, 1 - f), x, y, target, foot, stub
+
+
 def _near(box: Sequence[float]) -> list[float]:
     """``box`` with the air a leader keeps from it."""
     return [box[0] - 1.0, box[1] - 1.0, box[2] + 1.0, box[3] + 1.0]
@@ -291,8 +319,8 @@ def place(
                for b in [outline, *taken, *(u.box for u in used)]]  # fmt: skip
     low = [max(area[0], outline[0] - REACH - w), max(area[1], outline[1] - REACH - h)]
     high = [min(area[2] - w, outline[2] + REACH), min(area[3] - h, outline[3] + REACH)]
-    spots = []
-    for i in range(int((high[1] - low[1]) // GRID) + 1 if high[1] >= low[1] else 0):
+    spots = list(_datum_spots(mark, used)) if mark.kind == "datum" else []
+    for i in range(int((high[1] - low[1]) // GRID) + 1 if high[1] >= low[1] and not spots else 0):
         for j in range(int((high[0] - low[0]) // GRID) + 1 if high[0] >= low[0] else 0):
             x, y = low[0] + j * GRID, low[1] + i * GRID
             for target in mark.targets:
@@ -306,6 +334,11 @@ def place(
                         continue  # the leader would run back under its own text
                     cost = far + APART * 4 * sum(
                         math.dist(arrow, u.arrow) < APART for u in used)  # fmt: skip
+                    right = max(target.a[0], target.b[0])
+                    long = right - min(target.a[0], target.b[0])
+                    if mark.shared and long > SAME:
+                        # Its text stands right of its leader: room for others on the left.
+                        cost += 2 * APART * (right - arrow[0]) / long
                     spots.append((cost, x, y, target, arrow, stub))
     spots.sort(key=lambda s: s[:3])
     best: tuple[float, Placed] | None = None
@@ -313,6 +346,8 @@ def place(
         if best is not None and cost >= best[0]:
             break
         box = [x, y, x + w, y + h]
+        if box[0] < area[0] or box[1] < area[1] or box[2] > area[2] or box[3] > area[3]:
+            continue
         if any(placing.overlap(box, b) for b in blocked):
             continue
         # A little short of the arrow: it stands on its own edge.

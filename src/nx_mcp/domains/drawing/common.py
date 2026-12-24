@@ -262,11 +262,13 @@ def outline_of(tx, view, face) -> list[tuple[list[float], list[float]]]:
     return out
 
 
-def _nearest_rim(tx, view, obj, origin):
+def _nearest_rim(tx, view, obj, origin, at=None):
     """Where a leader from ``origin`` belongs on a cylinder seen from the side or a full
     circle seen face on (a model point): on the outline nearest to it, so the arrow stands
     on the drawn line; None for anything else. A point inside a cylinder's face would land
-    in the middle of the shaft, on nothing the view draws."""
+    in the middle of the shaft, on nothing the view draws. ``at``: the wanted end (sheet);
+    the point of the outline nearest to it."""
+    origin = at if at is not None else origin
     toward = drawing.axes(view, tx)[2]
     if facts.is_edge(obj):
         found = facts.edge(tx, obj)
@@ -288,8 +290,14 @@ def _nearest_rim(tx, view, obj, origin):
         ]
     spots = []
     for a, b in outline_of(tx, view, obj):
-        for part in range(OUTLINE_STEPS + 1):
-            f = part / OUTLINE_STEPS
+        steps = [part / OUTLINE_STEPS for part in range(OUTLINE_STEPS + 1)]
+        if at is not None:  # its foot on the outline
+            p2, q2 = (drawing.to_sheet(tx, view, p)[:2] for p in (a, b))
+            way = [q2[i] - p2[i] for i in (0, 1)]
+            size = way[0] ** 2 + way[1] ** 2 or 1.0
+            foot = sum((float(at[i]) - p2[i]) * way[i] for i in (0, 1)) / size
+            steps.append(min(1.0, max(0.0, foot)))
+        for f in steps:
             spot = [p + f * (q - p) for p, q in zip(a, b, strict=True)]
             spots.append((math.dist(drawing.to_sheet(tx, view, spot)[:2], origin[:2]), spot))
     for _far, spot in sorted(spots, key=lambda s: s[0]):
@@ -298,9 +306,13 @@ def _nearest_rim(tx, view, obj, origin):
     return None
 
 
-def add_leader(tx, leader_builder, obj, view, origin=None, head="FilledArrow"):
+def add_leader(
+    tx, leader_builder, obj, view, origin=None, head="FilledArrow", *, at=None, foot=False
+):
     """Append one leader attached to ``obj`` as shown in ``view``, ending in ``head`` (an
-    ``ArrowheadType`` member).
+    ``ArrowheadType`` member). ``at``: where on ``obj`` it shall end (sheet). ``foot``: the
+    annotation stands on the stub (a surface symbol), so a leader from the right end would
+    run up through its texts: only for a target beyond that end.
 
     Returns the attachment point on the sheet (sheet units). The selection point is
     a model point (part units) on the edge or inside the face, clear of holes; with an
@@ -314,7 +326,7 @@ def add_leader(tx, leader_builder, obj, view, origin=None, head="FilledArrow"):
     rim = None
     if origin is not None:
         with contextlib.suppress(Exception):  # geometry NX cannot evaluate: any point of it
-            rim = _nearest_rim(tx, view, obj, origin)
+            rim = _nearest_rim(tx, view, obj, origin, at)
     model = rim if rim is not None else facts.on_object(tx, obj)
     data = tx.part.Annotations.CreateLeaderData()
     data.StubSize = LEADER_STUB_MM * (1.0 if _part_mm(tx) else 1 / 25.4)
@@ -324,11 +336,13 @@ def add_leader(tx, leader_builder, obj, view, origin=None, head="FilledArrow"):
     leader_builder.Leaders.Append(data)
     if head == "FilledDatum":  # a plain leader draws an ordinary arrow, whatever its head
         kinds = getattr(A.LeaderData, "LeaderType", None)
+        data.StubSize = 0.0  # its letter box straight off the surface
         if hasattr(kinds, "Datum"):
             data.TerminatorType = kinds.Datum
             data.Arrowhead = getattr(heads, head, heads.FilledArrow)
     anchor = drawing.to_sheet(tx, view, model)
-    data.StubSide = stub_side(A.LeaderSide, anchor, origin)
+    past = FOOT_MM * (1.0 if _part_mm(tx) else 1 / 25.4) if foot else 0.0
+    data.StubSide = stub_side(A.LeaderSide, anchor, origin and [float(origin[0]) + past])
     data.Leader.SetValue(obj, view, tx.nx.Point3d(*model))
     if rim is None or facts.is_edge(obj):
         warn_unseen(tx, obj, view)
@@ -343,6 +357,7 @@ def stub_side(sides, anchor, origin):
     return sides.Right if float(anchor[0]) > float(origin[0]) else sides.Left
 
 
+FOOT_MM = 8.0  # from the tip of a surface symbol to the right end of its stub
 OUTLINE_STEPS = 16  # places tried along a cylinder's outline
 OUTSIDE_FACE = 2  # UF Modeling.AskPointContainment
 EDGE_ON_TOL = 1e-6  # |normal . view direction| of a plane seen edge-on

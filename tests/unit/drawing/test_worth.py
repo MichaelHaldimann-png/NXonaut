@@ -30,7 +30,7 @@ def forged(extra=8):
     """A rod: two bores, an eye, many draft edges and fillet run-outs."""
     rows = [
         line("e:1", 0), line("e:2", 100, sloped=True), level("e:3", 0), level("e:4", 40),
-        bore("e:5", 20, 20, 10), bore("e:6", 80, 20, 5), arc("e:7", 20, 20, 16),
+        bore("e:5", 20, 20, 10), bore("e:6", 80, 20, 5), arc("e:7", 20, 20, 16, length=60),
         arc("e:8", 50, 60, 25.739, tangent=True), line("e:9", 34.115, tangent=True),
     ]  # fmt: skip
     rows += [line(f"e:{20 + i}", 30 + 4 * i, sloped=True) for i in range(extra)]
@@ -56,6 +56,18 @@ def test_few_sizes_and_plain_parts_keep_all_but_the_tangent_edges():
     plain = [e for e in forged(extra=12) if not e.get("tangent")]
     assert not worth.choose(plain).simplified
     assert worth.choose(plain).left == set()
+
+
+def test_an_eye_is_a_diameter_and_a_corner_around_its_hole_a_radius():
+    rows = [level("e:1", 0), level("e:2", 40, tangent=True), bore("e:3", 20, 20, 7),
+            arc("e:4", 20, 20, 15, length=30), arc("e:5", 20, 20, 15, length=30, start=[5, 20]),
+            arc("e:6", 20, 20, 14.563, length=40), bore("e:7", 90, 30, 3),
+            arc("e:8", 90, 30, 10, length=15.7)]  # fmt: skip
+    chosen = worth.choose(rows)
+    assert not chosen.simplified
+    assert [(e["id"], bool(e.get("eye"))) for e in chosen.sizes] == [
+        ("e:3", False), ("e:7", False), ("e:4", True), ("e:8", False)]  # fmt: skip
+    assert ("radius", 14.563) in chosen.left  # a draft edge nobody needs
 
 
 def test_positions_closer_than_a_millimetre_are_one():

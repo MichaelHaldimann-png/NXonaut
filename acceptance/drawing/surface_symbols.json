@@ -245,7 +245,11 @@
    },
    "expect": {
     "mutation_outcome": "committed",
-    "data.letter": "A"
+    "data.letter": "A",
+    "data.origin.1": {
+     "close": 140,
+     "tol": 0.01
+    }
    }
   },
   {
@@ -263,7 +267,11 @@
    },
    "expect": {
     "mutation_outcome": "committed",
-    "data.letter": "B"
+    "data.letter": "B",
+    "data.origin.1": {
+     "close": 280,
+     "tol": 0.01
+    }
    }
   },
   {
