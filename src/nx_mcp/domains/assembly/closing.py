@@ -49,7 +49,7 @@ def _moved(pose: Pose, by: Sequence[float], size: float) -> Pose:
     """``pose`` shifted by ``by[:3]`` and turned in place by the vector ``by[3:] / size``."""
     turn = geom.norm(by[3:])
     r = pose[1]
-    if turn > 0.0:
+    if turn > 1e-9 * size:  # below it nothing turns, and an axis has no direction
         r = geom.matmul(kpose.axis_rotation(list(by[3:]), math.degrees(turn / size)), r)
     return geom.add(pose[0], by[:3]), r
 
