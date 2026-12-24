@@ -4,21 +4,9 @@ import math
 
 import pytest
 
-from nx_mcp.kit import clash, geom
+from nx_mcp.kit import geom
 from tests.kit import run
 from tests.unit.motion.fakes import STATUS, carried, motion_nx, rz
-
-
-@pytest.fixture(autouse=True)
-def _overlaps(monkeypatch):
-    """``nx.overlap`` in place of NX's solid interference."""
-
-    def overlap(tx, a, b):
-        volume = a.OwningComponent.nx.overlap(a, b)
-        return "penetration" if volume else "contact", volume, None
-
-    monkeypatch.setattr(clash, "overlap", overlap)
-
 
 HINGE = {"origin": [0, 100, 15], "direction": [-1, 0, 0]}
 
@@ -293,106 +281,3 @@ def test_a_word_for_a_value_is_named_without_formula_jargon():
     message = ok.error["message"]
     assert "'abc' is not an angle" in message and "expression names are not taken" in message
     assert "evaluate" not in message
-
-
-def slider_crank():
-    """A 20 mm crank on a fixed frame, a 60 mm rod and a slide on the x axis, which hits a
-    wall at x 75; the frame's pin overlaps the crank in every pose."""
-    nx = motion_nx()
-    frame, crank, rod = nx.add("FRAME"), nx.add("CRANK", rz(0)), nx.add("ROD", rz(0, [20, 0, 0]))
-    slide, wall = nx.add("SLIDE", rz(0, [80, 0, 0])), nx.add("WALL")
-    nx.constraint("Fix", tied=[frame])
-    nx.constraint("Fix", tied=[wall])
-    nx.constraint("Concentric", tied=[frame, crank])
-    loop = nx.constraint("Concentric", tied=[crank, rod])
-    nx.constraint("Concentric", tied=[rod, slide])
-    nx.constraint("Concentric", tied=[slide, frame])
-    nx.solved = []
-
-    def follow(moving, constraints):
-        nx.solved.append(({c.Name for c in moving}, len(constraints)))
-        x, y, _z = carried(crank, [20, 0, 0])
-        reach = math.sqrt(3600 - y * y)
-        rod.t, rod.r = rz(math.degrees(math.asin(-y / 60)), [x, y, 0])
-        slide.t = [x + reach, 0.0, 0.0]
-        return {}
-
-    def overlap(a, b):
-        names = {a.OwningComponent.Name, b.OwningComponent.Name}
-        if names == {"SLIDE", "WALL"}:
-            return max(0.0, 60 - slide.t[0]) * 10
-        return 5.0 if names == {"FRAME", "CRANK"} else 0.0
-
-    nx.follow, nx.overlap, nx.gap = follow, overlap, lambda a, b: (0.0, [0, 0, 0], [0, 0, 0])
-    return nx, crank, slide, loop
-
-
-ABOUT_Z = {"origin": [0, 0, 0], "direction": [0, 0, 1]}
-
-
-def test_what_is_tied_to_the_crank_follows_a_whole_turn_and_collisions_are_found():
-    nx, crank, slide, _loop = slider_crank()
-    ok = run(nx, "nx_run_motion_sweep", joint="revolute", moving=[crank.ref], axis=ABOUT_Z,
-             start=0, end=360, steps=12)  # fmt: skip
-    assert ok.ok and not ok.warnings, ok
-    data = ok.data
-    # The fixed frame and wall stay; the constraint between frame and crank is not solved.
-    assert nx.solved[0] == ({"ROD", "SLIDE"}, 3)
-    assert data["reached"] == [0, 360] and data["stopped"] is None
-    assert {m["name"] for m in data["moved"]} == {"CRANK", "ROD", "SLIDE"}
-    paths = {p["component"]["name"]: p["path"] for p in data["points"]}
-    assert set(paths) == {"ROD", "SLIDE"}  # the crank's origin stays
-    assert paths["SLIDE"][6] == pytest.approx([40, 0, 0], abs=1e-6)
-    assert paths["SLIDE"][12] == pytest.approx([80, 0, 0], abs=1e-6)
-    angles = {a["component"]["name"]: a for a in data["angles"]}
-    assert set(angles) == {"CRANK", "ROD"} and angles["CRANK"]["angles"][12] == pytest.approx(360)
-    assert angles["ROD"]["max"] == pytest.approx(math.degrees(math.asin(1 / 3)), abs=1e-3)
-    # The crank overlaps its pin as in the design pose: no collision.
-    (hit,) = data["collisions"]
-    assert {hit["a"]["name"], hit["b"]["name"]} == {"SLIDE", "WALL"}
-    assert hit["first"] == {"index": 3, "value": 90} and hit["at"] == 180
-    assert hit["volume"] == pytest.approx(200)
-    angle = math.radians(hit["limit"])
-    x = 20 * math.cos(angle) + math.sqrt(3600 - 400 * math.sin(angle) ** 2)
-    assert x == pytest.approx(60, abs=0.1)
-    assert slide.t == [80, 0, 0] and crank.t == [0, 0, 0]
-    off = run(nx, "nx_run_motion_sweep", joint="revolute", moving=[crank.ref], axis=ABOUT_Z,
-              start=0, end=90, steps=2, collisions=False)  # fmt: skip
-    assert off.ok and "collisions" not in off.data
-
-
-def test_a_linkage_that_locks_stops_the_hinge_and_the_limit_restarts_from_the_last_good_pose():
-    nx, crank, slide, loop = slider_crank()
-    free = nx.follow
-    starts = []
-
-    def locked(moving, constraints):
-        starts.append(slide.t[0])
-        free(moving, constraints)
-        return {loop: STATUS.CannotSolve} if carried(crank, [20, 0, 0])[1] > 15 else {}
-
-    nx.follow = locked
-    ok = run(nx, "nx_run_motion_sweep", joint="revolute", moving=[crank.ref], axis=ABOUT_Z,
-             start=0, end=90, steps=9)  # fmt: skip
-    assert ok.ok, ok
-    stopped = ok.data["stopped"]
-    assert stopped["index"] == 5 and [c["id"] for c in stopped["constraints"]] == [loop.ref]
-    assert stopped["limit"] == pytest.approx(math.degrees(math.asin(0.75)), abs=0.01)
-    good = 20 * math.cos(math.radians(40)) + math.sqrt(3600 - 400 * math.sin(math.radians(40)) ** 2)
-    assert starts[6:10] == pytest.approx([good] * 4)
-    assert slide.t == [80, 0, 0]
-
-
-def test_without_a_fixed_component_only_the_moving_ones_move_and_a_note_says_so():
-    nx, crank, slide, _loop = slider_crank()
-    nx.constraints[:] = nx.constraints[2:]
-    ok = run(nx, "nx_run_motion_sweep", joint="revolute", moving=[crank.ref], axis=ABOUT_Z,
-             start=0, end=90, steps=3)  # fmt: skip
-    assert ok.ok and [m["name"] for m in ok.data["moved"]] == ["CRANK"], ok
-    assert "fixed" in ok.warnings[0]["message"] and not nx.solved
-    angle = nx.constraint("Angle", 0, tied=[crank, slide])
-    nx.constraint("Fix", tied=[nx.components()[0]])
-    nx.follow = lambda moving, constraints: {angle: STATUS.CannotSolve}
-    bad = run(nx, "nx_run_motion_sweep", joint="revolute", moving=[crank.ref], axis=ABOUT_Z,
-              start=0, end=90, steps=3)  # fmt: skip
-    assert bad.error["field"] == "/start" and angle.ref in bad.error["hint"], bad

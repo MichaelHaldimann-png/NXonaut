@@ -649,3 +649,27 @@ def process_alive(pid: int | None) -> bool | None:
             kernel.CloseHandle(handle)
     except Exception:
         return None
+
+
+def process_started(pid: int | None) -> float | None:
+    """When process ``pid`` started (Unix seconds); None: unknown or off Windows."""
+    if not pid or sys.platform != "win32":
+        return None
+    try:  # pragma: no cover - needs Windows
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        try:
+            times = [wintypes.FILETIME() for _ in range(4)]
+            if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+                return None
+            created = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+            return created / 1e7 - 11644473600.0  # FILETIME (1601, 100 ns) to Unix seconds
+        finally:
+            kernel.CloseHandle(handle)
+    except Exception:
+        return None

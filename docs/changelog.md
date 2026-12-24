@@ -9,13 +9,25 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   one call. Screws leave along their axes, parts in the reverse order of assembly (returned),
   shafts with their bearings stay in line, the fixed or largest part stays put. `picture`
   writes the isometric view as a PNG.
-- Mechanisms move as a whole: in `nx_run_motion_sweep` everything the assembly constraints
-  tie to a turning or sliding part follows, so a crank drives its linkage through a full
-  turn. Every step is watched for collisions between moving parts (with the value they start
-  at), and positions and angles come back without naming points first.
 - `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
   cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
   `align_lock` also locks the turn).
+- A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
+  the same call: parallel sides, equal ends, and named dimensions of the end diameter and
+  the distance between the end centres (a slot held by one fixed constraint read "fully
+  constrained" with no dimension at all). Position and angle stay the caller's.
+- `nx_run_journal` refuses a script that calls `nx.<tool>` for a tool that cannot run in a
+  script (or does not exist) before NX runs anything, instead of rolling back after the work.
+- An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
+  before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,
+  asked 135; the shape flipped silently and the build failed two features later, 180 s lost).
+  It replaces the note added for this earlier.
+- A failing `nx_run_journal` script names the `nx.*` call that failed and its line, the ids
+  the calls just before it made, and passes on that call's hint (`details.steps` lists the
+  last six calls). Seen live: a pattern failed on a parent two steps back and nothing said which.
+- `nx_find_geometry` that matches nothing now says what the owner has (`available`: count,
+  faces or edges by type, the radii of round ones) and notes it, so an empty edge list no
+  longer reaches a blend or chamfer without a reason (seen live in a whole-part script).
 - Every drawing is checked at the end, as NX really drew it: `nx_create_part_drawing` and the
   drawing buttons read the text positions back, centre dimension texts on their lines, move
   texts that lie over a line, another text, the part, the frame or a table, add sizes nobody
@@ -60,6 +72,10 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
   at once.
+- Reverse engineering of chained edges: fillets on the end-face edges that run around
+  rounded corners are rebuilt after the corner rounds (one blend over the whole chain), and
+  a block chamfered on every edge gets one chamfer on its sharp edges, corners included.
+  Grooves on turned parts (circlip grooves, undercuts) are covered by the revolved profile.
 - Reverse engineering of shafts with keyways and flats: the turned part is revolved, then
   each keyway or flat is cut from its floor out past the shaft. Rounded top edges of milled
   parts (a fillet between an end face and a wall) are rebuilt sharp and blended.
@@ -199,6 +215,23 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
+  Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
+  slot.
+- An angle dimension NX measured on the other side of the crossing point (210 for a drawn 30)
+  is made again with its two lines swapped.
+- A sketch on a face or datum plane with `x_direction` along global Z no longer fails in NX
+  ("the horizontal reference is the sketch plane's normal").
+- A sketch `x_direction` along the plane's normal is refused with the normal and a
+  direction that works; one slightly out of the plane is projected onto it, with a note.
+- A sketch constraint that already exists, or that the geometry and the constraints on its
+  curves imply (a tangent a slot already has), is a note and the item is kept, instead of
+  rolling back the whole call or script.
+- A sketch curve without any constraint that a constraint or dimension call moved anyway is
+  named in a note with where it was and where it is now.
+- After an NX crash, a new NX no longer becomes "NX 2" because Windows gave the crashed
+  NX's process number to another program: a process that started after the slot was taken
+  does not hold it.
 - An NX crash box ("Error handling failed", General Fault Exception) is reported at once
   instead of a call hanging for minutes; NX MCP never presses it.
 - After a feature consumed an edge or face, NX MCP no longer asks it for its body (NX

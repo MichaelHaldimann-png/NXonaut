@@ -461,3 +461,29 @@ def test_a_sketch_too_large_for_one_call_takes_four():
     steps = rz.plan({"features": [big], "tol": 1e-6, "blends": []})
     assert [s["tool"] for s in steps][:2] == ["nx_create_sketch", "nx_create_sketch_constraints"]
     assert steps[1]["arguments"]["constraints"][0]["points"][0]["curve"] == "$0.data.curves.0"
+
+
+def test_blends_along_the_extrusion_go_before_the_end_face_rounds(monkeypatch):
+    from nx_mcp.domains.modeling import rebuild
+
+    made = []
+
+    class Body:
+        def GetEdges(self):
+            return ["e"]
+
+    class Tx:
+        def resolve(self, ref, kind):
+            return Body()
+
+        def ref(self, e, kind):
+            return {"id": "r"}
+
+        def run(self, tool, args, mode):
+            made.append(args["radius"])
+            return {}
+
+    rows = [{"radius": 2.0, "corner": [0, 0, 0], "order": 1}, {"radius": 1.0, "corner": [0, 0, 0]}]
+    monkeypatch.setattr(rebuild, "_near", lambda *a, **k: True)
+    rebuild._add_blends(Tx(), "m", rows, 0.01)
+    assert made == [1.0, 2.0]

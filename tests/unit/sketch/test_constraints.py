@@ -459,15 +459,81 @@ def test_the_geometry_is_checked_before_the_value():
     assert bad.error["code"] == "NX_WRONG_GEOMETRY", bad
 
 
-def test_an_angle_that_turns_a_line_far_is_noted():
-    """Live 2026-12-24: a line whose ends were swapped measured 135 deg; asking 45 turned
-    the shape over silently. The result now says so and names 180 - value."""
+def test_an_angle_far_from_the_drawn_one_is_refused_before_nx():
+    """Live 2026-12-24: lines drawn at 45 deg, 135 asked; the shape flipped silently and
+    the build failed two features later (180 s lost). Now the call refuses at once."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    a = nx.line(sk, (0, 0, 0), (10, 0, 0))
+    b = nx.line(sk, (0, 0, 0), (10, 10, 0))
+    bad = _dimension(nx, sk, {"kind": "angle", "first": nx.cref(a), "second": nx.cref(b),
+                              "value": 135})  # fmt: skip
+    assert bad.error["code"] == "NX_INVALID_ARGUMENT", bad.error
+    assert bad.error["field"] == "/dimensions/0/value" and "ask for 45" in bad.error["hint"]
+    assert bad.error["details"]["drawn"] == pytest.approx(45)
+    assert bad.mutation_outcome in ("not_started", "rolled_back") and sk.constraints == []
+
+
+def test_a_constraint_the_geometry_already_holds_is_a_note_not_a_rollback(monkeypatch):
+    """Live: a tangent the slot's arcs held already ("NX created no tangent constraint")
+    rolled a whole script back; an implied item is kept with a note, a contradiction fails."""
     from types import SimpleNamespace as NS
 
-    from nx_mcp.domains.sketch import constraints
+    from nx_mcp.core.errors import NXError
+    from nx_mcp.domains.sketch import constraints as mod
 
-    notes: list = []
-    tx = NS(warn=lambda code, message: notes.append(message))
-    constraints._note_turn(tx, 135.0, 45.0, "/dimensions/0")
-    constraints._note_turn(tx, 50.0, 45.0, "/dimensions/1")  # a small change: no note
-    assert len(notes) == 1 and "ask for 135" in notes[0] and "/dimensions/0" in notes[0]
+    warned = []
+    tx = NS(warn=lambda code, text: warned.append(text))
+    objs = {"curves": [], "points": []}
+    monkeypatch.setattr(mod, "_holds", lambda *a: True)
+    assert mod._not_created(tx, None, "tangent", objs, "/constraints/3") is None
+    assert warned and "no tangent constraint added" in warned[0] and "/constraints/3" in warned[0]
+    monkeypatch.setattr(mod, "_holds", lambda *a: False)
+    with pytest.raises(NXError) as error:
+        mod._not_created(tx, None, "tangent", objs, "/constraints/3")
+    assert error.value.code == "NX_CONSTRAINT_UNSATISFIED"
+
+
+def test_a_free_curve_the_solve_moved_is_named_with_old_and_new_points():
+    """Live: a line drawn parallel to one made horizontal moved too; the call stands and a
+    note says where the unconstrained curve was and is now."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    held = nx.line(sk, (0, 30, 0), (10, 32, 0))
+    free = nx.line(sk, (50, 30, 0), (60, 32, 0))
+    from nx_mcp.domains.sketch import common
+    from nx_mcp.domains.sketch import constraints as mod
+
+    real = common.report_moved
+
+    def moved_too(tx, sk_, before, named=()):
+        free.StartPoint.Y = free.EndPoint.Y = 31.0  # what NX did live
+        return real(tx, sk_, before, named)
+
+    mod.common.report_moved = moved_too
+    try:
+        ok = _constrain(nx, sk, {"type": "horizontal", "curves": [nx.cref(held)]})
+    finally:
+        mod.common.report_moved = real
+    assert ok.ok, ok
+    assert nx.cref(free) in ok.data["moved"]
+    (note,) = [
+        w["message"] for w in ok.warnings if "has no constraint but NX moved it" in w["message"]
+    ]
+    assert "[[50.0, 30.0], [60.0, 32.0]]" in note and "[[50.0, 31.0], [60.0, 31.0]]" in note
+
+
+def test_a_second_tangent_on_a_slot_end_is_refused_before_nx():
+    """NX 2512 opened its blocking "Update Sketch" dialog for a second tangent on a slot
+    end; the first tangent goes through."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    ok = run(nx, "nx_create_sketch_curves", sketch=sk.ref,
+             curves=[{"type": "slot", "center": [0, 0], "width": 30, "height": 10}])  # fmt: skip
+    assert ok.ok, ok
+    low, right, top, _left = (r["curve"]["id"] for r in ok.data["curves"])
+    first = _constrain(nx, sk, {"type": "tangent", "curves": [low, right]})
+    assert first.ok, first
+    second = _constrain(nx, sk, {"type": "tangent", "curves": [top, right]})
+    assert second.error["code"] == "NX_SKETCH_OVERCONSTRAINED", second
+    assert second.mutation_outcome == "rolled_back" and "Update Sketch" in second.error["message"]

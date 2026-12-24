@@ -315,7 +315,7 @@ sketch, `fc:88` face, `e:90` edge, `d:7` datum, `o:5` component).
 | `bodies` | Which bodies a call covers: `of(tx, obj)` (body, feature, component occurrence bodies), `scope(tx, "auto")`, `occurrences(component)`, `solids(found, field)`, `measurable(found, scoped)` (faceless bodies and, in a scope, topology optimization results are skipped). Body health after a build: `faulty`/`expect_sound` (UF consistency faults), `face_clashes`/`clashing_faces`/`clashing`/`expect_no_clash` (faces cutting other faces of the body, which UF consistency passes: a tube wider than its helix pitch), each `NX_BUILD_FAILED` with rollback; `scale_note` (bodies over 10 m) |
 | `brep`, `brep_step` | NX-free: OpenCASCADE BREP text as a `Model` (`edges`, `faces`, `vertices`, `placed`, exact `volume`), and models as an AP214 STEP file with exact geometry |
 | `capture` | `studio_png(tx, path, w, h, style=...)` (Studio Image Capture at the exact pixel size) and `viewport_png(tx, path, w, h)` (rasterises the graphics window at its own size; returns the actual size) |
-| `clash` | Bodies running into each other: `overlap(tx, a, b)` (solid interference, always rolled back), `box_gap(a, b)`, and `Watch(tx, components, poses)`, the collisions of a moving assembly: `look(poses)` checks only pairs that moved against each other |
+| `clash` | Bodies running into each other: `overlap(tx, a, b)` (solid interference, always rolled back), `box_gap(a, b)` |
 | `curve` | UF `Eval` on curves and edges: `evaluator(tx, curve)` (an `Evaluator`: `at`, `closest`, `fraction`), `ends`, `point_at`, `closest` (foot and unit tangent), `along` (pieces sorted from the source's start), `min_distance`, `point_distance` |
 | `deform` | Deformed components: `definition(part)` (the part's deformable definition), `ranges` (the min/max recorded with it), `deformation(tx, asm, c)`, `bodies_of(tx, c)` (the assembly bodies a deformation made), `out_of_range`/`range_messages(tx, asm)` (deformed values outside their range, as rows or warning texts for `nx_update_model`, `nx_update_assembly` and `nx_check_model`) |
 | `display` | Display state of the displayed part: `shown_part`, `model_view`, `camera`/`set_camera`, styles, appearance, datums, dynamic sections, and the `Snapshots` behind `restore_id` |
@@ -1323,7 +1323,7 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,743 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200.6 over 310 tools (372,182, about 97.9K tokens) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200.5 over 310 tools (372,140, about 97.9K tokens) |
 | Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (213 plain tools), 2,999 (90 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,051, union 1,858.8 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |

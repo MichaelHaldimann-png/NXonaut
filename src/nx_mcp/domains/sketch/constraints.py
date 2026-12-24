@@ -436,6 +436,34 @@ def _refuse_collapse(tx, sk, kind, objs, field):
     )
 
 
+END_SWEEP_DEG = 170.0  # an arc this open is a slot's (or a half-round) end
+
+
+def _refuse_second_end_tangent(tx, sk, kind, objs, field) -> None:
+    """A second tangent on a slot's end arc opened NX 2512's modal "Update Sketch" (arcs
+    become closed curves, their end relations deleted), even on a slot already well
+    constrained: refused before NX, with the constraints that hold a slot instead."""
+    if kind != "tangent":
+        return
+    for curve in objs["curves"]:
+        if ksketch.curve_kind(tx, curve) != "arc":
+            continue
+        sweep = abs(math.degrees(float(curve.EndAngle) - float(curve.StartAngle)))
+        if sweep < END_SWEEP_DEG:
+            continue
+        held = [c for c in ksketch.attached(tx, sk, curve)
+                if ksketch.constraint_type(tx, c) == "tangent"]  # fmt: skip
+        if held:
+            fail(
+                "NX_SKETCH_OVERCONSTRAINED",
+                f"{tx.ref(curve, 'curve')['id']} already has a tangent; a second one on a "
+                "slot end opens NX's blocking 'Update Sketch' dialog, so it was not sent",
+                field=field,
+                hint="Hold a slot with parallel sides, equal_radius ends, a diameter and the "
+                "distance between the end centres (or nx_create_sketch with a slot's names)",
+            )
+
+
 def _create_and_drag(tx, sk, kind, objs, field=None):
     """Constraints the builders do not cover: create natively, then solve by a drag."""
     s = sk.sketch
@@ -525,9 +553,11 @@ def _resolve_item(tx, sk, item, field):
     return objs
 
 
-def _not_created(tx, sk, kind, objs, field):
-    """NX made no constraint: say whether it exists already or which constraint on these
-    curves contradicts it, with every constraint on them in the details."""
+def _not_created(tx, sk, kind, objs, field) -> None:
+    """NX made no constraint. One that exists already, or that the geometry and the
+    constraints on these curves imply, is a note and the item is kept (live: a tangent the
+    slot's arcs held already rolled a whole script back); one that contradicts them fails,
+    naming the constraint. Every constraint on the curves is in the details."""
     curves = list(objs["curves"]) + [c for c, _ in objs["points"]]
     if "centerline" in objs:
         curves.append(objs["centerline"])
@@ -546,10 +576,15 @@ def _not_created(tx, sk, kind, objs, field):
     same = [e for e in existing if e["type"] == kind]
     opposite = {"horizontal": "vertical", "vertical": "horizontal"}.get(kind)
     against = [e for e in existing if e["type"] in (opposite, "fixed")] if opposite else []
-    if same:
-        message = f"{same[0]['curve']} already has a {kind} constraint ({same[0]['constraint']})"
-        hint = "Drop this item: the constraint exists already"
-    elif against:
+    if same or (not against and _holds(tx, sk, kind, objs)):
+        why = (
+            f"{same[0]['curve']} already has one ({same[0]['constraint']})"
+            if same
+            else "the geometry and the constraints on these curves imply it"
+        )
+        tx.warn("NX_NOTE", f"{field}: no {kind} constraint added: {why}; the item is kept")
+        return
+    if against:
         e = against[0]
         message = (
             f"NX created no {kind} constraint: {e['curve']} is constrained {e['type']} "
@@ -559,12 +594,6 @@ def _not_created(tx, sk, kind, objs, field):
             "Delete that constraint first (nx_edit_sketch_curves {type: delete, object: "
             f"{e['constraint']!r}}}), then add {kind}"
         )
-    elif _holds(tx, sk, kind, objs):
-        message = (
-            f"NX created no {kind} constraint: the geometry satisfies it already and the "
-            "constraints on these curves imply it (details.existing)"
-        )
-        hint = "Drop this item: the existing constraints hold it already"
     else:
         message = (
             f"NX created no {kind} constraint: it contradicts the constraints on these curves "
@@ -625,7 +654,7 @@ class AppliedConstraint(TypedDict, total=False):
     item: int
     type: str
     constraints: list[result.Row]
-    already_existed: Annotated[bool, Doc("The same constraint was there: nothing was added")]
+    already_existed: Annotated[bool, Doc("It was there or is implied: nothing was added")]
     residual: float
     drag_status: str
     at: Annotated[list[Point2], Doc("The points the item names, after the solve (sketch-local)")]
@@ -711,6 +740,7 @@ def nx_create_sketch_constraints(
                 rows.append(row)
                 continue
             _refuse_collapse(tx, sk, kind, objs, field)
+            _refuse_second_end_tangent(tx, sk, kind, objs, field)
             known = {int(c.Tag) for c in ksketch.constraints(tx, sk)}
             try:
                 _apply(tx, sk, kind, objs, row, field)
@@ -721,6 +751,7 @@ def nx_create_sketch_constraints(
             created = [c for c in ksketch.constraints(tx, sk) if int(c.Tag) not in known]
             if not created:
                 _not_created(tx, sk, kind, objs, field)
+                row["already_existed"] = True
             residual, tol = _residual(tx, sk, kind, objs)
             if not residual <= tol:
                 fail(
@@ -761,6 +792,7 @@ def nx_create_sketch_constraints(
         moved = common.report_moved(tx, sk, shapes, _named_ids(tx, applied))
         if moved:
             data["moved"] = moved
+            common.warn_free_moved(tx, sk, shapes, moved)
         undo.note(tx, sk, kept)
         return data
 
@@ -1369,6 +1401,7 @@ def nx_create_sketch_dimensions(
         moved = common.report_moved(tx, sk, shapes, {tx.ref(c, "curve")["id"] for c in touched})
         if moved:
             data["moved"] = moved
+            common.warn_free_moved(tx, sk, shapes, moved)
         undo.note(tx, sk, kept)
         return data
 
@@ -1438,20 +1471,25 @@ def _explain(tx, sk, error, curves, before, field, item) -> None:
 # Seconds of cost budget per constraint or dimension on top of the light class.
 ITEM_SECONDS = 3.0
 
-TURN_NOTE_DEG = 45.0  # an angle dimension that turns a line this far likely flipped a shape
+TURN_LIMIT_DEG = 60.0  # an angle value this far from the drawn angle flips a shape
 
 
-def _note_turn(tx, before: float, after: float, field: str) -> None:
-    """Note an angle dimension that turned its line far from where it was drawn. The angle
-    is between the lines' start->end directions, so a line whose ends were swapped (by
-    connect, or drawn the other way) measures 180 - a: driving it to a turns the shape over
-    (seen live: 135 deg drawn, 45 asked)."""
-    if abs(after - before) > TURN_NOTE_DEG:
-        tx.warn(
-            "NX_NOTE",
-            f"{field}: the angle went from {before:.4g} to {after:.4g} deg, turning the line "
-            f"{abs(after - before):.4g} deg: the angle is between the lines' start->end "
-            f"directions; if the shape flipped, ask for {180 - after:.4g} instead",
+def _refuse_turn(drawn: float, asked: float, field: str) -> None:
+    """Refuse, before NX solves, an angle dimension whose value is far from the angle the
+    lines are drawn at. The angle is between the lines' start->end directions, so a line
+    drawn the other way (or swapped by connect) measures 180 - a, and driving it to a turns
+    the shape over (seen live: drawn 45, asked 135; no call complained and two features
+    later the build failed, 180 s lost)."""
+    if abs(asked - drawn) > TURN_LIMIT_DEG:
+        fail(
+            "NX_INVALID_ARGUMENT",
+            f"The lines are drawn at {drawn:.4g} deg; {asked:.4g} would turn one "
+            f"{abs(asked - drawn):.4g} deg and flip the shape",
+            field=field + "/value",
+            hint=f"If you mean the same corner ask for {180 - asked:.4g} deg (the angle is "
+            "measured between the lines' start->end directions); otherwise draw the lines "
+            "near the angle you want first",
+            details={"drawn": drawn, "asked": asked},
         )
 
 
@@ -1469,6 +1507,34 @@ def _as_conflict(error: NXError, field: str) -> None:
         "lists them), or make the new dimension a reference",
         nx_code=error.nx_code,
     )
+
+
+def _made_dimension(tx, dim, reference, i) -> tuple:
+    """Create ``dim``: ``(constraint, expression, NX's value, size measured after)``."""
+    constraint = dim.create()
+    # NX 2406: a reference dimension has no expression; ComputedSize measures it.
+    exp = getattr(constraint, "AssociatedExpression", None)
+    readback.expect(reference or exp is not None, f"dimensions/{i}/expression")
+    nx_size = float(exp.Value if exp is not None else constraint.AssociatedDimension.ComputedSize)
+    # NX may solve the earlier, still unsolved values of this call when it creates one
+    return constraint, exp, nx_size, dim.measure()
+
+
+def _angle_dimension(tx, dim, item, reference, i) -> tuple:
+    """An angle dimension NX measures as drawn. NX 2512 counted 180 deg more when a line
+    lay beyond the crossing point (210 for a drawn 30); made again with the two lines
+    swapped (after undoing the first, under an inner mark) it measures the drawn angle."""
+    session, nx = tx.session, tx.nx
+    mark = session.SetUndoMark(nx.Session.MarkVisibility.Invisible, "NX MCP angle dimension")
+    try:
+        made = _made_dimension(tx, dim, reference, i)
+        if dim.matches(made[2], made[3]):
+            return made
+        session.UndoToMark(mark, None)
+        swapped = {**item, "first": item["second"], "second": item["first"]}
+        return _made_dimension(tx, _Dim(tx, dim.sk, swapped, f"/dimensions/{i}"), reference, i)
+    finally:
+        session.DeleteUndoMark(mark, None)
 
 
 def _create_dimension(tx, dim, item, i) -> tuple:
@@ -1489,13 +1555,13 @@ def _create_dimension(tx, dim, item, i) -> tuple:
             f"A reference dimension measures {size:.6g}; it cannot drive {value:.6g}",
             field=field + "/value",
         )
-    constraint = dim.create()
-    # NX 2406: a reference dimension has no expression; ComputedSize measures it.
-    exp = getattr(constraint, "AssociatedExpression", None)
-    readback.expect(reference or exp is not None, f"dimensions/{i}/expression")
-    nx_size = float(exp.Value if exp is not None else constraint.AssociatedDimension.ComputedSize)
-    # NX may solve the earlier, still unsolved values of this call when it creates one
-    size = dim.measure()
+    if dim.kind == "angle" and value is not None and not reference:
+        with contextlib.suppress(TypeError, ValueError):  # a formula is checked once solved
+            _refuse_turn(size, float(value), field)
+    if dim.kind == "angle" and dim.b is not None:
+        constraint, exp, nx_size, size = _angle_dimension(tx, dim, item, reference, i)
+    else:
+        constraint, exp, nx_size, size = _made_dimension(tx, dim, reference, i)
     readback.expect(
         dim.matches(nx_size, size),
         f"dimensions/{i}/measured_by_nx",
@@ -1525,8 +1591,6 @@ def _checked_dimension(tx, dim, item, i, made, constraint, exp, size, target, dr
             field=field + "/value",
             details={"requested": target, "measured": measured},
         )
-    if dim.kind == "angle" and drive:
-        _note_turn(tx, size, target, field)
     made.append((dim, target))
     row: DimensionRow = {
         "item": i,
