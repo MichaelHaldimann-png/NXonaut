@@ -11,30 +11,41 @@ live NX.
   extrude, then one cut per floor level) and round cross holes in milled and turned parts
   (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
   chamfers, drill points and countersinks, undercuts and parts machined from both sides.
+- Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
+  threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
+  took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
+  `nx_find_tools` lists them; a saved snippet of the same name replaces one.
+- `nx_run_batch` also runs NX reads (find geometry, list, measure) between its steps: the
+  lookups for several components or faces are one call, and a later step can use a lookup's
+  result. In real use, about 900 of 6,700 calls were the same lookup repeated one after the
+  other.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
-  mirrors, primitives and booleans become NX features. A feature without an NX form here (a
-  loft, a sweep, a tapered pad) comes in as its exact solid, united or subtracted at its
-  place in the tree, and is listed with the reason. Each rebuilt body is compared with
-  FreeCAD's; one that differs, or that NX refuses, comes in as exact geometry instead.
-  Links, imported shapes and hidden objects are handled; formulas and spreadsheets (their
-  values come over), threads, colours and assembly structure are not. FreeCAD is not
-  needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
-  executed. Acceptance:
-  `parts_files/import_freecad*`.
+  mirrors, primitives and booleans become NX features, and so do shells, drafts, lofts,
+  pipes, tapered pads and part turns. Spreadsheet values and formulas stay NX expressions
+  where NX gives FreeCAD's value, so changing one changes the part. A feature without an
+  NX form here (a helix, a pipe with a turning section) comes in as its exact solid,
+  united or subtracted at its place in the tree, and is listed with the reason. Each
+  rebuilt body is compared with FreeCAD's; one that differs, or that NX refuses, comes in
+  as exact geometry instead. Links, imported shapes and hidden objects are handled;
+  threads, colours and assembly structure are not. FreeCAD is not needed: the file
+  (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is executed.
+  Acceptance: `parts_files/import_freecad*`.
 - `nx_export_freecad`: the work part as a native FreeCAD `.FCStd` file with its feature
   tree, no STEP in between. Sketches keep their constraints, driving dimensions and own
-  dimension names; extrudes, revolves, holes, blends, symmetric chamfers, linear and circular
-  patterns, feature mirrors and booleans stay editable. NXonaut writes the file itself. An
-  installed FreeCAD (found on its own, or named by `NXONAUT_FREECAD`) is then run without a
-  window to find the edges of blends and chamfers, to add bodies NX built with features
-  FreeCAD has no form of here (sweeps, lofts, shells, drafts) as exact geometry, and to
-  compare every body with NX's; a body that differs gets NX's exact one beside it. Without
-  FreeCAD those are left out and listed. Formulas (their values come over), threads, colours
-  and components are not carried over. Files written this way were opened and computed in
-  FreeCAD 0.21, 1.0 and 26.3; reading from a real NX part is untested. Acceptance:
-  `parts_files/export_freecad*`.
+  dimension names; extrudes (also tapered), revolves, holes, blends, symmetric chamfers,
+  shells, drafts, lofts, sweeps along a guide, linear and circular patterns, feature
+  mirrors and booleans stay editable. NXonaut writes the file itself. An installed FreeCAD
+  (found on its own, or named by `NXONAUT_FREECAD`) is then run without a window to find
+  the edges of blends and chamfers and the faces of shells and drafts, to add bodies NX
+  built with features FreeCAD has no form of here (surfaces, variable blends) as exact
+  geometry, and to compare every body with NX's; a body that differs gets NX's exact one
+  beside it. Without FreeCAD those are left out and listed. Expressions that drive
+  features and sketch dimensions go into a spreadsheet and keep driving them. Threads,
+  colours and components are not carried over. Files written this way were opened and
+  computed in FreeCAD 0.21, 1.0 and 26.3; reading from a real NX part is untested.
+  Acceptance: `parts_files/export_freecad*`.
 - `nx_convert_files`: converts CAD files, or a whole folder with its subfolders, to one
   format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence), STL
   and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG and .prt (STL and DXF/DWG
