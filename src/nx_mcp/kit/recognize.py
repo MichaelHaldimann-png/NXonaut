@@ -640,6 +640,13 @@ def _edge_chamfers(faces, n, x0, y0, tol):
                 owners.setdefault(x["tag"], []).append(i)
     used, swaps, chamfers, rounds = set(), {}, [], []
     for i, f in enumerate(faces):
+        if f["type"] == TORUS and f.get("sense", 1) > 0 and _parallel(f["dir"], n):
+            row = _corner_round(faces, owners, i, n, tol)
+            if row is not None:
+                swaps[("grow", row.pop("tag"))] = f["minor"]
+                rounds.append(row)
+                used.add(i)
+            continue
         bevel = f["type"] == PLANE and not (_parallel(f["dir"], n) or _perpendicular(f["dir"], n))
         fillet = (f["type"] == CYLINDER and f.get("sense", 1) > 0
                   and _perpendicular(f["dir"], n))  # fmt: skip
@@ -683,14 +690,99 @@ def _edge_chamfers(faces, n, x0, y0, tol):
         )
         mid = geom.scale(geom.add(cap_edge["start"], cap_edge["end"]), 0.5)
         corner = geom.add(mid, geom.scale(wn, geom.dot(geom.sub(sharp, mid), wn)))
-        row = {"corner": [round(v, 6) for v in corner],
+        row = {"corner": [round(v, 6) for v in corner], "order": 1,
                "along": geom.sub(cap_edge["end"], cap_edge["start"]), "face": i}  # fmt: skip
         if fillet:
             rounds.append({**row, "radius": f["radius"]})
         else:
             chamfers.append({**row, "offset": offset_cap, "offset2": offset_wall})
         used.add(i)
+    chamfers += _corner_chamfers(faces, owners, used, n, tol)
     return used, swaps, chamfers, rounds
+
+
+def _corner_chamfers(faces, owners, used, n, tol):
+    """Chamfers on edges along ``n`` that meet chamfered end-face edges in a corner face (a
+    small oblique plane between the chamfers, no end face edge). The wall between the corner
+    faces is the chamfer: a row along ``n`` at the sharp edge of the walls beside it. Marks
+    the corner faces used."""
+    rows, done = [], set()
+    for i, f in enumerate(faces):
+        if i in used or f["type"] != PLANE or _parallel(f["dir"], n) or _perpendicular(f["dir"], n):
+            continue
+        near = {j for x in f["edges"] for j in owners.get(x.get("tag"), []) if j != i}
+        walls = [
+            j for j in near if faces[j]["type"] == PLANE and _perpendicular(faces[j]["dir"], n)
+        ]
+        if len(walls) != 1 or not (near - set(walls)) <= used:
+            continue
+        w = walls[0]
+        if w not in done:
+            row = _wall_chamfer(faces, owners, w, n, tol)
+            if row is None:
+                continue
+            rows.append(row)
+            done.add(w)
+        used.add(i)
+    return rows
+
+
+def _wall_chamfer(faces, owners, w, n, tol):
+    """The chamfer row of wall ``w`` (a chamfer along ``n``) between the two walls that share
+    its edges along ``n``: equal offsets only."""
+    sides = []
+    for x in faces[w]["edges"]:
+        v = geom.sub(x["end"], x["start"]) if x.get("kind") == "line" else None
+        if v is None or not _parallel(v, n):
+            continue
+        for j in owners.get(x.get("tag"), []):
+            g = faces[j]
+            if j != w and g["type"] == PLANE and _perpendicular(g["dir"], n):
+                sides.append((g, x["start"]))
+    if len(sides) != 2:
+        return None
+    (g1, p1), (g2, p2) = sides
+    a1, a2 = geom.unit(g1["dir"]), geom.unit(g2["dir"])
+    # the sharp edge: on both side planes, at p1's level
+    m = [[a1[k] for k in range(3)], [a2[k] for k in range(3)], list(n)]
+    rhs = [geom.dot(a1, g1["point"]), geom.dot(a2, g2["point"]), geom.dot(n, p1)]
+    det = geom.dot(m[0], geom.cross(m[1], m[2]))
+    if abs(det) < 1e-9:
+        return None
+    corner = geom.scale(geom.add(geom.add(geom.scale(geom.cross(m[1], m[2]), rhs[0]),
+                                          geom.scale(geom.cross(m[2], m[0]), rhs[1])),
+                                 geom.scale(geom.cross(m[0], m[1]), rhs[2])), 1 / det)  # fmt: skip
+    p2 = geom.add(p2, geom.scale(n, geom.dot(geom.sub(p1, p2), n)))
+    d1, d2 = geom.dist(corner, p1), geom.dist(corner, p2)
+    if min(d1, d2) <= tol or abs(d1 - d2) > tol * 10:
+        return None
+    return {"corner": [round(v, 6) for v in corner], "along": list(n), "face": w,
+            "offset": d1, "offset2": d2}  # fmt: skip
+
+
+def _corner_round(faces, owners, i, n, tol):
+    """The round of an end face's edge where it runs around a fillet along ``n`` (a torus
+    about ``n`` between the end face and the fillet's cylinder): the end face's arc ``tag``
+    and the blend row along the sharp arc (radius major + minor at the end face's level)."""
+    f = faces[i]
+    for x in f["edges"]:
+        if x.get("kind") != "arc" or x.get("normal") is None:
+            continue
+        if not any(faces[j]["type"] == PLANE and _parallel(faces[j]["dir"], n)
+                   for j in owners.get(x.get("tag"), []) if j != i):  # fmt: skip
+            continue
+        if abs(float(x["radius"]) - f["radius"]) > tol * 10:
+            return None
+        c = x["center"]
+        mid = geom.sub(geom.scale(geom.add(x["start"], x["end"]), 0.5), c)
+        mid = geom.sub(mid, geom.scale(n, geom.dot(mid, n)))
+        if geom.norm(mid) <= tol:
+            return None
+        corner = geom.add(c, geom.scale(geom.unit(mid), f["radius"] + f["minor"]))
+        return {"tag": x.get("tag"), "corner": [round(v, 6) for v in corner], "order": 1,
+                "around": {"origin": list(c), "direction": list(n)}, "face": i,
+                "radius": f["minor"]}  # fmt: skip
+    return None
 
 
 def _inside(p, poly, tol, edge=True) -> bool:
@@ -783,8 +875,9 @@ def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None, ski
                 if not any(geom.dist(c, h) <= tol * 10 for h in centres):
                     circles.append({"center": c, "radius": float(edge["radius"])})
             elif edge.get("kind") == "arc":
+                grow = (swaps or {}).get(("grow", edge.get("tag")), 0.0)
                 segs.append({"kind": "arc", "a": two[0], "b": two[1],
-                             "radius": float(edge["radius"]), "face": i})  # fmt: skip
+                             "radius": float(edge["radius"]) + grow, "face": i})  # fmt: skip
             else:
                 raise Unsupported("An end face has a spline or other edge", [i])
     if skip:
