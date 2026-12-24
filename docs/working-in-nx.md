@@ -55,15 +55,29 @@ soon as it is finished (built, saved and closed in another NX), while the others
 
 ```json
 {"start": 2, "jobs": [
-  {"name": "asm", "tool": "nx_create_part", "arguments": {"path": "ass_demo.prt"}, "instance": "1"},
-  {"name": "disc", "steps": [{"tool": "nx_run_batch", "arguments": {"steps": ["..."]}},
-                             {"tool": "nx_save_part"}, {"tool": "nx_close_part"}]},
-  {"tool": "nx_create_component", "arguments": {"part": "ass_demo", "path": "disc.prt"},
-   "instance": "1", "after": ["asm", "disc"]}
+  {"name": "asm", "tool": "nx_create_part", "arguments": {"path": "run1/ass_demo.prt"},
+   "instance": "1"},
+  {"name": "disc", "steps": [
+    {"tool": "nx_create_part", "arguments": {"path": "run1/disc.prt"}},
+    {"tool": "nx_run_journal", "arguments": {"snippet": "flange", "args": {"...": "..."}}},
+    {"tool": "nx_capture_view", "arguments": {"fit": true, "path": "run1/disc.png"}},
+    {"tool": "nx_save_part"}, {"tool": "nx_close_part", "arguments": {"part": "run1/disc.prt"}}]},
+  {"tool": "nx_create_assembly", "arguments": {"components": [{"path": "run1/disc.prt"}]},
+   "instance": "1", "part": "run1/ass_demo.prt", "after": ["asm", "disc"]}
 ]}
 ```
 
-A step can use an earlier step's answer of the same job, as in `nx_run_batch`:
-`"$0.data.result.c0"` is that field of step 0's answer (list items by number).
+- Pin only the assembly job (`instance`); part jobs go to whichever NX is free first.
+- `part` on a job is the part of every step that names none (except the step that
+  creates or opens that file): the assembling NX holds the assembly and its components,
+  so steps there must say which part they mean.
+- A step can use an earlier step's answer of the same job, as in `nx_run_batch`:
+  `"$0.data.result.c0"` is that field of step 0's answer (list items by number).
+- Files the jobs would create must not exist yet: a repeated list is refused before
+  anything runs. Use a fresh folder per try (`run2/`).
+- Pictures of new parts need `"fit": true`, else the camera keeps NX's default zoom.
+- An NX that `start` opens leaves the MCP client's process group, so it stays open when
+  the client ends. Where Windows does not allow that, the answer warns: save after each
+  job, because that NX closes with the client.
 
 More about the panel: [The panel in detail](panel.md).
