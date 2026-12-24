@@ -227,8 +227,10 @@ def nx_list_objects(
         fail("NX_UNSUPPORTED_OPTION", f"include={include} applies to "
              f"{'/'.join(_INCLUDE_KINDS[include])}, not {kind}", field="/include")  # fmt: skip
     if compact and (kind not in COMPACT_KINDS or include is not None):
-        fail("NX_UNSUPPORTED_OPTION", "compact lists body, face or edge rows, without "
-             "include", field="/compact" if include is None else "/include")  # fmt: skip
+        # a retry costs a round trip: list in full and say why (9 refusals in real use)
+        compact = False
+        tx.warn("NX_NOTE", "compact applies to body, face or edge rows without include: "
+                "listed in full")  # fmt: skip
     if type:
         type = _known_type(kind, _normal_type(kind, type))
         _check_type(kind, type)

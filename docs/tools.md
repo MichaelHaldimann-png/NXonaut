@@ -2974,7 +2974,8 @@ Create a named Number expression or change its formula ('10 mm' converts to the 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `name` | string | required | Expression name (case-sensitive) |
-| `formula` | number or string | required | NX formula ('p3*2', '25'), a number, or '10 mm' |
+| `formula` | number or string | optional | NX formula ('p3*2', '25'), a number, or '10 mm' |
+| `value` | number or string | optional | Same as formula (as nx_create_sketch_dimensions) |
 | `units` | `mm` \| `in` \| `deg` \| `rad` \| `unitless` | optional |  |
 
 ### `nx_set_feature_order`

@@ -1386,6 +1386,23 @@ def nx_create_sketch_dimensions(
         return data
 
 
+TURN_NOTE_DEG = 45.0  # an angle dimension that turns a line this far likely flipped a shape
+
+
+def _note_turn(tx, before: float, after: float, field: str) -> None:
+    """Note an angle dimension that turned its line far from where it was drawn. The angle
+    is between the lines' start->end directions, so a line whose ends were swapped (by
+    connect, or drawn the other way) measures 180 - a: driving it to a turns the shape over
+    (seen live: 135 deg drawn, 45 asked)."""
+    if abs(after - before) > TURN_NOTE_DEG:
+        tx.warn(
+            "NX_NOTE",
+            f"{field}: the angle went from {before:.4g} to {after:.4g} deg, turning the line "
+            f"{abs(after - before):.4g} deg: the angle is between the lines' start->end "
+            f"directions; if the shape flipped, ask for {180 - after:.4g} instead",
+        )
+
+
 def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
     """Create one dimension, solve it to its value and read it back."""
     field = f"/dimensions/{i}"
@@ -1432,6 +1449,8 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
             details={"requested": target, "measured": measured},
         )
     common.require_fixed_unmoved(tx, fixed, field)
+    if dim.kind == "angle" and value is not None and not reference:
+        _note_turn(tx, size, target, field)
     made.append((dim, target))
     row: DimensionRow = {
         "item": i,

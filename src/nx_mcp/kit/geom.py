@@ -234,20 +234,34 @@ def check_in_box(point, limit, field, what) -> None:
         )
 
 
+ROTATION_SLACK = 1e-3  # rounded entries such as 0.7071 are a rotation, made exact
+
+
 def rotation(m, field="rotation"):
-    """A right-handed orthonormal row-major 3x3 rotation as float rows (1e-8 tolerance)."""
+    """A right-handed orthonormal row-major 3x3 rotation as float rows. Entries off by up to
+    ``ROTATION_SLACK`` (rounded values) are made exactly orthonormal (Gram-Schmidt on the
+    rows, the third the cross product of the first two); anything further is refused."""
     from nx_mcp.kit.args import vec3
 
     if not isinstance(m, (list, tuple)) or len(m) != 3:
         fail("NX_INVALID_ARGUMENT", f"{_name(field)} must be 3x3", field=field)
     r = [vec3(row, f"{str(field).rstrip('/')}/{i}") for i, row in enumerate(m)]
     orthonormal = all(
-        abs(dot(r[i], r[j]) - (1.0 if i == j else 0.0)) <= 1e-8 for i in range(3) for j in range(3)
+        abs(dot(r[i], r[j]) - (1.0 if i == j else 0.0)) <= ROTATION_SLACK
+        for i in range(3)
+        for j in range(3)
     )
-    if not orthonormal or abs(dot(r[0], cross(r[1], r[2])) - 1.0) > 1e-8:
+    if not orthonormal or abs(dot(r[0], cross(r[1], r[2])) - 1.0) > ROTATION_SLACK:
         fail(
             "NX_INVALID_ARGUMENT",
             f"{_name(field)} must be a right-handed orthonormal matrix",
             field=field,
         )
-    return r
+    x = _unit3(r[0])
+    y = _unit3([b - dot(r[1], x) * a for a, b in zip(x, r[1], strict=True)])
+    return [x, y, cross(x, y)]
+
+
+def _unit3(v):
+    n = math.sqrt(dot(v, v))
+    return [float(c) / n for c in v]
