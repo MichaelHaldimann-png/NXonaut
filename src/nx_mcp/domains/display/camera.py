@@ -16,9 +16,9 @@ NX's isometric looks from (1,-1,1): the rear of a part whose front faces -X (an 
 its nose at x=0); ``view_from [-1,-1,1]`` shows that front from the same height.
 
 ``fit`` frames the shown bodies (``kit.display.fit``: ``View.FitToObjects``), not datums,
-sketches or the datum CSYS at the absolute origin that NX's own fit counts, and pans the
-bodies' box centre to the viewport centre; the result's ``fit`` gives that ``centre`` and
-the screen-plane ``offset`` left (part units). With no body shown NX's fit is used.
+sketches or the datum CSYS at the absolute origin that NX's own fit counts, centred on
+what is seen of them; the result's ``fit`` gives their box ``centre`` and its screen-plane
+``offset`` from the viewport centre (part units). With no body shown NX's fit is used.
 
 A new direction (orientation, view_from, rotation) turns the view about the point at the
 viewport centre (``kit.display.pivot``), or about ``center`` when given: NX 2406 keeps the

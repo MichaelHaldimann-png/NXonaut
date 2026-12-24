@@ -1,5 +1,6 @@
 """nx_get_camera / nx_set_camera on the shared fake kernel."""
 
+import math
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -361,6 +362,22 @@ def test_a_fit_that_frames_the_origin_too_is_panned_to_the_bodies_centre():
     assert ok.data["view"] == "isometric" and ok.data["scale"] == 2.5
     assert ok.data["fit"]["offset"] == pytest.approx(0, abs=1e-6)
     assert _screen_offset(ok.data, [2595, 0, 0]) == pytest.approx(0, abs=1e-6)
+
+
+def test_a_tight_fit_keeps_its_centre_on_uneven_bodies():
+    """NX centres its fit on what is seen: panning to the box centre pushed a gearbox's base
+    plate out of the window (NX 2512). A fit centred beside the box is still panned."""
+    nx = display_nx()
+    nx.block(400, 280, 180)
+    nx.work_view.fit_shift = (3.0, -25.0)
+    ok = run(nx, "nx_set_camera", view_from=[-1, -1, 1], fit=True)
+    assert ok.ok, ok.error
+    assert ok.data["fit"]["centre"] == pytest.approx([200, 140, 90])
+    assert ok.data["fit"]["offset"] == pytest.approx(math.hypot(3, 25))
+    assert ok.data["scale"] == 2.5
+    nx.work_view.fit_shift = (0.0, -900.0)
+    beside = run(nx, "nx_set_camera", view_from=[-1, -1, 1], fit=True)
+    assert beside.ok and beside.data["fit"]["offset"] == pytest.approx(0, abs=1e-6)
 
 
 def test_fit_without_bodies_uses_nx_fit():
