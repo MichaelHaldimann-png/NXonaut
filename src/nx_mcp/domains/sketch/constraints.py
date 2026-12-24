@@ -681,6 +681,8 @@ def nx_create_sketch_constraints(
     items = common.check_items(
         named, CONSTRAINT_TYPES, "type", "/constraints", "nx_create_sketch_constraints"
     )
+    # live NX 2512: 35 constraints took 45 s and hit the 30 s light budget (cancelled)
+    tx.scale_budget(len(items), ITEM_SECONDS)
     tx.frame = "sketch_local"
     with tx.checks():  # every ref and curve kind before the sketch is opened
         pre = ksketch.Editing(tx, ksketch.resolve(tx, sketch), False)
@@ -1327,6 +1329,7 @@ def nx_create_sketch_dimensions(
     items = common.check_items(
         named, DIMENSION_TYPES, "kind", "/dimensions", "nx_create_sketch_dimensions"
     )
+    tx.scale_budget(len(items), ITEM_SECONDS)  # 6 dimensions took 36 s on a busy part
     tx.frame = "sketch_local"
     later: set[int] = set()  # items whose formula names a dimension made earlier in the call
     with tx.checks():  # every ref, curve kind, name and value before the sketch is opened
@@ -1357,7 +1360,10 @@ def nx_create_sketch_dimensions(
             if i in later:
                 _resolve_value(tx, item, i)
             try:
-                rows.append(_dimension(tx, sk, dim, item, i, made, fixed))
+                try:
+                    rows.append(_dimension(tx, sk, dim, item, i, made, fixed))
+                except NXError as error:
+                    _as_conflict(error, field)
             except NXError as error:
                 if error.code in ("NX_SKETCH_OVERCONSTRAINED", "NX_CONSTRAINT_UNSATISFIED"):
                     common.explain_conflict(
@@ -1386,6 +1392,9 @@ def nx_create_sketch_dimensions(
         return data
 
 
+# Seconds of cost budget per constraint or dimension on top of the light class.
+ITEM_SECONDS = 3.0
+
 TURN_NOTE_DEG = 45.0  # an angle dimension that turns a line this far likely flipped a shape
 
 
@@ -1401,6 +1410,22 @@ def _note_turn(tx, before: float, after: float, field: str) -> None:
             f"{abs(after - before):.4g} deg: the angle is between the lines' start->end "
             f"directions; if the shape flipped, ask for {180 - after:.4g} instead",
         )
+
+
+def _as_conflict(error: NXError, field: str) -> None:
+    """A dimension NX could not build or update on curves that exist already contradicts
+    the sketch's constraints (live NX 2512: a second length on a dimensioned line fails
+    the build): ``NX_SKETCH_OVERCONSTRAINED``, so the conflict is explained."""
+    if error.code not in ("NX_BUILD_FAILED", "NX_UPDATE_FAILED"):
+        raise error
+    fail(
+        "NX_SKETCH_OVERCONSTRAINED",
+        f"NX could not solve the sketch with this dimension: {error.message}",
+        field=error.field or field,
+        hint="Delete the dimension or constraint that already sets this size (nx_get_sketch "
+        "lists them), or make the new dimension a reference",
+        nx_code=error.nx_code,
+    )
 
 
 def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:

@@ -28,7 +28,9 @@ main window) instead. So for a hidden owner the root owner (``GA_ROOTOWNER``) mu
 disabled, with the same proof (modal frame or active window) when the host disabled it.
 The first version missed exactly this box: NX and every call waited 34 minutes.
 
-One scan is an ``EnumWindows`` pass (about 0.4 ms) reading only what needs no
+One scan walks the top-level ``#32770`` windows with ``FindWindowExW`` (in C; the
+``EnumWindows`` pass it replaced called back into Python for every desktop window, 114 ms
+per scan live), reading only what needs no
 window message (class, owner, enabled and visible flags, styles). Titles and texts
 are read with ``InternalGetWindowText`` (no ``WM_GETTEXT`` to NX's busy UI thread)
 and only for confirmed modal dialogs. Off Windows it finds nothing.
@@ -46,6 +48,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 
 DIALOG_CLASS = "#32770"
+MAX_DIALOG_WINDOWS = 2000  # top-level dialog windows walked per scan (a guard, never reached)
 POLL_SECONDS = 0.25
 # The watchdog: a dialog an agent call opened that nobody answered for ALERT_SECONDS is
 # brought to the engineer's attention (the NX MCP panel, NX's taskbar button), again
@@ -381,6 +384,22 @@ def _windows(pid: int) -> list[Window]:  # pragma: no cover - needs Windows
         ))  # fmt: skip
         return True
 
+    # Only top-level #32770 windows matter: FindWindowExW walks them in C (a handful),
+    # where EnumWindows called back into Python for every window on the desktop (about
+    # 260: 114 ms per scan with the GIL held, live NX 2512, 2026-12-24).
+    try:
+        find = user.FindWindowExW
+        find.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
+        find.restype = w.HWND
+        hwnd = find(None, None, DIALOG_CLASS, None)
+        for _ in range(MAX_DIALOG_WINDOWS):
+            if not hwnd:
+                break
+            top(hwnd, 0)
+            hwnd = find(None, hwnd, DIALOG_CLASS, None)
+        return out
+    except Exception:  # noqa: BLE001 - the full pass below is the dependable fallback
+        out.clear()
     user.EnumWindows(callback(top), 0)
     return out
 
