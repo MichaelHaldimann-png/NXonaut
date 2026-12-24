@@ -5,6 +5,14 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- `nx_create_assembly`: a whole assembly in one call, components and constraints together.
+  Before, every component, every face lookup and every constraint was a call of its own, and
+  NX updated and solved after each. Now all components go in first, NXonaut works out their
+  poses from the constraints, and NX solves everything once. Faces are named in the part's
+  own coordinates, such as `COVER/-z` or `COVER/d9@20,0,0`, so nothing has to be looked up.
+  At the end every constraint must report solved and its geometry must really meet, else
+  nothing is kept and the constraints that contradict each other are named. Calling it again
+  adds more components to the same assembly. Acceptance: `assembly/create_assembly`.
 - Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
   threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
   took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
