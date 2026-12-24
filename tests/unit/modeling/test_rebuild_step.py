@@ -109,6 +109,16 @@ def test_box_chamfered_on_every_edge():
     assert {round(c["offset"], 6) for c in shape["chamfers"]} == {1.0}
 
 
+def test_an_nx_blend_face_matches_the_files_torus_by_its_radius():
+    faces = solid("chained_fillets")
+    torus = next(f for f in faces if f["type"] == step_faces.TORUS)
+    blend = {**torus, "type": step_faces.BLEND, "radius": torus["minor"], "minor": 0.0}
+    made = [blend if f is torus else f for f in faces]
+    assert step_faces.same_surfaces(faces, made, 1e-6)
+    wrong = [{**blend, "radius": 3.5} if f is blend else f for f in made]
+    assert step_faces.differing_surfaces(faces, wrong, 1e-6)[0][0] == step_faces.TORUS
+
+
 def test_inches_and_the_surface_check():
     mm, inch = solid("countersink"), solid("countersink", "in")
     big = max(f["box"][3] for f in mm)

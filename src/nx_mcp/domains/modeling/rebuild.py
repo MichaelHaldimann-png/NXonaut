@@ -67,6 +67,7 @@ class Rebuilt(TypedDict, total=False):
     volume_rebuilt: float
     deviation: Annotated[float | None, Doc("Relative volume difference")]
     matches: Annotated[bool | None, Doc("Volume within 0.1 %, or same surfaces")]
+    surfaces_off: Annotated[list[str], Doc("Surfaces only one side has (no match)")]
     blends: Annotated[list[Blend], Doc("Fillets: added (blends add) or to add yourself")]
     blended: Annotated[int, Doc("Fillet edges blended")]
     chamfers: Annotated[list[Chamfer], Doc("Chamfers rebuilt on sharp edges")]
@@ -199,6 +200,12 @@ def _add_chamfers(tx, made_ref, chamfers, tol) -> tuple[int, dict | None]:
     return count, last
 
 
+def _surface_text(x: tuple) -> str:
+    """``"cylinder 0,0,1 5,5,0 r5"``: a surface of step_faces.surfaces, short."""
+    name = recognize.TYPE_NAMES.get(x[0], "blend" if x[0] == step_faces.BLEND else str(x[0]))
+    return " ".join([name, *(f"{round(v, 4):g}" for v in x[1:])])
+
+
 def _original(tx, solid, source) -> result.Row:
     if solid is not None:
         return tx.ref(solid, kind="body")
@@ -240,12 +247,14 @@ def _rebuild(tx, solid, shape, name, blends_mode, source=None) -> Rebuilt:
         if last is not None:
             after = float(last["data"].get("volume") or after)
     deviation: float | None = None
+    off: list[tuple] = []
     if before is not None:
         deviation = abs(after - before) / before if before else 0.0
         matches: bool | None = deviation <= MATCH_REL
     elif rows and (blends_mode == "add" or not (blends or chamfers)):
         made_faces = recognize.read_faces(tx, tx.resolve(rows[0]["id"], "body"))
-        matches = step_faces.same_surfaces(source["faces"], made_faces, shape["tol"] * 100)
+        off = step_faces.differing_surfaces(source["faces"], made_faces, shape["tol"] * 100)
+        matches = not off
     else:
         matches = None  # fillets listed, not added: the surfaces differ by design
     return {
@@ -259,6 +268,7 @@ def _rebuild(tx, solid, shape, name, blends_mode, source=None) -> Rebuilt:
         "volume_rebuilt": result.denoise(after),
         "deviation": None if deviation is None else result.denoise(deviation),
         "matches": matches,
+        **({"surfaces_off": [_surface_text(x) for x in off[:6]]} if off else {}),
         "blends": blends,
         "blended": blended,
         "chamfers": [

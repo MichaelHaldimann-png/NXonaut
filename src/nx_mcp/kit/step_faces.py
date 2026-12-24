@@ -27,6 +27,7 @@ import re
 from nx_mcp.kit import geom
 
 PLANE, CYLINDER, CONE, SPHERE, TORUS = 22, 16, 17, 18, 19  # as kit.recognize (UF types)
+BLEND = 23  # NX's own blend face (UF): its radius is the blend's
 SOLIDS = ("MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS")
 ASSEMBLY = ("MAPPED_ITEM", "NEXT_ASSEMBLY_USAGE_OCCURRENCE")
 _ENTITY = re.compile(r"#(\d+)\s*=\s*(.*?);\s*(?=#\d+\s*=|ENDSEC)", re.S)
@@ -295,6 +296,9 @@ def surfaces(faces: list[dict]) -> list[tuple]:
     out: list[tuple] = []
     for face in faces:
         t, n = face["type"], face["dir"]
+        if t == BLEND:
+            out.append((t, face["radius"], face.get("minor", 0.0)))
+            continue
         if t == 0 or geom.norm(n) == 0:
             out.append((0,))
             continue
@@ -315,13 +319,33 @@ def surfaces(faces: list[dict]) -> list[tuple]:
 
 def same_surfaces(a: list[dict], b: list[dict], tol: float) -> bool:
     """Whether two solids have the same surfaces (however their faces are split)."""
+    return not differing_surfaces(a, b, tol)
+
+
+def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
+    """The surfaces of ``a`` not in ``b`` and of ``b`` not in ``a``. NX may describe a
+    fillet face only as a blend (its radii): that matches a cylinder or sphere of one of
+    them, or a torus of that minor radius."""
     sa, sb = surfaces(a), surfaces(b)
-    if (0,) in sa or (0,) in sb:
-        return False
+
+    def radius_of(x):  # a torus' minor radius, a cylinder's or sphere's radius
+        return {TORUS: x[-1], CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
 
     def found(x, pool):
-        return any(len(x) == len(y) and x[0] == y[0]
-                   and all(abs(u - v) <= tol for u, v in zip(x[1:], y[1:], strict=True))
-                   for y in pool)  # fmt: skip
+        if x == (0,):
+            return False
+        for y in pool:
+            if BLEND in (x[0], y[0]):
+                r = radius_of(y if x[0] == BLEND else x)
+                blend = x if x[0] == BLEND else y
+                if r is not None and min(abs(r - v) for v in blend[1:]) <= tol:
+                    return True
+            elif (
+                len(x) == len(y)
+                and x[0] == y[0]
+                and all(abs(u - v) <= tol for u, v in zip(x[1:], y[1:], strict=True))
+            ):
+                return True
+        return False
 
-    return all(found(x, sb) for x in sa) and all(found(y, sa) for y in sb)
+    return [x for x in sa if not found(x, sb)] + [y for y in sb if not found(y, sa)]
