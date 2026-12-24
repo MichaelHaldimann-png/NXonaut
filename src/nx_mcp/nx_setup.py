@@ -110,15 +110,26 @@ def _autostart(nx_app: Path) -> None:
 
 LOADER_NAME = "nxonaut_autostart.py"
 LOADER_MARK = "NXonaut autostart"
-# Copied as they are; application/nxonaut_start.py is written as a shim instead.
-LOADER_COPIES = (
-    "startup/nxonaut.men",
-    "startup/nxonaut.rtb",
-    "application/nxonaut.bmp",
-    "application/nxonaut_16.bmp",
-    "application/nxonaut.png",
-    "application/nxonaut_16.png",
-)
+MENU_COPIES = ("startup/nxonaut.men", "startup/nxonaut.rtb")
+
+
+def loader_copies(nx_app: Path) -> list[str]:
+    """The menu, the ribbon and every icon: copied as they are."""
+    icons = sorted((nx_app / "application").glob("nxonaut*"))
+    return [*MENU_COPIES, *(f"application/{p.name}" for p in icons if p.suffix in _ICONS)]
+
+
+def loader_shims(nx_app: Path) -> dict[str, Path]:
+    """``{file: journal it runs}``: the buttons' journals, written as shims because the
+    copies would look for the installation beside themselves."""
+    buttons = sorted((nx_app / "application").glob("nxonaut_do_*.py"))
+    return {
+        "application/nxonaut_start.py": nx_app / "journals" / "start.py",
+        **{f"application/{p.name}": p for p in buttons},
+    }
+
+
+_ICONS = (".bmp", ".png")
 
 
 def loader_text(bootstrap: Path) -> str:
@@ -169,11 +180,10 @@ def install_loader(nx_app: Path, user_dir: Path) -> None:
         user_dir / "startup" / LOADER_NAME: loader_text(
             nx_app / "startup" / "nx_mcp_startup.py"
         ).encode("utf-8"),
-        user_dir / "application" / "nxonaut_start.py": shim_text(
-            nx_app / "journals" / "start.py"
-        ).encode("utf-8"),
     }
-    for name in LOADER_COPIES:
+    for name, journal in loader_shims(nx_app).items():
+        files[user_dir / name] = shim_text(journal).encode("utf-8")
+    for name in loader_copies(nx_app):
         files[user_dir / name] = (nx_app / name).read_bytes()
     for path, data in files.items():
         if not path.is_file() or path.read_bytes() != data:
@@ -190,9 +200,13 @@ def remove_loader(user_dir: Path) -> None:
             return
     except (OSError, UnicodeDecodeError):
         return
-    for name in (*LOADER_COPIES, "application/nxonaut_start.py", f"startup/{LOADER_NAME}"):
+    # By name, not by this version's list: another version may have written them.
+    ours = [user_dir / name for name in (*MENU_COPIES, f"startup/{LOADER_NAME}")]
+    for pattern in ("nxonaut.*", "nxonaut_*"):
+        ours += (user_dir / "application").glob(pattern)
+    for path in ours:
         with contextlib.suppress(OSError):
-            (user_dir / name).unlink()
+            path.unlink()
 
 
 def launcher_override(nx_app: Path, environ) -> str | None:

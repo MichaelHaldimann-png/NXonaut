@@ -1,4 +1,5 @@
-! NXonaut menu: Start NXonaut under its own NXonaut menu (menuscript).
+! NXonaut menu: Start NXonaut and the task buttons (menuscript). Each task's ACTIONS file
+! runs nx_app/journals/button.py; the tasks are in src/nx_mcp/host/buttons.py.
 VERSION 120
 EDIT UG_GATEWAY_MAIN_MENUBAR
 
@@ -13,4 +14,70 @@ MENU NXONAUT_MENU
   MESSAGE Start the NXonaut bridge for Claude, or show its panel when it already runs
   BITMAP nxonaut
   ACTIONS nxonaut_start.py
+
+  BUTTON NXONAUT_FINISH
+  LABEL Finish Part
+  MESSAGE Check the part, draw and dimension it, export STEP and PDF into one folder
+  BITMAP nxonaut_finish
+  ACTIONS nxonaut_do_finish.py
+
+  BUTTON NXONAUT_DRAW
+  LABEL Create Drawing
+  MESSAGE New sheet with views, frame, title block and dimensions
+  BITMAP nxonaut_draw
+  ACTIONS nxonaut_do_draw.py
+
+  BUTTON NXONAUT_DIMENSION
+  LABEL Dimension and Fill In
+  MESSAGE Dimension the open sheet's views and fill in its title block
+  BITMAP nxonaut_dimension
+  ACTIONS nxonaut_do_dimension.py
+
+  BUTTON NXONAUT_CHECK
+  LABEL Check Part
+  MESSAGE Errors, warnings and sketches that are not fully constrained
+  BITMAP nxonaut_check
+  ACTIONS nxonaut_do_check.py
+
+  BUTTON NXONAUT_CLASHES
+  LABEL Check Clashes
+  MESSAGE Components of the assembly that overlap
+  BITMAP nxonaut_clashes
+  ACTIONS nxonaut_do_clashes.py
+
+  BUTTON NXONAUT_EXPLODE
+  LABEL Explode
+  MESSAGE Explode the assembly, or put it back together
+  BITMAP nxonaut_explode
+  ACTIONS nxonaut_do_explode.py
+
+  BUTTON NXONAUT_FEM
+  LABEL FEM Analysis
+  MESSAGE Pick fixed and loaded faces, enter the force: stress, deformation, safety
+  BITMAP nxonaut_fem
+  ACTIONS nxonaut_do_fem.py
+
+  BUTTON NXONAUT_EXPORT
+  LABEL Export STEP and PDF
+  MESSAGE STEP of the model and PDF of the drawing into a new folder
+  BITMAP nxonaut_export
+  ACTIONS nxonaut_do_export.py
+
+  BUTTON NXONAUT_SAVE
+  LABEL Save All
+  MESSAGE Save every modified part
+  BITMAP nxonaut_save
+  ACTIONS nxonaut_do_save.py
+
+  BUTTON NXONAUT_LOG
+  LABEL Change Log
+  MESSAGE What NXonaut changed in this part
+  BITMAP nxonaut_log
+  ACTIONS nxonaut_do_log.py
+
+  BUTTON NXONAUT_PANEL
+  LABEL Show or Hide Panel
+  MESSAGE Show the NXonaut panel, or hide it
+  BITMAP nxonaut_panel
+  ACTIONS nxonaut_do_panel.py
 END_OF_MENU

@@ -18,6 +18,13 @@ live NX.
   needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
   executed. Acceptance:
   `parts_files/import_freecad*`.
+- Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
+  without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
+  folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
+  (click again to put the assembly back together), Check Clashes, Export STEP and PDF,
+  Save All, Change Log, Show or Hide Panel. A button only adds: existing drawings,
+  dimensions, filled title-block cells and the engineer's own explosions stay as they
+  are. FEM Analysis stays refused until the FEM tool has passed its test on live NX.
 - `nx_create_part_variants`: several new parts from one parametric part and a list or CSV
   table of expression values. Each variant is a copy of the saved file, updated, checked
   and saved; the source part stays unchanged. The result compares size, volume and mass
