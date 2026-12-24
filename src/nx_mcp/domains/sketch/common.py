@@ -313,6 +313,36 @@ def report_moved(tx, sk, before, named=()) -> list[str]:
     return out
 
 
+def _local_points(sk, values, count: int) -> list:
+    """The first ``count`` points of a ``ksketch.shape`` row, sketch-local [x, y]."""
+    pts = [values[3 * k : 3 * k + 3] for k in range(count)]
+    return [[round(v, 4) for v in ksketch.to_local(sk.frame, p)[:2]] for p in pts]
+
+
+def warn_free_moved(tx, sk, before, moved: list[str]) -> None:
+    """A note for each moved curve that carries no constraint at all: nothing asked for it
+    to move (live: a line drawn parallel to one made horizontal moved too, NX kept a
+    relation it found). It names where the curve was and is now, sketch-local, so the
+    caller sees it at once; the call itself stands (a rollback cost more)."""
+    for cid in moved:
+        try:
+            curve = tx.resolve(cid, "curve")
+            old = before[int(curve.Tag)][1]
+            if ksketch.attached(tx, sk, curve):
+                continue
+            new = ksketch.shape(tx, curve)
+        except Exception:  # noqa: BLE001 - the note is advice
+            continue
+
+        count = 1 if ksketch.curve_kind(tx, curve) != "line" else 2
+        ends = [_local_points(sk, old, count), _local_points(sk, new, count)]
+        tx.warn(
+            "NX_NOTE",
+            f"{cid} has no constraint but NX moved it from {ends[0]} to {ends[1]}: "
+            "constrain or dimension it if it must stay",
+        )
+
+
 # ---- solver state ----------------------------------------------------------------
 
 
