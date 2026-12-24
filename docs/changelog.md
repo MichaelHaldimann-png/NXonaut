@@ -5,6 +5,21 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Fixed: NX could die (access violation) after `nx_run_journal` built a second part while
+  another part was displayed. The check for loose sketches opened a sketch of a part NX did
+  not display; the part is now displayed for the run, else the check is skipped with a note.
+- Two more one-call part recipes for `nx_run_journal`: `disc` (stepped disc, hub or brake
+  disc: sections, bore, bolt circles on any face) and `bracket` (L angle with holes in both
+  legs). Both use the one-call sketch: fully constrained, with named dimensions and broken
+  edges (0.5 mm chamfer unless `chamfer: 0`).
+- Shorter guidance for unfamiliar parts: the agent instructions point to one whole-part
+  script, and the design rule `workflow/whole_part_script` teaches the one-call sketch
+  (`'$0'` curves, fixed point, named dimensions, `finish`), then features and chamfers. The
+  recipes are examples of that pattern, not a parts list to start from.
+- Faster sketch dimensions: `nx_create_sketch_dimensions` (and the one-call
+  `nx_create_sketch`) create every dimension first and solve the sketch once, instead of a
+  local and a full sketch update per dimension (about 0.1 s each on NX 2512). A failure
+  still names its item.
 - Realistic materials in one call: `nx_set_looks` gives a part or a whole assembly looks such
   as chrome, brushed steel, cast iron, rubber or red paint, by ref or by component name
   (`SCREW*`), with one look for the `rest`. The materials come from the library of the

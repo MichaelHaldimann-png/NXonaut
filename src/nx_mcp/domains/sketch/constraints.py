@@ -1348,28 +1348,9 @@ def nx_create_sketch_dimensions(
         before = {int(c.Tag) for c in ksketch.constraints(tx, sk)}
         fixed = common.fixed_positions(tx, sk)
         shapes = ksketch.shapes(tx, sk)
-        rows: list[DimensionRow] = []
-        made: list[tuple] = []
         touched: list = []
-        for i, item in enumerate(items):
-            tx.checkpoint(done=i, total=len(items))
-            field = f"/dimensions/{i}"
-            dim = _Dim(tx, sk, item, field)
-            curves = [c for c in (dim.a, dim.b) if c is not None]
-            touched += curves
-            if i in later:
-                _resolve_value(tx, item, i)
-            try:
-                try:
-                    rows.append(_dimension(tx, sk, dim, item, i, made, fixed))
-                except NXError as error:
-                    _as_conflict(error, field)
-            except NXError as error:
-                if error.code in ("NX_SKETCH_OVERCONSTRAINED", "NX_CONSTRAINT_UNSATISFIED"):
-                    common.explain_conflict(
-                        tx, sk, error, curves, before, field, reference=not item.get("reference")
-                    )
-                raise
+        made: list[tuple] = []
+        rows = _dimensions_at_once(tx, sk, items, later, made, fixed, touched, before)
         for i, (dim, target) in enumerate(made):  # later values must not break earlier ones
             measured = dim.measure()
             if not dim.matches(measured, target):
@@ -1390,6 +1371,68 @@ def nx_create_sketch_dimensions(
             data["moved"] = moved
         undo.note(tx, sk, kept)
         return data
+
+
+def _dimensions_at_once(tx, sk, items, later, made, fixed, touched, before) -> list:
+    """Create every dimension, then solve the sketch once and check them all: one
+    LocalUpdate and Update per call instead of one per dimension (about 0.1 s each, live
+    NX 2512). A failure still names its item: NX's refusal names the one it refused, an
+    unreached value the one that misses it, moved fixed geometry the first item on it."""
+    pending = []
+    for i, item in enumerate(items):
+        tx.checkpoint(done=i, total=len(items))
+        field = f"/dimensions/{i}"
+        dim = _Dim(tx, sk, item, field)
+        curves = [c for c in (dim.a, dim.b) if c is not None]
+        touched += curves
+        if i in later:
+            _resolve_value(tx, item, i)
+        try:
+            try:
+                pending.append((dim, item, i, curves, *_create_dimension(tx, dim, item, i)))
+            except NXError as error:
+                _as_conflict(error, field)
+        except NXError as error:
+            _explain(tx, sk, error, curves, before, field, item)
+            raise
+    driven = [p for p in pending if p[-1]]
+    try:
+        try:
+            ksketch.solve(tx, sk, [p[5] for p in driven], check=False)
+        except NXError as error:  # an update NX could not do: the last value is the culprit
+            _as_conflict(error, f"/dimensions/{(driven or pending)[-1][2]}")
+    except NXError as error:  # name the item whose expression NX did not reach
+        name = error.details.get("expression")
+        hit = next((p for p in pending if p[5] is not None and p[5].Name == name), None)
+        hit = hit or next((p for p in pending if error.field == f"/dimensions/{p[2]}"), None)
+        if hit is not None:
+            _explain(tx, sk, error, hit[3], before, f"/dimensions/{hit[2]}", hit[1])
+        raise
+    rows: list[DimensionRow] = []
+    for dim, item, i, curves, constraint, exp, size, target, drive in pending:
+        try:
+            rows.append(
+                _checked_dimension(tx, dim, item, i, made, constraint, exp, size, target, drive)
+            )
+        except NXError as error:
+            _explain(tx, sk, error, curves, before, f"/dimensions/{i}", item)
+            raise
+    try:
+        common.require_fixed_unmoved(tx, fixed)
+    except NXError as error:
+        moved = {m["curve"] for m in error.details.get("fixed_curves_moved", [])}
+        on = [p for p in pending if p[-1]] or pending
+        culprit = next((p for p in on if moved & {tx.ref(c, "curve")["id"] for c in p[3]}), on[0])
+        error.field = f"/dimensions/{culprit[2]}"
+        raise
+    return rows
+
+
+def _explain(tx, sk, error, curves, before, field, item) -> None:
+    if error.code in ("NX_SKETCH_OVERCONSTRAINED", "NX_CONSTRAINT_UNSATISFIED"):
+        common.explain_conflict(
+            tx, sk, error, curves, before, field, reference=not item.get("reference")
+        )
 
 
 # Seconds of cost budget per constraint or dimension on top of the light class.
@@ -1428,8 +1471,9 @@ def _as_conflict(error: NXError, field: str) -> None:
     )
 
 
-def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
-    """Create one dimension, solve it to its value and read it back."""
+def _create_dimension(tx, dim, item, i) -> tuple:
+    """Create one dimension and set its value, unsolved: ``(constraint, expression, size
+    before, target, drive)``; ``drive`` when its value changes the geometry."""
     field = f"/dimensions/{i}"
     value, reference = item.get("value"), bool(item.get("reference"))
     size = dim.measure()
@@ -1450,6 +1494,8 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
     exp = getattr(constraint, "AssociatedExpression", None)
     readback.expect(reference or exp is not None, f"dimensions/{i}/expression")
     nx_size = float(exp.Value if exp is not None else constraint.AssociatedDimension.ComputedSize)
+    # NX may solve the earlier, still unsolved values of this call when it creates one
+    size = dim.measure()
     readback.expect(
         dim.matches(nx_size, size),
         f"dimensions/{i}/measured_by_nx",
@@ -1461,12 +1507,16 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
     if exp is not None and item.get("name"):
         with native(default="NX_INVALID_ARGUMENT"):
             tx.part.Expressions.Rename(exp, item["name"])
-    if value is not None and not reference:
+    drive = value is not None and not reference
+    if drive:
         with native(default="NX_INVALID_FORMULA"):
             tx.part.Expressions.EditExpression(exp, expr.rhs(value))
-        # the solver status once per call (require_solved), not per dimension: 72 ms of
-        # CalculateStatus plus its undo mark and work-region build each, live NX 2512
-        ksketch.solve(tx, sk, [exp], check=False)
+    return constraint, exp, size, target, drive
+
+
+def _checked_dimension(tx, dim, item, i, made, constraint, exp, size, target, drive):
+    """Read a solved dimension back: it measures its target."""
+    field = f"/dimensions/{i}"
     measured = dim.measure()
     if not dim.matches(measured, target):
         fail(
@@ -1475,8 +1525,7 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
             field=field + "/value",
             details={"requested": target, "measured": measured},
         )
-    common.require_fixed_unmoved(tx, fixed, field)
-    if dim.kind == "angle" and value is not None and not reference:
+    if dim.kind == "angle" and drive:
         _note_turn(tx, size, target, field)
     made.append((dim, target))
     row: DimensionRow = {
@@ -1485,7 +1534,7 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
         "dimension": tx.ref(constraint, "sketch_constraint"),
         "value_before": size,
         "measured": measured,
-        "reference": reference,
+        "reference": bool(item.get("reference")),
     }
     if dim.kind == "angle":
         row["supplement"] = 180.0 - measured

@@ -914,7 +914,9 @@ another tab, so the engineer's model is never swapped out of its window.
   work part, or its own background tab) raised a General Fault Exception, then NX died.
   So every tool that activates an existing sketch runs with its part displayed, whatever
   the sketch holds: `display_bound=True` for the curve, edit, constraint, dimension,
-  corner, copy and projection tools, `nx_finish_sketch` and `nx_check_sketch`;
+  corner, copy and projection tools, `nx_finish_sketch`, `nx_check_sketch` and
+  `nx_run_journal` (its `loose_sketches` check activates the script's sketches; NX 2512 died
+  there with a second part beside the displayed one);
   `nx_get_sketch` when `include` has geometry or status (constraints alone never
   activate); `nx_import_model` into a `sketch`. Gate 11 no longer re-activates a sketch of
   a part that is not displayed. `nx_create_sketch` creates, activates and parks a new
@@ -1305,7 +1307,7 @@ caps in the test, never the table:
 | Item (characters of compact JSON) | Cap | Measured |
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
-| `agent` server instructions (once per session) | 1,800 | 1,797 |
+| `agent` server instructions (once per session) | 1,800 | 1,743 |
 | Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200.6 over 309 tools (370,972, about 97.6K tokens) |
 | Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (212 plain tools), 2,999 (90 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,055, union 1,827.5 |

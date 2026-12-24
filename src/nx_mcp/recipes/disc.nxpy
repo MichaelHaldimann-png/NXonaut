@@ -1,0 +1,105 @@
+# name: disc
+# description: Stepped disc, hub, pulley or brake disc in one call: fully constrained half profile, named, revolved about X, bore, bolt circles, chamfers
+# args: {"sections": "[[diameter, thickness], ...] from x=0", "bore": "d or 0", "bolt_circles": "[{count, pitch, diameter|thread, at, start_angle}]", "chamfer": "mm, 0.5"}
+# NXonaut built-in recipe (nx_run_journal snippet 'disc'); built from NXonaut's own tools.
+import math
+
+sections = [(float(d), float(t)) for d, t in ARGS["sections"]]
+if not sections:
+    raise ValueError("sections: give at least one [diameter, thickness]")
+for i, (d, t) in enumerate(sections):
+    if d <= 0 or t <= 0:
+        raise ValueError(f"sections[{i}]: diameter and thickness must be positive")
+    if i and d == sections[i - 1][0]:
+        raise ValueError(f"sections[{i - 1}] and [{i}] have the same diameter: join them")
+bore = float(ARGS.get("bore", 0))
+if not 0 <= bore < min(d for d, _ in sections):
+    raise ValueError("bore must be smaller than every section diameter")
+chamfer = float(ARGS.get("chamfer", 0.5))
+prefix = ARGS.get("prefix", "disc_")
+
+# Half profile above the X axis: up at x=0, along each section, down to the axis, back.
+points, x = [[0.0, 0.0]], 0.0
+for d, t in sections:
+    points.append([x, d / 2])
+    x += t
+    points.append([x, d / 2])
+points.append([x, 0.0])
+n = len(points)  # segments: "$0" up at x=0 ... "$(n-1)" the axis line back to the origin
+constraints = [{"type": "fixed", "points": [{"curve": "$0", "point": "start"}]}]
+constraints += [{"type": "vertical" if i % 2 == 0 else "horizontal", "curves": [f"${i}"]}
+                for i in range(n)]
+dimensions = []
+for i, (d, t) in enumerate(sections):
+    top = f"${2 * i + 1}"
+    dimensions.append({"kind": "length", "first": top, "value": t, "name": f"{prefix}T{i + 1}"})
+    dimensions.append({"kind": "perpendicular_distance", "first": f"${n - 1}",
+                       "second": {"curve": top, "point": "start"},
+                       "value": d / 2, "name": f"{prefix}R{i + 1}"})
+made = nx.create_sketch(
+    placement={"principal": "xy"}, finish=True, constraints=constraints, dimensions=dimensions,
+    curves=[{"type": "polyline", "points": points, "closed": True}])
+revolved = nx.create_revolve(sketch=made["sketch"], axis="x")
+result.update(sketch=made["sketch"], fully_constrained=made.get("fully_constrained"),
+              free_curves=made.get("free_curves"), revolve=revolved, thickness=x,
+              expressions=[d["name"] for d in dimensions])
+
+
+def hole(normal, positions, spec, through=True):
+    args = {"face_normal": normal, "positions": positions, "depth": "through_all"}
+    if spec.get("thread"):
+        args.update(form="threaded", thread={"size": spec["thread"]})
+    else:
+        args["diameter"] = float(spec["diameter"])
+    return nx.create_hole(**args)
+
+
+if bore:
+    result["bore"] = hole("-x", [[0.0, 0.0, 0.0]], {"diameter": bore})
+
+starts, at = [], 0.0  # the x of each section's start face
+for d, t in sections:
+    starts.append((at, d))
+    at += t
+holes = []
+for k, circle in enumerate(ARGS.get("bolt_circles") or []):
+    count, pitch = int(circle["count"]), float(circle["pitch"])
+    face_x = float(circle.get("at", 0.0))
+    if face_x == 0.0:
+        normal, outer = "-x", sections[0][0]
+    elif abs(face_x - x) < 1e-9:
+        normal, outer = "x", sections[-1][0]
+    else:  # the step face at face_x looks towards -x when the next section is larger
+        here = [i for i, (sx, _) in enumerate(starts) if abs(sx - face_x) < 1e-9]
+        if not here:
+            raise ValueError(f"bolt_circles[{k}].at {face_x}: no face starts there")
+        i = here[0]
+        bigger = sections[i][0] > sections[i - 1][0]
+        normal, outer = ("-x", sections[i][0]) if bigger else ("x", sections[i - 1][0])
+    if count < 1 or not bore / 2 < pitch / 2 < outer / 2:
+        raise ValueError(f"bolt_circles[{k}]: count >= 1, pitch circle between bore and rim")
+    start = math.radians(float(circle.get("start_angle", 0)))
+    positions = [[face_x, pitch / 2 * math.cos(start + 2 * math.pi * j / count),
+                  pitch / 2 * math.sin(start + 2 * math.pi * j / count)] for j in range(count)]
+    holes.append(hole(normal, positions, circle))
+if holes:
+    result["bolt_circles"] = holes
+
+if chamfer > 0:  # break every convex rim and bore edge (NXonaut standard)
+    rims = []  # (x, radius) of the edges where a section is larger than its neighbour
+    for i, (sx, d) in enumerate(starts):
+        before = sections[i - 1][0] if i else 0.0
+        after = sections[i + 1][0] if i + 1 < len(sections) else 0.0
+        if d > before:
+            rims.append((sx, d / 2))
+        if d > after:
+            rims.append((sx + sections[i][1], d / 2))
+    if bore:
+        rims += [(0.0, bore / 2), (x, bore / 2)]
+    edges = []
+    for ex, r in rims:
+        found = nx.find_geometry(kind="edge", geometry_type="circle", radius=r,
+                                 near=[ex, r, 0.0], limit=1)
+        edges += [row["id"] for row in found["items"]]
+    if edges:
+        result["chamfer"] = nx.create_chamfer(edges=edges, offset=chamfer)
