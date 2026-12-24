@@ -229,6 +229,7 @@ ACTIVATING = (
     "nx_create_sketch_curves", "nx_edit_sketch_curves", "nx_create_sketch_constraints",
     "nx_create_sketch_dimensions", "nx_create_sketch_corner", "nx_create_sketch_copy",
     "nx_create_sketch_projection", "nx_finish_sketch", "nx_check_sketch",
+    "nx_run_journal",  # its loose_sketches check
 )  # fmt: skip
 
 

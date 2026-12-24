@@ -914,7 +914,9 @@ another tab, so the engineer's model is never swapped out of its window.
   work part, or its own background tab) raised a General Fault Exception, then NX died.
   So every tool that activates an existing sketch runs with its part displayed, whatever
   the sketch holds: `display_bound=True` for the curve, edit, constraint, dimension,
-  corner, copy and projection tools, `nx_finish_sketch` and `nx_check_sketch`;
+  corner, copy and projection tools, `nx_finish_sketch`, `nx_check_sketch` and
+  `nx_run_journal` (its `loose_sketches` check activates the script's sketches; NX 2512 died
+  there with a second part beside the displayed one);
   `nx_get_sketch` when `include` has geometry or status (constraints alone never
   activate); `nx_import_model` into a `sketch`. Gate 11 no longer re-activates a sketch of
   a part that is not displayed. `nx_create_sketch` creates, activates and parks a new
