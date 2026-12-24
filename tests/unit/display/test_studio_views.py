@@ -11,6 +11,18 @@ from tests.unit.display import support
 from tests.unit.display.fakes import STYLES, show_sheet
 
 
+class Light:
+    def __init__(self, name):
+        self.Name, self.on = name, False
+
+    def GetEnabledInView(self, _view):
+        return self.on
+
+    def SetEnabledInView(self, _view, on):
+        assert on != self.on  # NX faults on a light already in that state
+        self.on = on
+
+
 def visual_nx():
     """A part whose NX has the photo preferences (``kit.studio``)."""
     nx = support.visual_nx()
@@ -18,17 +30,18 @@ def visual_nx():
     view = nx.work_view
     view.TriadVisibility = True
     view.VisualizationVisualPreferences = NS(ShadedEdgeStyle="edges")
-    view.UseSceneLights = lambda: setattr(view, "scene_lit", True)
+    nx.part.Lights = [Light(f"Scene {i}") for i in range(8)] + [Light("Standard Eye")]
+    view.UseSceneLights = lambda: [setattr(x, "on", "Scene" in x.Name) for x in nx.part.Lights]
     view.Regenerate = lambda: None
     nx.part.Preferences = NS(
         ShadeVisualization=NS(
-            ShadedViewTolerance="standard",
-            RegenerateShadedViewsFromToleranceChange=lambda: nx.regenerated.append(1),
+            AdvancedVisViewTolerance="standard",
+            RegenerateStudioAnalysisViewsFromToleranceChange=lambda: nx.regenerated.append(1),
         )
     )
     nx.nx.Preferences = NS(
         ViewVisualizationVisual=NS(ShadedEdgeStyleType=NS(NotSet="none")),
-        PartVisualizationShade=NS(ShadedViewToleranceType=NS(Extrafine="extra", Fine="fine")),
+        PartVisualizationShade=NS(AdvViewToleranceType=NS(Extrafine="extra", Fine="fine")),
     )
     return nx
 
@@ -227,16 +240,17 @@ def test_photo_settings_are_on_for_the_picture_and_come_back(monkeypatch):
     real = studio.render
 
     def render(*args, **kwargs):
-        seen.append((view.TriadVisibility, prefs.ShadedEdgeStyle, shade.ShadedViewTolerance))
+        seen.append((view.TriadVisibility, prefs.ShadedEdgeStyle, shade.AdvancedVisViewTolerance))
         real(*args, **kwargs)
 
     monkeypatch.setattr(studio, "render", render)
     assert run(nx, "nx_capture_studio_views", views=[{}]).ok
     assert run(nx, "nx_capture_studio_views", views=[{}], edges=True).ok
     assert seen == [(False, "none", "extra"), (False, "edges", "extra")]
-    assert view.scene_lit and len(nx.regenerated) == 4
+    assert [x.on for x in nx.part.Lights] == [True] * 7 + [False, True]
+    assert len(nx.regenerated) == 4
     assert (view.TriadVisibility, prefs.ShadedEdgeStyle) == (True, "edges")
-    assert shade.ShadedViewTolerance == "standard"
+    assert shade.AdvancedVisViewTolerance == "standard"
 
 
 def test_settings_this_nx_lacks_are_named_and_the_picture_is_made(monkeypatch):
