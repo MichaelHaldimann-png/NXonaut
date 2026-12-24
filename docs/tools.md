@@ -3189,11 +3189,11 @@ Close one loaded part by ref, workspace path or file name (never implicitly the 
 
 **Convert CAD files** · effect `file` · NX 2406: untested (refused in production)
 
-Convert CAD files, or a whole folder, to another format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5; STL and DXF/DWG only become prt. Never overwrites or changes a file: an existing output is skipped, so a repeat converts only what is missing. A file that fails is listed under failed with its error and the others go on. Assemblies become one file.
+Convert CAD files, or a whole folder, to another format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5, FreeCAD; STL and DXF/DWG only become prt. Never overwrites or changes a file: an existing output is skipped, so a repeat converts only what is missing. A file that fails is listed under failed with its error and the others go on. Assemblies become one file (not fcstd).
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `to` | `step` \| `iges` \| `x_t` \| `x_b` \| `stl` \| `jt` \| `dxf` \| `dwg` \| `prt` | required | Format to write; x_t/x_b: Parasolid text/binary |
+| `to` | `step` \| `iges` \| `x_t` \| `x_b` \| `stl` \| `jt` \| `dxf` \| `dwg` \| `prt` \| `fcstd` | required | Format to write; x_t/x_b: Parasolid text/binary |
 | `files` | array[1-500] of string | optional | Files to convert |
 | `folder` | string | optional | Or every CAD file in this folder |
 | `recursive` | boolean | `false` | folder: also its subfolders |

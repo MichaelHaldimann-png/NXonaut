@@ -1,0 +1,15 @@
+{
+  "covers": {"nx_convert_files": ["fcstd"]},
+  "fixture": "fixtures/freecad_bracket.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_convert_files", "intent": "FreeCAD file to its exact geometry", "args": {"to": "step", "files": ["$fixture"], "out_folder": "$run/fc_step"}, "expect": {"mutation_outcome": "committed", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}, "save": "step"},
+    {"call": "nx_import_model", "args": {"part": "$part", "path": "$step.data.converted.0.output", "format": "step"}, "expect": {"mutation_outcome": "committed", "data.solids": 1, "data.volume": {"close": 22842.5074, "tol": 2.284}}},
+    {"call": "nx_convert_files", "intent": "FreeCAD file to a part with its feature tree", "args": {"to": "prt", "files": ["$fixture"], "out_folder": "$run/fc_prt"}, "expect": {"mutation_outcome": "committed", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}, "save": "prt"},
+    {"call": "nx_convert_files", "intent": "Back to FreeCAD, from the features", "args": {"to": "fcstd", "files": ["$prt.data.converted.0.output"], "out_folder": "$run/fc_back"}, "expect": {"mutation_outcome": "committed", "data.to": "fcstd", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_open_part", "args": {"path": "$prt.data.converted.0.output"}, "expect": {"ok": true}, "save": "open"},
+    {"call": "nx_measure_mass", "args": {"part": "$prt.data.converted.0.output"}, "expect": {"data.volume": {"close": 22842.5074, "tol": 2.284}}},
+    {"call": "nx_check_model", "args": {"part": "$prt.data.converted.0.output"}, "expect": {"data.valid": true}}
+  ]
+}
