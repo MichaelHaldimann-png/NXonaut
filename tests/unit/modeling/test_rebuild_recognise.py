@@ -228,11 +228,7 @@ def test_a_part_machined_from_below_builds_downwards():
     assert math.isclose(cut["length"], 2) and cut["origin"] == [0.0, 0.0, 2.0]
 
 
-def test_undercuts_and_chamfers_are_refused():
-    faces = pocket(plate())
-    faces.append(face(rz.PLANE, (0, 0, 1), (0, 0, -1), []))  # a face facing down at z=1
-    with pytest.raises(rz.Unsupported, match="one side"):
-        rz.recognise(faces)
+def test_chamfers_on_corners_are_refused():
     faces = plate()
     faces.append(face(rz.PLANE, (0, 0, 5), (1, 1, 1), []))  # a corner chamfer
     with pytest.raises(rz.Unsupported) as caught:
@@ -336,3 +332,73 @@ def test_fillet_corner_finds_the_line_and_the_circle_through_it(monkeypatch):
     assert not rebuild._near(None, "other", [40, 20, 0], 1e-3)
     assert rebuild._near(None, "ring", [30, 0, 10], 1e-3)  # on the circle, elsewhere
     assert not rebuild._near(None, "ring", [30, 0, 8], 1e-3)
+
+
+def concave(kind, at, edges, radius, box):
+    f = face(kind, at, Z, edges, radius=radius)
+    f.update(sense=-1, box=box)
+    return f
+
+
+def test_countersunk_hole_is_one_revolved_cut():
+    faces = plate(with_hole=False)
+    faces[0]["edges"].append(ring(0, 3, at=(10, 10, 0)))
+    r3, r3b, r5 = ring(0, 3, at=(10, 10, 0)), ring(3, 3, at=(10, 10, 0)), ring(5, 5, at=(10, 10, 0))
+    faces[1]["edges"].append(r5)
+    faces.append(concave(rz.CYLINDER, (10, 10, 0), [r3, r3b], 3, [7, 7, 0, 13, 13, 3]))
+    faces.append(concave(rz.CONE, (10, 10, 3), [r3b, r5], 3, [5, 5, 3, 15, 15, 5]))
+    shape = rz.recognise(faces)
+    base, sink = shape["features"]
+    assert base["circles"] == []  # the hole's circle is left to the revolved cut
+    assert sink["op"] == "revolve_cut" and sink["axis"]["direction"] == [0.0, 0.0, 1.0]
+    assert sorted(map(tuple, sink["loops"][0])) == [(0, 0), (0, 3), (3, 3), (5, 0), (5, 5)]
+    assert sink["loops"][0][0] == [0, 0] or abs(sink["loops"][0][0][1]) < 1e-9
+    steps = rz.plan(shape)
+    assert steps[-1]["tool"] == "nx_create_revolve"
+    assert steps[-1]["arguments"]["combine"]["operation"] == "subtract"
+
+
+def test_drilled_blind_hole_runs_to_its_point():
+    faces = plate(with_hole=False)
+    tip = 2 - 3 / math.tan(math.radians(59))
+    r2, r5 = ring(2, 3, at=(10, 10, 0)), ring(5, 3, at=(10, 10, 0))
+    faces[1]["edges"].append(r5)
+    faces.append(concave(rz.CYLINDER, (10, 10, 2), [r2, r5], 3, [7, 7, 2, 13, 13, 5]))
+    faces.append(concave(rz.CONE, (10, 10, 2), [r2], 3, [7, 7, tip, 13, 13, 2]))
+    (base, drill) = rz.recognise(faces)["features"]
+    pts = sorted((round(z, 6), round(r, 6)) for z, r in drill["loops"][0])
+    assert pts == [(round(tip, 6), 0.0), (2.0, 3.0), (5.0, 0.0), (5.0, 3.0)]
+
+
+def test_part_machined_from_both_sides():
+    faces = pocket(plate(with_hole=False))  # a pocket from the top down to z=3
+    x0, y0, x1, y1 = 32, 5, 38, 15  # a recess from below up to z=2
+    pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    faces[0]["edges"] += [line((*pts[i], 0), (*pts[(i + 1) % 4], 0)) for i in range(4)]
+    ceiling = [line((*pts[i], 2), (*pts[(i + 1) % 4], 2)) for i in range(4)]
+    faces.append(face(rz.PLANE, (x0, y0, 2), (0, 0, -1), ceiling))
+    shape = rz.recognise(faces)
+    base, floor, ceil = shape["features"]
+    assert len(base["loops"]) == 1  # the recess opening is left to the ceiling cut
+    assert floor["origin"] == [0.0, 0.0, 3.0] and math.isclose(floor["length"], 2)
+    assert ceil["origin"] == [0.0, 0.0, 0.0] and math.isclose(ceil["length"], 2)
+    assert sorted(map(tuple, ceil["loops"][0])) == [(32, 5), (32, 15), (38, 5), (38, 15)]
+
+
+def test_chamfer_on_a_bottom_edge_comes_back_sharp_and_listed():
+    faces = plate(with_hole=False)  # chamfer 1 x 1 along the bottom front edge (y = 0)
+    bottom = faces[0]["edges"]
+    bottom[0] = {**line((0, 1, 0), (40, 1, 0)), "tag": 1}
+    bottom[1] = line((40, 1, 0), (40, 20, 0))
+    bottom[3] = line((0, 20, 0), (0, 1, 0))
+    front = faces[2]
+    assert front["dir"][1] < 0
+    front["edges"] = [{**line((0, 0, 1), (40, 0, 1)), "tag": 2}]
+    bevel = [{**line((0, 1, 0), (40, 1, 0)), "tag": 1}, {**line((0, 0, 1), (40, 0, 1)), "tag": 2}]
+    faces.append(face(rz.PLANE, (0, 0, 1), (0, -1, -1), bevel))
+    shape = rz.recognise(faces)
+    (base,) = shape["features"]
+    assert sorted(map(tuple, base["loops"][0])) == [(0, 0), (0, 20), (40, 0), (40, 20)]
+    (bevel_row,) = shape["chamfers"]
+    assert bevel_row["corner"] == [20.0, 0.0, 0.0]
+    assert math.isclose(bevel_row["offset"], 1) and math.isclose(bevel_row["offset2"], 1)

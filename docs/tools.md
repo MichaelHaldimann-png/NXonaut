@@ -2427,7 +2427,7 @@ Rebuild imported solids (STEP, no history) as native features beside them, in on
 | `body` | Ref | optional | Ref: body |
 | `bodies` | array[1-50] of Ref | optional | Default: every imported body of the work part |
 | `build` | boolean | `true` | false: return the plans (nx_run_batch steps) only |
-| `blends` | `add` \| `list` | `"add"` | add: blend the fillets too; list: only list them |
+| `blends` | `add` \| `list` | `"add"` | add: also blend fillets and chamfer edges; list: only list |
 | `name` | string | optional | Object name |
 
 ### `nx_create_helix`

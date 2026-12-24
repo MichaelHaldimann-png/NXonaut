@@ -243,6 +243,90 @@
    }
   },
   {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "rec",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      100,
+      0
+     ]
+    },
+    "finish": true,
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       48,
+       25
+      ],
+      "corner2": [
+       56,
+       35
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "args": {
+    "sketch": "$rec.data.sketch.id",
+    "end": 5,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$blkx.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "blktop",
+   "args": {
+    "kind": "face",
+    "geometry_type": "plane",
+    "limit": 1,
+    "owner": "$blkx.data.bodies.0.id",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "setup": true,
+   "args": {
+    "face": "$blktop.data.items.0.id",
+    "positions": [
+     [
+      6,
+      106,
+      20
+     ]
+    ],
+    "form": "countersink",
+    "diameter": 5,
+    "depth": {
+     "type": "through_all"
+    },
+    "countersink": {
+     "diameter": 10,
+     "angle": 90
+    }
+   }
+  },
+  {
    "call": "nx_export_model",
    "setup": true,
    "args": {
@@ -295,7 +379,7 @@
   },
   {
    "call": "nx_create_features_from_body",
-   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded and R4 corner blended; block extruded, pocket and cross hole cut: 48000 - 4800 - 960 pi); volumes match",
+   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded, R4 corner blended; block extruded with a pocket from the top, a recess from below, a cross hole and a countersunk hole); volumes match",
    "args": {
     "name": "RB"
    },
