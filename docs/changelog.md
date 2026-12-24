@@ -5,6 +5,9 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Every call is lighter on NX: the modal-dialog watcher walks only NX's dialog windows
+  (`FindWindowExW`) instead of calling back into Python for every window on the desktop,
+  which took about 0.1 s of NX's time every quarter second during a call.
 - Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
   threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
   took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
