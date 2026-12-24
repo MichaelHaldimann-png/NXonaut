@@ -4,10 +4,10 @@ import math
 
 import pytest
 
-from nx_mcp.domains.assembly.closing import close_loops
-from nx_mcp.domains.assembly.placing import Geo, Link, gap, place
 from nx_mcp.kit import geom
 from nx_mcp.kit import pose as kpose
+from nx_mcp.kit.closing import close_loops
+from nx_mcp.kit.placing import Geo, Link, gap, place
 
 
 def bar(x, z=0.0, up=1):

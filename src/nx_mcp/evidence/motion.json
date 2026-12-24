@@ -12,6 +12,19 @@
         "revolute",
         "slider"
       ]
+    },
+    "v2512": {
+      "checks": 38,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:34:44Z",
+      "scenario": "acceptance/motion/steering_linkage.json",
+      "scenario_sha256": "ac63941c25a9ea6831d5f905cd8ecc2be25c1a8954879f9ee0cbc0ae5bf772d3",
+      "source_sha256": "34fe0f0a5f89723d55c09588069c26363da457f42e9d0a15195ce8d45ce58ab5",
+      "variants": [
+        "constraint",
+        "revolute",
+        "slider"
+      ]
     }
   }
 }

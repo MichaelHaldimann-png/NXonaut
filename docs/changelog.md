@@ -9,6 +9,10 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   one call. Screws leave along their axes, parts in the reverse order of assembly (returned),
   shafts with their bearings stay in line, the fixed or largest part stays put. `picture`
   writes the isometric view as a PNG.
+- Mechanisms move as a whole: in `nx_run_motion_sweep` everything the assembly constraints
+  tie to a turning or sliding part follows, closed loops included, so a crank drives its
+  linkage through a full turn. Every step is watched for collisions between moving parts (with
+  the value they start at), and positions and angles come back without naming points first.
 - `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
   cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
   `align_lock` also locks the turn).
