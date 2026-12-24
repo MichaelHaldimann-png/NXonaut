@@ -90,6 +90,7 @@ def test_torus_fillet_is_rebuilt_sharp_and_listed():
                       minor=2))  # fmt: skip
     shape = rz.recognise(faces)
     assert [b["radius"] for b in shape["blends"]] == [2]
+    assert [abs(v) for v in shape["blends"][0]["around"]["direction"]] == [0, 0, 1]
     assert [30.0, 10.0] in [[round(v, 6) for v in p] for p in shape["features"][0]["loops"][0]]
 
 
@@ -181,6 +182,7 @@ def test_rounded_corner_comes_back_sharp():
     assert len(shape["features"][0]["loops"][0]) == 4
     assert shape["blends"][0]["radius"] == 4
     assert shape["blends"][0]["corner"] == [40.0, 20.0, 0.0]
+    assert [abs(v) for v in shape["blends"][0]["along"]] == [0, 0, 1]
 
 
 def pocket(faces, floor=3.0, box=(10, 5, 30, 15), corner=None):
@@ -207,7 +209,9 @@ def test_a_pocket_becomes_a_cut_from_its_floor_to_the_top():
     assert cut["op"] == "cut" and math.isclose(cut["length"], 2)
     assert cut["origin"] == [0.0, 0.0, 3.0] and cut["direction"] == [0.0, 0.0, 1.0]
     assert sorted(map(tuple, cut["loops"][0])) == [(10, 5), (10, 15), (30, 5), (30, 15)]
-    assert shape["blends"] == [{"radius": 2, "corner": [30.0, 15.0, 3.0], "face": 7}]
+    assert shape["blends"] == [
+        {"radius": 2, "corner": [30.0, 15.0, 3.0], "face": 7, "along": [0, 0, 1]}
+    ]
     steps = rz.plan(shape)
     assert [s["tool"] for s in steps].count("nx_create_extrude") == 2
     assert steps[-1]["arguments"]["combine"]["targets"] == ["$4.data.bodies.0"]
@@ -297,7 +301,7 @@ def test_tool_without_bodies_takes_the_bodies_without_history(monkeypatch):
 
     nx = modeling_nx()
     imported, modelled = nx.block(40, 20, 5), nx.block(10, 10, 10, origin=(100, 0, 0))
-    imported.GetFeatures = lambda: [NS(FeatureType="UNPARAMETERIZED_FEATURE")]
+    imported.GetFeatures = lambda: [NS(FeatureType="BREP")]
     modelled.GetFeatures = lambda: [NS(FeatureType="EXTRUDE")]
     seen = []
 
@@ -317,6 +321,7 @@ def test_fillet_corner_finds_the_line_and_the_circle_through_it(monkeypatch):
     edges = {
         "wall": {"kind": "line", "start": [40, 20, 0], "end": [40, 20, 5]},
         "other": {"kind": "line", "start": [0, 0, 0], "end": [0, 0, 5]},
+        "outline": {"kind": "line", "start": [0, 20, 0], "end": [60, 20, 0]},
         "ring": {
             "kind": "arc",
             "start": [30, 10, 0],
@@ -332,6 +337,18 @@ def test_fillet_corner_finds_the_line_and_the_circle_through_it(monkeypatch):
     assert not rebuild._near(None, "other", [40, 20, 0], 1e-3)
     assert rebuild._near(None, "ring", [30, 0, 10], 1e-3)  # on the circle, elsewhere
     assert not rebuild._near(None, "ring", [30, 0, 8], 1e-3)
+    # the sketch outline also runs through the corner: only the edge along the extrude counts
+    assert rebuild._near(None, "outline", [40, 20, 0], 1e-3)
+    assert not rebuild._near(None, "outline", [40, 20, 0], 1e-3, along=[0, 0, 1])
+    assert rebuild._near(None, "wall", [40, 20, 0], 1e-3, along=[0, 0, 1])
+    assert not rebuild._near(
+        None, "wall", [40, 20, 0], 1e-3, around={"origin": [0, 0, 0], "direction": [1, 0, 0]}
+    )
+    axis = {"origin": [0, 0, 0], "direction": [1, 0, 0]}
+    assert rebuild._near(None, "ring", [30, 0, 10], 1e-3, around=axis)
+    assert not rebuild._near(
+        None, "ring", [30, 0, 10], 1e-3, around={"origin": [0, 5, 0], "direction": [1, 0, 0]}
+    )
 
 
 def concave(kind, at, edges, radius, box):

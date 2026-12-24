@@ -381,6 +381,7 @@
    "call": "nx_create_features_from_body",
    "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded, R4 corner blended; block extruded with a pocket from the top, a recess from below, a cross hole and a countersunk hole); volumes match",
    "args": {
+    "part": "$part",
     "name": "RB"
    },
    "expect": {
@@ -402,6 +403,7 @@
   {
    "call": "nx_list_objects",
    "args": {
+    "part": "$part",
     "kind": "body"
    },
    "intent": "All three originals stay beside their rebuilds",

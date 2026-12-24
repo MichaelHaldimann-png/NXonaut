@@ -35,7 +35,7 @@ from nx_mcp.kit import facts, geom, measure, recognize, result
 
 # Relative volume difference above which the rebuild is reported as not matching.
 MATCH_REL = 1e-3
-DUMB_FEATURES = ("UNPARAMETERIZED_FEATURE",)
+DUMB_FEATURES = ("UNPARAMETERIZED_FEATURE", "BREP")  # FeatureType of an import is BREP
 MAX_BODIES = 50
 
 
@@ -115,21 +115,34 @@ def _targets(tx, body, bodies) -> list:
     return found
 
 
-def _near(tx, edge, corner, tol) -> bool:
-    """``edge`` passes through ``corner`` (a line through it, or a circle through it)."""
+def _near(tx, edge, corner, tol, along=None, around=None) -> bool:
+    """``edge`` passes through ``corner`` (a line through it, or a circle through it); with
+    ``along`` only a line parallel to it, with ``around`` only a circle about that axis."""
     try:
         e = facts.edge(tx, edge)
     except Exception:  # noqa: BLE001 - an edge the evaluator cannot read
         return False
     if e["kind"] == "line":
+        if around is not None:
+            return False
         a, b = e["start"], e["end"]
         d = geom.sub(b, a)
         length = geom.norm(d)
         if length <= tol:
             return False
+        if along is not None and geom.norm(geom.cross(d, along)) > 1e-6 * length * geom.norm(along):
+            return False
         v = geom.sub(corner, a)
         return geom.norm(geom.cross(v, d)) / length <= tol
     if e["kind"] == "arc" and e.get("normal") is not None:
+        if along is not None:
+            return False
+        if around is not None:
+            ax = geom.unit(around["direction"])
+            off = geom.sub(e["center"], around["origin"])
+            if (geom.norm(geom.cross(e["normal"], ax)) > 1e-6
+                    or geom.norm(geom.cross(off, ax)) > tol):  # fmt: skip
+                return False
         v = geom.sub(corner, e["center"])
         h = geom.dot(v, e["normal"])
         radial = geom.norm(geom.sub(v, geom.scale(e["normal"], h)))
@@ -142,11 +155,13 @@ def _add_blends(tx, made_ref, blends, tol) -> tuple[int, dict | None]:
     the edges blended and the last blend's result (or None)."""
     by_radius: dict[float, list] = {}
     for b in blends:
-        by_radius.setdefault(round(b["radius"], 6), []).append(b["corner"])
+        by_radius.setdefault(round(b["radius"], 6), []).append(b)
     count, last = 0, None
-    for radius, corners in sorted(by_radius.items(), reverse=True):
+    for radius, group in sorted(by_radius.items(), reverse=True):
         body = tx.resolve(made_ref, "body")  # edge refs expire after each feature
-        edges = [e for e in body.GetEdges() if any(_near(tx, e, c, tol) for c in corners)]
+        edges = [e for e in body.GetEdges()
+                 if any(_near(tx, e, b["corner"], tol, b.get("along"), b.get("around"))
+                        for b in group)]  # fmt: skip
         if not edges:
             continue
         refs = [tx.ref(e, kind="edge")["id"] for e in edges]
@@ -161,11 +176,12 @@ def _add_chamfers(tx, made_ref, chamfers, tol) -> tuple[int, dict | None]:
     by_size: dict[tuple, list] = {}
     for c in chamfers:
         key = (round(c["offset"], 6), round(c["offset2"], 6))
-        by_size.setdefault(key, []).append(c["corner"])
+        by_size.setdefault(key, []).append(c)
     count, last = 0, None
-    for (offset, offset2), corners in sorted(by_size.items(), reverse=True):
+    for (offset, offset2), group in sorted(by_size.items(), reverse=True):
         body = tx.resolve(made_ref, "body")
-        edges = [e for e in body.GetEdges() if any(_near(tx, e, c, tol) for c in corners)]
+        edges = [e for e in body.GetEdges()
+                 if any(_near(tx, e, c["corner"], tol, c.get("along")) for c in group)]  # fmt: skip
         if not edges:
             continue
         args: dict = {"edges": [tx.ref(e, kind="edge")["id"] for e in edges], "offset": offset}
