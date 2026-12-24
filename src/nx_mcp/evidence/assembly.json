@@ -14,10 +14,10 @@
     "v2512": {
       "checks": 26,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T13:41:50Z",
+      "recorded": "2026-12-24T15:07:00Z",
       "scenario": "acceptance/assembly/create_assembly.json",
       "scenario_sha256": "0635d9fb400d0643c4f5c8f1ef8ce10bf0246d26ec7a827169df7a13fcea3329",
-      "source_sha256": "3acbc2321865d7392e32a11e8002a0e9bcb13b76d1abea807fafcab7c8ff226e",
+      "source_sha256": "edfffb701c58fc5d80c4ad7697e4dd04e3053ae180336a1c40aebd4769bc7eca",
       "variants": []
     }
   },
