@@ -8,6 +8,15 @@
       "scenario_sha256": "a2aa14dc314d87cbc1687bf9b3b6a6ad0abe0f335f13841e5864f6f4138b6e02",
       "source_sha256": "1f01ed97b1b6986212fae46042d024d00d3b48dcd1c50eddecab7ebc45afb537",
       "variants": []
+    },
+    "v2512": {
+      "checks": 9,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T12:00:49Z",
+      "scenario": "acceptance/display/camera_fit_uneven.json",
+      "scenario_sha256": "175cea11dcb873694fab4b260f2459f4fc701510dec668d3f0ab44ff69359560",
+      "source_sha256": "58482b90ac721d00e56cc6c562a32dcb226b183e709c5bc2c18e9aa8b285cafb",
+      "variants": []
     }
   },
   "nx_create_decal": {
@@ -161,6 +170,15 @@
       "scenario": "acceptance/display/view_directions.json",
       "scenario_sha256": "d2f2264b4e2545297445dbe15c5ee08458334ca2b282f4499c93de28c7618375",
       "source_sha256": "166a7f5c4d01c1f8035884a806b46f77a821b6db5874ddea92d124c5857dcdef",
+      "variants": []
+    },
+    "v2512": {
+      "checks": 9,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T12:00:49Z",
+      "scenario": "acceptance/display/camera_fit_uneven.json",
+      "scenario_sha256": "175cea11dcb873694fab4b260f2459f4fc701510dec668d3f0ab44ff69359560",
+      "source_sha256": "96a2014bcdf2e7ad7151b1fa477ec539f01d205c12755f908c4eb18c7c31a81e",
       "variants": []
     }
   },

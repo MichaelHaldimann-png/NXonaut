@@ -71,6 +71,15 @@ def test_max_pairs_counts_only_native_checks():
     assert negative.error["field"] == "/clearance"
 
 
+def test_an_assembly_with_hundreds_of_close_pairs_needs_no_limit():
+    nx = inspection_nx()
+    for _ in range(16):
+        nx.block(10, 10, 10)
+    ok = run(nx, "nx_check_interference")
+    assert ok.ok, ok.error
+    assert ok.data["checked_pairs"] == 120 and ok.data["counts"]["penetration"] == 120
+
+
 def test_same_body_twice_is_invalid():
     nx = inspection_nx()
     body = nx.block(1, 1, 1)

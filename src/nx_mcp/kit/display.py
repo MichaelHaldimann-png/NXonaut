@@ -8,7 +8,7 @@ dynamic sections, and the display snapshots behind ``restore_id``.
     display.set_camera(tx, view, rotation, origin, scale)   # read back
     display.apply_appearance(tx, objects, color=186, transparency=40)
     index, match = display.color_from(tx, part, ("rgb", [0.2, 0.4, 0.6]))  # nearest entry
-    info = display.fit(tx, view)                    # frame the shown bodies, centred
+    info = display.fit(tx, view)                    # frame the shown bodies
     rid = display.snapshots.save(part_key, records, camera)
 
 NX 2406 findings encoded here:
@@ -44,8 +44,10 @@ NX 2406 findings encoded here:
   centre in absolute coordinates, so ``origin_for(rotation, centre)`` pans a point to
   the viewport centre. ``view.Fit()`` frames everything shown, datums and the datum
   CSYS at the absolute origin included: a model far from the origin ends up off-centre.
-  ``fit`` frames the shown bodies (``View.FitToObjects``) and pans their box centre to
-  the viewport centre when NX left it off.
+  ``fit`` frames the shown bodies (``View.FitToObjects``). That fit is tight and centred on
+  what is seen, not on the bodies' box: NX 2512 measured, panning a gearbox (tall at the
+  back, a flat plate in front) to its box centre pushed the plate out of the window. So the
+  pan to the box centre is only for a view NX centred beside the bodies.
 - Colours: the part's colour table (``part.Colors.Find(index)``: ``Label`` and
   ``GetRgb()``) has 216 entries; RGB requests map to the nearest entry (Euclidean in RGB)
   and labels match in any case or spacing.
@@ -326,17 +328,19 @@ def shown_bodies(tx) -> list:
 
 
 def fit(tx, view, objects=None) -> dict:
-    """Fit the model view to the shown bodies (or ``objects``: bodies, faces, edges), their
-    box centred: ``{bodies, centre, offset}`` (``offset``: the screen-plane distance left
-    between the viewport centre and the box centre, part units). Datums, sketches and the
-    datum CSYS do not count. With no body shown NX's own fit frames whatever is shown
-    (``{"bodies": 0}``)."""
+    """Fit the model view to the shown bodies (or ``objects``: bodies, faces, edges):
+    ``{bodies, centre, offset}`` (``centre``: their box centre; ``offset``: its screen-plane
+    distance from the viewport centre, part units, 0 unless the bodies fill their box
+    unevenly). Datums, sketches and the datum CSYS do not count. With no body shown NX's
+    own fit frames whatever is shown (``{"bodies": 0}``)."""
     shown = list(objects) if objects is not None else shown_bodies(tx)
+    tight = bool(shown)
     with native(default="NX_ERROR"):
         if shown:
             try:
                 view.FitToObjects(shown)
             except Exception:  # noqa: BLE001 - NX's whole fit, re-centred below
+                tight = False
                 view.Fit()
         else:
             view.Fit()
@@ -347,14 +351,18 @@ def fit(tx, view, objects=None) -> dict:
     centre = [(a + b) / 2.0 for a, b in zip(low, high, strict=True)]
     tol = FIT_TOL * max(geom.norm([b - a for a, b in zip(low, high, strict=True)]), 1e-9)
     cam = camera(tx, view)
-    # The view origin goes on the box centre: NX may frame more than the bodies, and its
-    # FitToObjects leaves the origin anywhere on the line of sight through the centre.
     rotation = cam["rotation"]
     origin = origin_for(rotation, centre)
+    # Half the box on screen (right, up): a tight fit is centred inside it.
+    half = [sum(abs(rotation[i][j]) * (high[i] - low[i]) for i in range(3)) / 2.0 for j in range(2)]
+    kept = tight and all(abs(cam["origin"][j] - origin[j]) <= half[j] for j in range(2))
+    if kept:  # NX's own centre on screen; only the depth goes to the box centre
+        origin[:2] = [float(v) for v in cam["origin"][:2]]
     if max(abs(a - b) for a, b in zip(cam["origin"], origin, strict=True)) > tol:
         cam = set_camera(tx, view, rotation, origin, cam["scale"])
     offset = centre_offset(cam, centre)
-    readback.expect(offset <= tol, "camera.fit_centre", offset=offset, centre=centre)
+    allowed = math.hypot(*half) + tol if kept else tol
+    readback.expect(offset <= allowed, "camera.fit_centre", offset=offset, centre=centre)
     return {"bodies": len(shown), "centre": centre, "offset": offset}
 
 
