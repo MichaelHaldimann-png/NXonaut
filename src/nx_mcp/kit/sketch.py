@@ -1103,3 +1103,74 @@ def ellipse_in_frame(x, y, z, rotation, start, end, f):
     if geom.dot(z, f["normal"]) < 0:
         start, end = -end, -start
     return local, start, end
+
+
+# ---------------------------------------------------------------------------
+# What constraints hold on to
+
+# NX point kinds as results name them ("curve": the whole curve).
+CONSTRAINT_POINTS = {
+    "NotSet": "curve",
+    "StartVertex": "start",
+    "EndVertex": "end",
+    "ArcCenter": "center",
+    "MidVertex": "mid",
+    "SplineDefiningPoint": "spline_point",
+    "Anchor": "anchor",
+    "SplinePole": "pole",
+}
+DIMENSION_POINTS = {
+    "NotSet": "curve",
+    "StartPoint": "start",
+    "EndPoint": "end",
+    "ArcCenter": "center",
+    "Midpoint": "mid",
+    "Tangency": "tangency",
+    "CurvePoint": "curve_point",
+    "AnchorPoint": "anchor",
+}
+NOT_DRIVING = ("Reference", "Preview")
+
+
+def constraint_uses(tx, constraint):
+    """``[(object, point)]`` a constraint or dimension uses, in NX order. ``point`` is
+    start, end, center, mid, curve (the whole curve) or another NX point kind; None
+    when NX does not say."""
+    nx = tx.nx
+    get = getattr(constraint, "GetDimensionGeometry", None)
+    if get is not None:
+        names, enum, attr = DIMENSION_POINTS, nx.Sketch.AssocType, "AssocType"
+    else:
+        get = getattr(constraint, "GetGeometry", None)
+        names, enum, attr = CONSTRAINT_POINTS, nx.Sketch.ConstraintPointType, "PointType"
+    if get is None:
+        return None
+    try:
+        items = list(get() or [])
+    except Exception:  # NX refuses for some constraint kinds: nothing to report
+        return None
+    out = []
+    for g in items:
+        obj = getattr(g, "Geometry", None)
+        if obj is None:
+            continue
+        name = enum_name(getattr(g, attr, None), enum, list(names))
+        out.append((obj, names.get(name, snake(name))))
+    return out
+
+
+def is_dimension(constraint) -> bool:
+    return getattr(constraint, "GetDimensionGeometry", None) is not None
+
+
+def driving(tx, constraint) -> bool:
+    """A geometric constraint or a driving dimension (reference dimensions measure only;
+    NX 2406 gives them no expression)."""
+    if not is_dimension(constraint):
+        return True
+    state = getattr(constraint, "DimensionState", None)
+    holder = getattr(tx.nx, "SketchDimensionalConstraint", None)
+    enum = getattr(holder, "DimensionStateType", None)
+    if state is not None and enum is not None:
+        return enum_name(state, enum) not in NOT_DRIVING
+    return getattr(constraint, "AssociatedExpression", None) is not None

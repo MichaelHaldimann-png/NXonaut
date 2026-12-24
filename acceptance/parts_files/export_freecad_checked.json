@@ -1,0 +1,19 @@
+{
+  "covers": {"nx_export_freecad": []},
+  "fixture": null,
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_create_sketch", "setup": true, "args": {"placement": {"principal": "xy"}, "curves": [{"type": "rectangle", "corner1": [0, 0], "corner2": [60, 40]}]}, "save": "sk"},
+    {"call": "nx_create_sketch_dimensions", "setup": true, "args": {"sketch": "$sk.data.sketch.id", "dimensions": [{"kind": "length", "first": "$sk.data.curves.0.id", "value": 60}, {"kind": "length", "first": "$sk.data.curves.1.id", "value": 40}]}},
+    {"call": "nx_finish_sketch", "setup": true, "args": {"sketch": "$sk.data.sketch.id"}},
+    {"call": "nx_create_extrude", "setup": true, "args": {"sketch": "$sk.data.sketch.id", "end": {"type": "distance", "value": 10}}, "save": "pad"},
+    {"call": "nx_find_geometry", "setup": true, "args": {"owner": "$pad.data.bodies.0.id", "kind": "face", "geometry_type": "plane", "normal": [0, 0, 1], "limit": 1, "order": "highest", "axis": "z"}, "save": "top"},
+    {"call": "nx_create_hole", "setup": true, "args": {"face": "$top.data.items.0.id", "positions": [[10, 10, 10]], "diameter": 6, "depth": "through_all"}, "save": "hole"},
+    {"call": "nx_create_pattern", "setup": true, "args": {"features": ["$hole.data.feature.id"], "layout": "linear", "parameters": {"direction": "x", "count": 3, "spacing": 20}}},
+    {"call": "nx_find_geometry", "setup": true, "args": {"owner": "$pad.data.bodies.0.id", "kind": "edge", "geometry_type": "line", "near": [60, 40, 5], "order": "nearest", "limit": 1}, "save": "edge"},
+    {"call": "nx_create_blend", "setup": true, "args": {"edges": ["$edge.data.items.0.id"], "radius": 5}},
+    {"call": "nx_export_freecad", "intent": "FreeCAD installed: the blend's edge is found, the computed body is NX's", "args": {"path": "$run/fc/checked.FCStd"}, "expect": {"data.sketches": 1, "data.dropped_constraints": {"count": 0}, "data.features": 4, "data.not_carried": {"count": 0}, "data.checked": true, "data.bodies.0.matches": true}},
+    {"call": "nx_check_model", "intent": "The part is as it was", "args": {}, "expect": {"data.valid": true}}
+  ]
+}

@@ -26,30 +26,7 @@ import math
 
 from nx_mcp.kit import geom
 from nx_mcp.kit import sketch as ksketch
-from nx_mcp.kit.result import enum_name
 
-# NX point kinds as results name them ("curve": the whole curve).
-CONSTRAINT_POINTS = {
-    "NotSet": "curve",
-    "StartVertex": "start",
-    "EndVertex": "end",
-    "ArcCenter": "center",
-    "MidVertex": "mid",
-    "SplineDefiningPoint": "spline_point",
-    "Anchor": "anchor",
-    "SplinePole": "pole",
-}
-DIMENSION_POINTS = {
-    "NotSet": "curve",
-    "StartPoint": "start",
-    "EndPoint": "end",
-    "ArcCenter": "center",
-    "Midpoint": "mid",
-    "Tangency": "tangency",
-    "CurvePoint": "curve_point",
-    "AnchorPoint": "anchor",
-}
-NOT_DRIVING = ("Reference", "Preview")
 MAX_CLUSTER = 240  # parameters of one connected cluster (dense elimination is cubic)
 PIVOT_TOL = 1e-7
 SIZES = {"line": 4, "arc": 5, "circle": 3, "point": 2}
@@ -59,48 +36,9 @@ class Unsupported(Exception):
     """A curve or constraint kind this model does not cover."""
 
 
-def geometry(tx, constraint):
-    """``[(object, point)]`` a constraint or dimension uses, in NX order. ``point`` is
-    start, end, center, mid, curve (the whole curve) or another NX point kind; None
-    when NX does not say."""
-    nx = tx.nx
-    get = getattr(constraint, "GetDimensionGeometry", None)
-    if get is not None:
-        names, enum, attr = DIMENSION_POINTS, nx.Sketch.AssocType, "AssocType"
-    else:
-        get = getattr(constraint, "GetGeometry", None)
-        names, enum, attr = CONSTRAINT_POINTS, nx.Sketch.ConstraintPointType, "PointType"
-    if get is None:
-        return None
-    try:
-        items = list(get() or [])
-    except Exception:  # NX refuses for some constraint kinds: nothing to report
-        return None
-    out = []
-    for g in items:
-        obj = getattr(g, "Geometry", None)
-        if obj is None:
-            continue
-        name = enum_name(getattr(g, attr, None), enum, list(names))
-        out.append((obj, names.get(name, ksketch.snake(name))))
-    return out
-
-
-def is_dimension(constraint) -> bool:
-    return getattr(constraint, "GetDimensionGeometry", None) is not None
-
-
-def driving(tx, constraint) -> bool:
-    """A geometric constraint or a driving dimension (reference dimensions measure only;
-    NX 2406 gives them no expression)."""
-    if not is_dimension(constraint):
-        return True
-    state = getattr(constraint, "DimensionState", None)
-    holder = getattr(tx.nx, "SketchDimensionalConstraint", None)
-    enum = getattr(holder, "DimensionStateType", None)
-    if state is not None and enum is not None:
-        return enum_name(state, enum) not in NOT_DRIVING
-    return getattr(constraint, "AssociatedExpression", None) is not None
+geometry = ksketch.constraint_uses
+is_dimension = ksketch.is_dimension
+driving = ksketch.driving
 
 
 # ---------------------------------------------------------------------------
