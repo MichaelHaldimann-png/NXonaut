@@ -64,7 +64,7 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Safety:** undo per call, checkpoints, preview; refuses the engineer's parts unless allowed; workspace-only files
 - **Topology optimisation**
 - **FEM:** Simcenter/Nastran analysis *(experimental)*
-- **FreeCAD import:** `.FCStd` files with their feature tree *(experimental)*
+- **FreeCAD import and export:** `.FCStd` files with their feature tree, both ways *(experimental)*
 - **Reverse engineering:** STEP body to native NX features *(experimental)*
 - **Per-part change log** *(experimental)*
 - **Custom NX Open scripts** with undo and guard *(experimental)*
@@ -103,12 +103,13 @@ panel, and only uses files in the workspace folder.
 
 | ✅ Just shipped | 🛠️ In progress |
 | :-- | :-- |
-| Several NX windows at once | **FreeCAD to NX converter** |
-| STEP body to native NX features *(experimental)* | Cable tool |
-| FEM with Simcenter/Nastran *(experimental)* | Standard parts inserted automatically |
-| Part variants from parameters *(experimental)* | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
-| Change log per part *(experimental)* | |
+| **FreeCAD to NX and back, with the feature tree** *(experimental)* | Cable tool |
+| Several NX windows at once | Standard parts inserted automatically |
+| STEP body to native NX features *(experimental)* | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
+| FEM with Simcenter/Nastran *(experimental)* | |
+| Part variants from parameters *(experimental)* | |
 | Converting CAD files in batches *(experimental)* | |
+| Change log per part *(experimental)* | |
 
 ## Bugs and feedback
 
