@@ -895,13 +895,13 @@ Create parts-list balloons for the components shown in a drawing view of an asse
 
 **Create centerline** · effect `model` · NX 2406: tested (all variants); 20 checks in `acceptance/drawing/symbols_centerlines.json`
 
-Create center marks, an axis line, a centerline between edges or a bolt circle. Kinds: center_mark on circular edges; axis on a cylindrical or conical face; between_edges on two edges that look parallel; bolt_circle through 3+ hole edges on one circle (center, radius read back); symmetrical (symmetry marks at its ends) on 1 face like axis or between the centers of 2 circular edges; automatic (no objects) marks each hole seen along its axis that has no mark. Circles must be seen along their axis.
+Create center marks, an axis line, a centerline between edges or a bolt circle. Kinds: center_mark on circular edges; axis on a cylindrical or conical face; between_edges on two parallel edges or a shaft's end circles seen edge-on; bolt_circle through 3+ hole edges (center, radius read back); symmetrical (marks at its ends) on 1 face like axis or between the centers of 2 circles; automatic (no objects) marks each hole seen along its axis that has no mark. Other circles: seen along their axis.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `view` | Ref or string | required | View ref v:N, or name 'TOP@1' |
 | `kind` | `center_mark` \| `axis` \| `between_edges` \| `bolt_circle` \| `symmetrical` \| `automatic` | required |  |
-| `objects` | array[1-50] of Ref | optional | center_mark: circular edges; axis: 1 cylindrical/conical face; between_edges: 2 lines; bolt_circle: 3+ hole edges |
+| `objects` | array[1-50] of Ref | optional | center_mark: circles; axis: 1 cylinder/cone face; between_edges: 2 lines or shaft end circles; bolt_circle: 3+ holes |
 
 ### `nx_create_drawing_dimension`
 
@@ -2420,12 +2420,14 @@ Paste sheet bodies into a solid (synchronous Paste Face) to add or remove materi
 
 **Rebuild body as features** · effect `model` · NX 2406: untested (refused in production)
 
-Rebuild an imported solid (STEP, no history) as native features beside it. A turned part becomes one fully constrained half-profile revolved, a prismatic part one profile extruded; volumes are compared. Fillets come back sharp, listed for nx_create_blend. Other shapes (cross holes, pockets, freeform) are refused with their faces.
+Rebuild imported solids (STEP, no history) as native features beside them, in one call. Turned parts get one fully constrained half-profile revolved, prismatic parts one profile extruded, then their fillets; volumes are compared. Bodies of other shapes (cross holes, pockets, freeform) are listed in skipped with their faces. Pass nx_import_model's bodies.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `body` | Ref | required | Ref: body |
-| `build` | boolean | `true` | false: return the plan (nx_run_batch steps) only |
+| `body` | Ref | optional | Ref: body |
+| `bodies` | array[1-50] of Ref | optional | Default: every imported body of the work part |
+| `build` | boolean | `true` | false: return the plans (nx_run_batch steps) only |
+| `blends` | `add` \| `list` | `"add"` | add: blend the fillets too; list: only list them |
 | `name` | string | optional | Object name |
 
 ### `nx_create_helix`

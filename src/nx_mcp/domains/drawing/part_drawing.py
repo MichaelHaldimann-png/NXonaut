@@ -40,6 +40,7 @@ class DrawnDimension(TypedDict, total=False):
     kind: str
     value: float
     feature: Annotated[str, Doc("shaft: an outside cylinder")]
+    thread: Annotated[bool, Doc("A threaded hole's callout")]
     tolerance: str
 
 
