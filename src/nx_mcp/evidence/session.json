@@ -156,6 +156,28 @@
       "variants": []
     }
   },
+  "nx_run_journal": {
+    "v2512": {
+      "checks": 10,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T09:05:17Z",
+      "scenario": "acceptance/session/run_journal_tools.json",
+      "scenario_sha256": "2d0f02bef48c69fe1d38308723421790e4cc704db31207e6afbdcf62a8228a79",
+      "source_sha256": "564c0b6ef940b486901dac94b92d04df2661acea6bc192eb65d257709ab4754e",
+      "variants": []
+    }
+  },
+  "nx_save_snippet": {
+    "v2512": {
+      "checks": 23,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T09:05:51Z",
+      "scenario": "acceptance/session/run_journal.json",
+      "scenario_sha256": "c8ae47515777de3bd8f9f1de2d05c3ef93c0377a80dde67f1bf42e4b173e4396",
+      "source_sha256": "564c0b6ef940b486901dac94b92d04df2661acea6bc192eb65d257709ab4754e",
+      "variants": []
+    }
+  },
   "nx_set_name": {
     "v2406": {
       "checks": 99,

@@ -12,6 +12,8 @@ NX 2406 findings encoded here:
   NX; a full circle has no end vertices, so ordinate start/end snaps are refused.
 - NX may dimension the acute angle between two edges, its supplement or the reflex
   equivalents; the angle is verified against all four.
+- The diameter of a shaft step seen from the side (a circular edge drawn edge-on that
+  bounds an outside cylinder) is a cylindrical dimension (``side_diameter``).
 - Default text positions lie outside the view border (TEXT_GAP_MM, in sheet units),
   stepped outward past annotations already there; an explicit origin is kept as given.
 - A linear dimension on the body's outline that stops short of the body's extent (a
@@ -41,7 +43,7 @@ from nx_mcp.core.types import (
     Text,
     forbid_extra,
 )
-from nx_mcp.domains.drawing import dimension_text, fits, overall
+from nx_mcp.domains.drawing import dimension_text, fits, overall, side_diameter
 from nx_mcp.domains.drawing.common import (
     ViewArg,
     associated,
@@ -499,7 +501,11 @@ def _radial(tx, view_ref, first, kind, origin):
         view, sheet = drawing.view(tx, view_ref)
         edge = geometry(tx, first, ("edge",), "/first")
         found = edge_facts(tx, edge, "/first", want="arc")
-        true_shape(view, found, "/first")
+        turned = side_diameter.seen_from_side(tx, view, edge, found) if kind == "diameter" else None
+        if turned is None:
+            true_shape(view, found, "/first")
+    if turned is not None:
+        return _side_diameter(tx, view, sheet, turned, origin)
     center, radius = found["center"], found["radius"]
     on_arc = [c + radius * x for c, x in zip(center, found["x_axis"], strict=True)]
     with drawing.on_sheet(tx, sheet) as sh:
@@ -525,6 +531,25 @@ def _radial(tx, view_ref, first, kind, origin):
         _check_value(actual, expected)
         return placed(tx, sh, dimension, {
             "dimension": _row(tx, dimension, actual, expected),
+            "origin": sh.to_sheet(dimension.AnnotationOrigin),
+            "units": units.part_units(tx),
+        })  # fmt: skip
+
+
+def _side_diameter(tx, view, sheet, turned, origin):
+    """The diameter of an outside cylinder drawn from the side (a step of a shaft)."""
+    with drawing.on_sheet(tx, sheet) as sh:
+        ends = [drawing.to_sheet(tx, view, p) for p in turned.rim(drawing.axes(view, tx)[2])]
+        if origin is None:
+            across = abs(ends[0][0] - ends[1][0]) >= abs(ends[0][1] - ends[1][1])
+            way = linear_direction(
+                *ends, "horizontal" if across else "vertical", drawing.borders(tx, view)
+            )
+            origin = text_spot(tx, sh, view, *way)
+        dimension = side_diameter.create(tx, view, sh, turned, origin)
+        return placed(tx, sh, dimension, {
+            "dimension": _row(tx, dimension, result.measured(dimension.ComputedSize),
+                              2 * turned.radius),
             "origin": sh.to_sheet(dimension.AnnotationOrigin),
             "units": units.part_units(tx),
         })  # fmt: skip

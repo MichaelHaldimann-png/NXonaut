@@ -57,6 +57,12 @@ def test_a_script_makes_a_block_and_returns_result_and_changes(nx):
     assert entry["outcome"] == "committed" and entry["code"] == BLOCK
 
 
+def test_a_script_runs_where_python_froze_os_without_a_file(nx, monkeypatch):
+    monkeypatch.delattr("os.__file__")  # NX 2512's embedded Python 3.12
+    ok = run(nx, "nx_run_journal", code="result['x'] = 1")
+    assert ok.ok and ok.data["result"] == {"x": 1}, ok
+
+
 def test_a_raising_script_rolls_back_and_returns_its_traceback(nx):
     code = BLOCK + "\nraise ValueError('wrong size')\n"
     bad = run_with_intent(nx, "try a block", code=code, args={"size": 1})
@@ -181,8 +187,9 @@ def test_a_saved_snippet_runs_by_name_and_is_found(nx):
     ok = run(nx, "nx_run_journal", snippet="make_block", args={"size": 20})
     assert ok.ok and ok.data["source"] == "snippet:make_block", ok.error
     missing = run(nx, "nx_run_journal", snippet="nope")
-    assert missing.error["code"] == "NX_NOT_FOUND" and missing.error["details"]["snippets"] == [
-        "make_block"
+    assert missing.error["code"] == "NX_NOT_FOUND" and missing.error["details"]["snippets"][:2] == [
+        "make_block",
+        "flange",
     ]
 
 
@@ -256,3 +263,98 @@ def test_a_script_cannot_call_tools_a_batch_would_refuse():
     assert not bad.ok and "cannot run from a script" in bad.error["message"], bad
     assert kernel.scriptable(catalogue.load()["nx_find_geometry"])
     assert not kernel.scriptable(catalogue.load()["nx_save_part"])
+
+
+# ---- built-in recipes: whole parts in one call ------------------------------------------
+
+
+def test_built_in_recipes_are_listed_and_a_saved_snippet_replaces_one(tmp_path):
+    rows = {r["name"]: r for r in scripting.list_snippets(tmp_path)}
+    assert {"shaft", "plate", "flange"} <= set(rows)
+    assert rows["shaft"]["built_in"] and "sections" in rows["shaft"]["args"]
+    assert [r["name"] for r in scripting.find_snippets(tmp_path, "stepped shaft")] == ["shaft"]
+    assert [r["name"] for r in scripting.find_snippets(tmp_path, "flange with bolt circle")] == [
+        "flange"
+    ]
+    assert scripting.find_snippets(tmp_path, "sheet metal flange") == []
+    (tmp_path / ".nxonaut/snippets").mkdir(parents=True)
+    (tmp_path / ".nxonaut/snippets/shaft.py").write_text("# description: mine\n", "utf-8")
+    mine = {r["name"]: r for r in scripting.list_snippets(tmp_path)}["shaft"]
+    assert mine["description"] == "mine" and "built_in" not in mine
+    assert scripting.read_snippet(tmp_path, "plate")[0]["name"] == "plate"
+
+
+def test_every_recipe_compiles():
+    for path in scripting.RECIPES.glob("*" + scripting.RECIPE_SUFFIX):
+        compile(path.read_text(encoding="utf-8"), str(path), "exec")
+
+
+@pytest.mark.parametrize(
+    "name, args, tool_calls",
+    [
+        ("shaft", {"sections": [[20, 30], [30, 50], [16, 20]]}, 6),
+        ("plate", {"length": 100, "width": 60, "thickness": 8}, 6),
+        ("flange", {"outer": 120, "bore": 40, "thickness": 12}, 6),
+        (
+            "plate",
+            {
+                "length": 100,
+                "width": 60,
+                "thickness": 8,
+                "holes": {
+                    "thread": "M6",
+                    "grid": {
+                        "rows": 2,
+                        "cols": 3,
+                        "pitch_x": 30,
+                        "pitch_y": 40,
+                        "x0": 20,
+                        "y0": 10,
+                    },
+                },
+            },
+            7,
+        ),
+        (
+            "flange",
+            {
+                "outer": 120,
+                "bore": 40,
+                "thickness": 12,
+                "bolts": {"count": 6, "pitch": 90, "diameter": 9},
+            },
+            7,
+        ),
+    ],
+)
+def test_a_recipe_builds_a_fully_constrained_part_in_one_call(name, args, tool_calls, monkeypatch):
+    """The sketch steps run for real on the fake; its feature steps (the fake builds no
+    extrude or revolve from a sketch) are stood in for after their arguments pass gate 1."""
+    from tests.unit.sketch.fakes import sketch_nx
+
+    real = tools.ToolCalls.__call__
+
+    def call(self, tool, **arguments):
+        if tool.removeprefix("nx_") in ("create_extrude", "create_revolve", "create_hole"):
+            catalogue.load()["nx_" + tool.removeprefix("nx_")].check(tools._ref_ids(arguments))
+            self.calls += 1
+            return {"feature": "fe:1"}
+        return real(self, tool, **arguments)
+
+    monkeypatch.setattr(tools.ToolCalls, "__call__", call)
+    nx = sketch_nx()
+    marks = len(nx.undo_marks)
+    ok = run(nx, "nx_run_journal", snippet=name, args=args)
+    assert ok.ok, ok
+    assert ok.data["tool_calls"] == tool_calls
+    assert ok.data["result"]["expressions"]
+    assert ok.data["result"]["free_curves"] == 0, ok.data  # NX itself counts DOF live
+    assert len(nx.undo_marks) == marks + 1
+
+
+def test_a_recipe_refuses_bad_arguments_and_rolls_back():
+    from tests.unit.sketch.fakes import sketch_nx
+
+    nx = sketch_nx()
+    bad = run(nx, "nx_run_journal", snippet="shaft", args={"sections": [[20, 10], [20, 5]]})
+    assert not bad.ok and "same diameter" in bad.error["message"], bad

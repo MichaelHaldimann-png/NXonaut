@@ -17,6 +17,7 @@ from typing import Annotated, Literal, TypedDict
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Offset, PageLimit
+from nx_mcp.domains.drawing import side_diameter
 from nx_mcp.domains.drawing import style as view_style
 from nx_mcp.domains.drawing.common import DETAIL, ViewArg, attribute, view_of
 from nx_mcp.kit import drawing, result
@@ -34,6 +35,8 @@ class EdgeRow(result.Row, total=False):
     partial: bool
     hidden: bool
     edge_on: bool
+    diameter: Annotated[float, Doc("Edge-on end of an outside cylinder: its diameter")]
+    face: Annotated[str, Doc("That cylinder's face")]
 
 
 class _Stale(TypedDict, total=False):
@@ -158,6 +161,11 @@ def shown_edges(tx, shown, sheet, *, hidden=False):
                 continue
         if facts["type"] == "line" and facts["orientation"] is None:
             continue  # seen end-on: a point in this view
+        if facts.get("edge_on"):
+            turned = side_diameter.cylinder(tx, edge)
+            if turned is not None:
+                facts["diameter"] = 2 * turned.radius
+                facts["face"] = tx.ref(turned.face, "face")["id"]
         rows.append((edge, facts))
     return rows
 
@@ -193,7 +201,7 @@ def nx_list_view_edges(
     """List model edges a drawing view draws visible, longest lines first, then circles
     (geometry_type circle: holes). Sheet start, end, center, length and orientation, cut to
     a detail view's boundary. Hidden, switched-off smooth and point-like edges are left out;
-    a circle seen edge-on is a line. Pick dimension and centerline edges here:
+    a circle seen edge-on is a line (diameter: a shaft step). Pick dimension and centerline edges here:
     nx_find_geometry does not search drawing views."""
     shown, sheet = view_of(tx, view)
     lagging = drawing.stale_note(tx, [shown])

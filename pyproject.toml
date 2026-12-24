@@ -97,4 +97,5 @@ disable_error_code = ["empty-body"]
 nx_mcp = [
     "evidence/*.json",
     "design_rules/profiles/*.json",
+    "recipes/*.nxpy",
 ]

@@ -1,0 +1,52 @@
+# name: plate
+# description: Plate with hole pattern in one call: fully constrained outline on XY from 0,0, named, extruded, holes
+# args: {"length": "x", "width": "y", "thickness": "z", "holes": "{diameter|thread, positions|grid, counterbore}"}
+# NXonaut built-in recipe (nx_run_journal snippet 'plate'); built from NXonaut's own tools.
+length, width, thickness = (float(ARGS[k]) for k in ("length", "width", "thickness"))
+if min(length, width, thickness) <= 0:
+    raise ValueError("length, width and thickness must be positive")
+prefix = ARGS.get("prefix", "plate_")
+
+sketch = nx.create_sketch(placement={"principal": "xy"})["sketch"]
+made = nx.create_sketch_curves(sketch=sketch, curves=[{
+    "type": "polyline", "points": [[0, 0], [length, 0], [length, width], [0, width]],
+    "closed": True}])
+bottom, right, top, left = (row["curve"] for row in made["curves"])
+nx.create_sketch_constraints(sketch=sketch, constraints=[
+    {"type": "fixed", "points": [{"curve": bottom, "point": "start"}]},
+    {"type": "horizontal", "curves": [bottom]}, {"type": "vertical", "curves": [right]},
+    {"type": "horizontal", "curves": [top]}, {"type": "vertical", "curves": [left]},
+])
+nx.create_sketch_dimensions(sketch=sketch, dimensions=[
+    {"kind": "length", "first": bottom, "value": length, "name": f"{prefix}L"},
+    {"kind": "length", "first": right, "value": width, "name": f"{prefix}W"},
+])
+finished = nx.finish_sketch(sketch=sketch)
+extruded = nx.create_extrude(sketch=sketch, end=thickness)
+result.update(sketch=sketch, fully_constrained=finished.get("fully_constrained"),
+              free_curves=finished.get("free_curves"),
+              extrude=extruded, expressions=[f"{prefix}L", f"{prefix}W"])
+
+holes = ARGS.get("holes")
+if holes:
+    positions = [list(map(float, p)) for p in holes.get("positions") or []]
+    grid = holes.get("grid")
+    if grid:
+        for r in range(int(grid.get("rows", 1))):
+            for c in range(int(grid.get("cols", 1))):
+                positions.append([float(grid.get("x0", 0)) + c * float(grid.get("pitch_x", 0)),
+                                  float(grid.get("y0", 0)) + r * float(grid.get("pitch_y", 0))])
+    if not positions:
+        raise ValueError("holes: give positions or grid")
+    for i, (px, py) in enumerate(positions):
+        if not (0 < px < length and 0 < py < width):
+            raise ValueError(f"hole {i} at [{px}, {py}] is not inside the plate")
+    hole = {"face_normal": "z", "positions": [[px, py, thickness] for px, py in positions],
+            "depth": "through_all"}
+    if holes.get("thread"):
+        hole.update(form="threaded", thread={"size": holes["thread"]})
+    else:
+        hole["diameter"] = float(holes["diameter"])
+    if holes.get("counterbore"):
+        hole.update(form="counterbore", counterbore=holes["counterbore"])
+    result["holes"] = nx.create_hole(**hole)
