@@ -59,7 +59,8 @@ def test_a_given_size_is_honoured_by_a_studio_render_of_the_shaded_view():
 
 def test_a_size_equal_to_the_default_still_counts_as_given():
     nx = display_nx()
-    ok = run(nx, "nx_capture_view", width=1024)  # tx.given: the caller asked for 1024x768
+    # tx.given: the caller asked for 1024x768
+    ok = run(nx, "nx_capture_view", width=1024, path="d.png")
     assert ok.ok and ok.data["resolution"] == [1024, 768] and ok.data["quality"] == "studio"
 
 
@@ -74,7 +75,7 @@ def test_a_wireframe_view_or_a_sheet_is_scaled_down_into_the_size():
     assert [w["code"] for w in wire.warnings] == ["NX_NOTE"]
     assert "the wireframe view was scaled down to fit 800x500" in wire.warnings[0]["message"]
     show_sheet(nx)
-    sheet = run(nx, "nx_capture_view", width=800, height=500)
+    sheet = run(nx, "nx_capture_view", width=800, height=500, path="s.png")
     assert "the drawing sheet was scaled down" in sheet.warnings[0]["message"]
     assert sheet.data["resolution"] == [800, 500]
     assert [c.kind for c in nx.captures] == ["viewport", "viewport"]
@@ -449,7 +450,7 @@ def test_a_fitted_capture_frames_the_bodies_centred():
 def test_an_unreadable_window_export_keeps_its_size_with_a_warning():
     nx = display_nx()
     nx.part.Views.CreateImageExportBuilder = lambda: _HeaderOnly(nx)
-    wire = run(nx, "nx_capture_view", width=800, height=500, style="wireframe")
+    wire = run(nx, "nx_capture_view", width=800, height=500, style="wireframe", path="u.png")
     assert wire.ok and wire.data["resolution"] == list(WINDOW)
     assert wire.warnings[0]["code"] == "NX_APPROXIMATED"
     assert "the wireframe view is captured at the window size" in wire.warnings[0]["message"]
@@ -484,7 +485,7 @@ def test_the_style_reported_is_the_one_rendered():
     nx = display_nx()
     ok = run(nx, "nx_capture_view")
     assert ok.data["style"] == ok.data["camera"]["style"] and ok.data["style"] != "current"
-    sized = run(nx, "nx_capture_view", width=800, height=500)
+    sized = run(nx, "nx_capture_view", width=800, height=500, path="z.png")
     assert sized.data["quality"] == "studio" and sized.data["style"] == ok.data["style"]
 
 
@@ -534,3 +535,13 @@ def test_component_datums_of_an_assembly_are_hidden_by_type_for_the_capture():
     assert calls == [("SHOW_HIDE_TYPE_DATUMS", "any")] and ok.data["hidden_component_datums"]
     shown = run(nx, "nx_capture_view", hide_sketches=False)
     assert shown.ok and len(calls) == 1 and "hidden_component_datums" not in shown.data
+
+
+def test_an_inline_look_with_a_size_is_the_fast_window_export():
+    """A capture for the agent to look at skips scaling and Studio (5 to 20 s live)."""
+    nx = display_nx()
+    look = run(nx, "nx_capture_view", width=800, height=500)
+    assert look.ok, look
+    assert look.data["image"]["inline"] and look.data["quality"] == "viewport"
+    assert any("window export" in w["message"] for w in look.warnings)
+    assert [c.kind for c in nx.captures] == ["viewport"]  # no Studio render

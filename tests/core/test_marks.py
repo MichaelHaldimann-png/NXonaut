@@ -89,6 +89,23 @@ def test_dropped_marks_get_the_reason_the_call_shows():
     assert "nx_tool, which saved and closed nothing" in s.warned[0][1]
 
 
+def test_a_view_call_that_drops_marks_and_clears_the_flag_saved_nothing():
+    """Live, NX 2512: a failed capture dropped every mark and the history said 'a save or a
+    part close'. A view call never saves, so the drop is NX's own and undo by deletion
+    still reaches back (a foreign cut, not the part's own)."""
+    s = Marks()
+    s.entry(1)
+    s.loaded[0].IsModified = True
+    seen = marks.watch(s)
+    s.live.clear()
+    s.loaded[0].IsModified = False
+    marks.settle(s, seen, spec("view", "nx_capture_view"), "op", tx(s))
+    entry = s.undo_history()[0]
+    assert entry["expired"] == "marks_dropped" and entry["expired_tool"] == "nx_capture_view"
+    assert not marks.own_cut(entry, entry.get("part_id"))
+    assert "nx_capture_view, which saved and closed nothing" in s.warned[0][1]
+
+
 def test_a_mark_drop_that_saved_nothing_is_never_the_parts_own_cut():
     entry = {"expired": "marks_dropped", "expired_by": "part_1", "part_id": "part_1"}
     assert not marks.own_cut(entry, "part_1") and marks.foreign_cut(entry, "part_1")

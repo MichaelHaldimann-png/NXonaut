@@ -154,12 +154,12 @@
   },
   "nx_create_fasteners": {
     "v2512": {
-      "checks": 25,
+      "checks": 24,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T09:43:07Z",
+      "recorded": "2026-12-24T10:58:31Z",
       "scenario": "acceptance/assembly/fasteners.json",
-      "scenario_sha256": "41d5fbe6edeaae69f486d576b0e1576baf99c64941c18fa1ebe9dabc270ee273",
-      "source_sha256": "11840446795295a53b2bf7f69e5a3d882bf221f48157d4dff64e2fb7e6304a21",
+      "scenario_sha256": "6dae93dbfcb1af616d26003410718d361911dd7ac3fd5abe7befb54a0f3c7cba",
+      "source_sha256": "ffd49f0e22ddd661b5da7de6b1b8f56b4a3255b0581d4a8e1dd2a5854afd1d90",
       "variants": []
     }
   },

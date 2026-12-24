@@ -195,7 +195,7 @@ def test_one_hole_through_two_plates_is_bolted(world):
     assert titles and any("nx_save_part" in w["message"] for w in ok.warnings)
     constraints = list(nx.assembly.positioner.Constraints)
     assert ok.data["constraints"] == len(constraints) == 8
-    assert nx.assembly.positioner.applied == 1  # one solve for all of them
+    assert nx.assembly.positioner.applied == 4  # one solve per part
     pairs = [tuple(r.GetMovableObject().Name for r in c.refs) for c in constraints]
     assert pairs[:4] == [("ISO7089_M8", "TOP"), ("ISO7089_M8", "TOP"),
                          ("ISO4762_M8X35", "TOP"), ("ISO4762_M8X35", "ISO7089_M8")]  # fmt: skip
@@ -319,7 +319,7 @@ def test_new_parts_are_the_agents_while_the_call_still_runs(world, monkeypatch):
     assert nx.session.Parts.Work is nx.asm
 
 
-def test_a_pattern_costs_one_solve_one_update_and_one_switch_per_new_part(world, monkeypatch):
+def test_a_pattern_costs_one_update_and_one_switch_per_new_part(world, monkeypatch):
     """What made four sets take 52 s in live NX 2512 was repeated per part or per step."""
     from tests.kit.kernel import KitServices
 
@@ -351,11 +351,13 @@ def test_a_pattern_costs_one_solve_one_update_and_one_switch_per_new_part(world,
     finally:
         catalogue.unregister("nx_create_fastener_step")
     assert ok.ok, ok
-    assert ok.data["constraints"] == 32 and nx.assembly.positioner.applied == 1
+    assert ok.data["constraints"] == 32
     assert switched == ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
-    # three new parts, one for all occurrences, one after the solve
-    assert len(updates) == 5
-    assert len(moving) == 1 and not moving[0] & {c.Name for c in other}
+    # three new parts, one for all occurrences, one after each of the 16 solves
+    assert len(updates) == 20, len(updates)
+    # one network per new part: NX moves a group as one rigid body (live NX 2512)
+    assert len(moving) == 16 and all(len(names) == 1 for names in moving)
+    assert not set().union(*moving) & {c.Name for c in other}
 
 
 def _save_and_forget(world, monkeypatch, names, root):

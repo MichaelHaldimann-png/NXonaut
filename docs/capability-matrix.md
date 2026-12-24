@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `55a78d2a2672dc724c0b3379cb9dcfcf8c7cbab25da6482b3437bfe196e097a4`.
+Canonical SHA-256 (catalogue evidence): `770e815671132f3d8e8a2d71ce1ab129f7aa130cfbeaf9154ecff4ffbab19bdc`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -80,7 +80,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_face_copy | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
 | nx_create_face_label | Native-tested | modeling | model | v2406: all variants; 8 checks in acceptance/modeling/sync_labels.json |
 | nx_create_face_paste | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
-| nx_create_fasteners | Native-tested | assembly | model | v2512: tested; 25 checks in acceptance/assembly/fasteners.json |
+| nx_create_fasteners | Native-tested | assembly | model | v2512: tested; 24 checks in acceptance/assembly/fasteners.json |
 | nx_create_features_from_body | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_fill_hole | Native-tested | freeform | model | v2406: all variants; 29 checks in acceptance/freeform/fill_hole.json |
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |

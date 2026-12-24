@@ -459,25 +459,31 @@ def _mates(tx, owners, placed: list[_Placed], joint: planner.Joint) -> list[tupl
 
 
 def _constrain(tx, rows) -> None:
-    """All constraints in one network, solved once. Only the new parts are its moving group:
-    without that NX moved a component without constraints of its own (live NX 2512)."""
+    """All constraints, one network per new part with that part alone as its moving group:
+    NX moves a group as one rigid body, so several parts in one group cannot all seat, and
+    without a group NX moved a component without constraints of its own (live NX 2512).
+    A solve takes about 10 ms."""
     kinds = tx.nx.Positioning.Constraint
     made = []
-    moving = list({int(row[1].Tag): row[1] for row in rows}.values())
-    with constraints.network(tx) as (positioner, net):
-        with native(default="NX_BUILD_FAILED"):
-            net.SetMovingGroup(moving)
-            net.NonMovingGroupGrounded = True
-            for kind, component, face, target, target_face in rows:
-                c = positioner.CreateConstraint(True)
-                c.ConstraintType = getattr(kinds.Type, constraints.TYPES[kind])
-                c.ConstraintAlignment = kinds.Alignment.InferAlign
-                axis = kind == "align_lock"
-                c.CreateConstraintReference(component, face, axis, False)
-                c.CreateConstraintReference(target, target_face, axis, False)
-                net.AddConstraint(c)
-                made.append(c)
-        constraints.solve(tx, net)
+    groups: dict[int, list] = {}
+    for row in rows:
+        groups.setdefault(int(row[1].Tag), []).append(row)
+    rows[:] = [row for group in groups.values() for row in group]  # as ``made``
+    for group in groups.values():
+        with constraints.network(tx) as (positioner, net):
+            with native(default="NX_BUILD_FAILED"):
+                net.SetMovingGroup([group[0][1]])
+                net.NonMovingGroupGrounded = True
+                for kind, component, face, target, target_face in group:
+                    c = positioner.CreateConstraint(True)
+                    c.ConstraintType = getattr(kinds.Type, constraints.TYPES[kind])
+                    c.ConstraintAlignment = kinds.Alignment.InferAlign
+                    axis = kind == "align_lock"
+                    c.CreateConstraintReference(component, face, axis, False)
+                    c.CreateConstraintReference(target, target_face, axis, False)
+                    net.AddConstraint(c)
+                    made.append(c)
+            constraints.solve(tx, net)
     bad = [i for i, c in enumerate(made) if not constraints.solved(tx, c)]
     if bad:
         fail(
