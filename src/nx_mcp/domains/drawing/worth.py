@@ -18,6 +18,7 @@ MANY = 15  # sizes of one view
 NEAR = 0.01  # of the view's extent: positions closer than this (and than 1 mm) are one
 SAME = 1e-3
 OUTER = 10.0  # sheet mm: a view's border stands about 7 mm out of what it shows
+EYE = 1.25  # of its bore: a smaller concentric circle is the bore's chamfer
 REST = 0.1  # of the view: a shorter line between two roundings is what they left over
 
 
@@ -66,6 +67,20 @@ def _rest(edge: dict, round_: Sequence[dict], reach: float) -> bool:
     )
 
 
+def _eyes(true: Sequence[dict], bores: Sequence[dict]) -> list[dict]:
+    """The outer edge of the eye around each bore, also where it is drafted: a diameter."""
+    out: list[dict] = []
+    for bore in bores:
+        around = [e for e in true if size_of(e) and e not in bores
+                  and math.dist(e["center"], bore["center"]) <= SAME
+                  and e["radius"] > EYE * bore["radius"]]  # fmt: skip
+        if around:
+            eye = max(around, key=lambda e: e["radius"])
+            if not any(eye["id"] == o["id"] for o in out):
+                out.append({**eye, "eye": True})
+    return out
+
+
 def choose(edges: Sequence[dict], bounds: Sequence[float] | None = None) -> Worth:
     """The rows of nx_list_view_edges to dimension. ``bounds``: the view's border."""
     true = [e for e in edges if not e.get("tangent")]
@@ -84,11 +99,7 @@ def choose(edges: Sequence[dict], bounds: Sequence[float] | None = None) -> Wort
         out.simplified = True
         walls = [e for e in true if not e.get("sloped")]
         bores = [e for e in walls if closed(e)]
-        out.sizes = bores + [
-            e for e in walls
-            if size_of(e) and not closed(e)
-            and any(math.dist(e["center"], b["center"]) <= SAME for b in bores)
-        ]  # fmt: skip
+        out.sizes = bores + _eyes(true, bores)
         out.positions = list(bores)
         for axis, across in ((0, "vertical"), (1, "horizontal")):
             lines = [e for e in true if e["type"] == "line" and e.get("orientation") == across

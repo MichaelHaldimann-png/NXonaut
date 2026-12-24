@@ -43,6 +43,8 @@ def test_a_shape_with_many_fillets_keeps_bores_and_outer_sizes():
     assert chosen.simplified
     assert {e["id"] for e in chosen.positions} == {"e:1", "e:2", "e:3", "e:4", "e:5", "e:6"}
     assert {e["id"] for e in chosen.sizes} == {"e:5", "e:6", "e:7"}  # the eye around a bore
+    eye = next(e for e in chosen.sizes if e["id"] == "e:7")
+    assert eye["eye"]  # its outer size is a diameter, drafted or not
     assert ("radius", 25.739) in chosen.left and ("radius", 16) not in chosen.left
 
 
@@ -70,6 +72,14 @@ def test_positions_closer_than_a_millimetre_are_one():
 def test_the_plan_of_a_view_names_what_it_left_out():
     plan = placing.plan_view("v:1", [0, 0, 100, 40], forged(), 1.0, near=1.0)
     assert plan.simplified and ("radius", 25.739) in plan.skipped
+    kinds = [r.arguments["kind"] for r in plan.radials]
+    assert kinds == ["diameter"] * 3  # the eye and both bores
+
+
+def test_the_chamfer_of_a_bore_is_not_its_eye():
+    rows = [*forged(), bore("e:80", 80, 20, 5.5, sloped=True), arc("e:81", 80, 20, 9, sloped=True)]
+    ids = {e["id"] for e in worth.choose(rows).sizes}
+    assert "e:81" in ids and "e:80" not in ids
 
 
 def test_the_rest_of_a_pocket_end_between_its_radii_is_no_size():

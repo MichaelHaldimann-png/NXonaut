@@ -19,7 +19,7 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Drawings of parts with fillets and drafts stay readable: edges where a fillet runs out
   smoothly get no dimension (they gave sizes like 0.055 or R25.739), positions closer than
   1 mm become one, and a view with more than 15 sizes on such a shape falls back to bores,
-  their distances and the overall sizes, and says so. `nx_list_view_edges` marks those edges, and
+  the eyes around them, their distances and the overall sizes, and says so. `nx_list_view_edges` marks those edges, and
   the drawing hides them. Equal deviations are written as one value, 110 ±0,02. `nx_check_drawing` also names
   leaders that run through a text, and tolerance frames can show a decimal comma (`comma`).
 - Fixed: surface symbols showed the bare triangle without their Ra value; setting a tolerance

@@ -249,6 +249,8 @@ def _circle(edge: dict) -> Circle:
         middle = [(edge["start"][i] + edge["end"][i]) / 2 for i in (0, 1)]
         if math.dist(middle, center) > SAME:
             along = _direction(center, middle)
+            if edge.get("eye"):  # more than half a circle: its gap is where the shank starts
+                along += 180
             out.angles = (along, along + 15, along - 15)
     return out
 
@@ -336,7 +338,7 @@ def plan_view(
     sizes: dict[tuple, list[dict]] = {}
     for e in chosen.sizes:
         if e["type"] == "circle" and "radius" in e:
-            key = (closed(e), round(e["radius"], 4), bool(e.get("threaded")))
+            key = (closed(e) or bool(e.get("eye")), round(e["radius"], 4), bool(e.get("threaded")))
             sizes.setdefault(key, []).append(e)
     for (whole, radius, threaded), same in sorted(
         sizes.items(), key=lambda s: (not s[0][0], -s[0][1], s[0][2])
