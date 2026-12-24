@@ -646,6 +646,11 @@ def nx_set_true_shading(
     state = _shade(tx, part, view, enabled, material=material, background=background,
                    shadows=shadows, reflections=reflections, environment=environment)  # fmt: skip
     tx.note_restore({"before": dict(before), "after": dict(state)})
+    if enabled:
+        worn = [name for item, name in part_materials(tx, part) if not is_decal(item)]
+        if worn:
+            tx.warn("NX_NOTE", f"True shading hides the part's materials ({', '.join(worn[:5])}) "
+                    "and shows object colours instead; enabled=false brings them back")  # fmt: skip
     state["marks_part_modified"] = not was_modified and bool(part.IsModified)
     return state
 

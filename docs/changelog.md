@@ -9,6 +9,7 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   as chrome, brushed steel, cast iron, rubber or red paint, by ref or by component name
   (`SCREW*`), with one look for the `rest`. The materials come from the library of the
   installed NX; components take them in the assembly, so their files stay unmodified.
+  `nx_set_true_shading` says when it hides them.
   `nx_set_visual_material` understands the same everyday words.
 - Studio pictures from several directions in one call: `nx_capture_studio_views` renders up to
   12 views (named directions, own directions, close-ups on components) in the Studio style, without

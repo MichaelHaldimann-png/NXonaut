@@ -54,6 +54,33 @@ def test_everyday_words_find_the_library_material(text, name):
     assert found is not None and found[0] == name
 
 
+def test_the_names_of_nx_2512_are_chosen_as_meant():
+    """The names an NX 2512 lists for these words (live, 2026-12-24)."""
+    metals = ["Chrome", "Iron", "Iron Cast G25", "Steel", "Steel Annealed", "Steel Mesh"]
+    metals += ["Steel Buff Polished", "Aluminum", "Aluminum A356", "Brass", "Brass Cartridge"]
+    brushed = ["Steel Aged", "Steel Brushed", "Steel Brushed 90", "Aluminum Sandblasted"]
+    paints = ["Paint Glossy Black", "Paint Satin Black", "Paint Glossy Green", "Car Paint Green"]
+    plastics = ["Plastic Black", "Plastic Molded Black", "Rubber Black", "Rubber Vulcanized Black"]
+    entries = [("Metals", n) for n in metals] + [("Metals-Brushed", n) for n in brushed]
+    entries += [("Paints", n) for n in paints] + [("Plastics", n) for n in plastics]
+    entries += [("Coatings-Platings", "Chrome Plating")]
+    meant = {
+        "chrome": "Chrome",
+        "black steel": "Paint Satin Black",
+        "polished steel": "Steel Buff Polished",
+        "brushed steel": "Steel Brushed",
+        "steel": "Steel",
+        "cast iron": "Iron Cast G25",
+        "cast aluminum": "Aluminum Sandblasted",
+        "aluminum": "Aluminum",
+        "brass": "Brass",
+        "green paint": "Paint Glossy Green",
+        "black plastic": "Plastic Black",
+        "rubber": "Rubber Black",
+    }
+    assert {look: look_names.find(look, entries)[0] for look in meant} == meant
+
+
 def test_a_look_the_library_lacks_is_not_guessed():
     entries = [("Metals", "Chrome Scratched"), ("Paints", "Copper Paint")]
     assert look_names.find("chrome", entries) is None
@@ -138,6 +165,16 @@ def test_true_shading_that_hides_the_looks_is_named():
     nx.work_view.shed = True
     out = run(nx, "nx_set_looks", looks=[{"look": "steel", "objects": [block.ref]}])
     assert out.ok and "nx_set_true_shading" in out.warnings[0]["message"]
+
+
+def test_true_shading_over_looks_is_named():
+    nx = looks_nx()
+    block = nx.block(1, 1, 1)
+    assert not run(nx, "nx_set_true_shading").warnings
+    assert run(nx, "nx_set_true_shading", enabled=False).ok
+    run(nx, "nx_set_looks", looks=[{"look": "steel", "objects": [block.ref]}])
+    out = run(nx, "nx_set_true_shading")
+    assert out.ok and "hides the part's materials (Steel)" in out.warnings[0]["message"]
 
 
 def test_undo_puts_the_previous_looks_back():
