@@ -21,7 +21,7 @@ from nx_mcp.kit import records
 from tests.kit import run
 from tests.kit.kernel import services
 from tests.unit.assembly.fakes import STATUS
-from tests.unit.assembly.round_parts import plate
+from tests.unit.assembly.support import plate
 
 GRID = [(-20, -20), (20, -20), (20, 20), (-20, 20)]
 

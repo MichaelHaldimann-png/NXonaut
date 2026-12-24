@@ -4,7 +4,7 @@ import pytest
 
 from tests.kit import run
 from tests.unit.assembly.fakes import STATUS
-from tests.unit.assembly.round_parts import Shape
+from tests.unit.assembly.support import Shape
 
 
 def shaft(seat=10.0, collar=14.0, fillet=0.0):
