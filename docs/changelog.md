@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 (unreleased)
+
+**Fixed**
+- NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
+  display and work part reads there ("Part file is not a .prt file"), which failed every
+  call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
+  activate instead, and a `.fem` or `.sim` loaded beside the `.prt` is never
+  picked as a modelling call's part.
+
 ## 1.5.0 (2026-12-24)
 
 **Whole jobs in one step.** Claude now builds a part, an assembly or a drawing in one call instead of dozens, and checks the result itself.
@@ -287,10 +296,6 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
-- NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
-  display and work part reads there ("Part file is not a .prt file"), which failed every
-  call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
-  activate instead.
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.
