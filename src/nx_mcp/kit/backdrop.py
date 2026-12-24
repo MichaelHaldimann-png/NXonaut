@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from nx_mcp.kit.capture import _bands, fit_png, read_png, write_png
+from nx_mcp.kit.capture import _bands, fit_png, middle, read_png, write_png
 
 CLEAR = re.compile(rb"\x00+")
 SOFT = re.compile(rb"[^\x00\xff]")
@@ -39,8 +39,7 @@ def image(path, width: int, height: int, *, scratch) -> list[bytes]:
         cut_w, cut_h = max(1, src_h * width // height), src_h
     else:
         cut_w, cut_h = src_w, max(1, src_w * height // width)
-    left, top = (src_w - cut_w) // 2, (src_h - cut_h) // 2
-    rows = [r[left * channels : (left + cut_w) * channels] for r in rows[top : top + cut_h]]
+    rows = middle(src_w, src_h, channels, rows, cut_w, cut_h)
     if channels == 4:
         rows = [_without_alpha(r) for r in rows]
     if cut_w > width and cut_h > height:  # averaged down, so a photo does not flicker
@@ -75,13 +74,13 @@ def _without_alpha(row: bytes) -> bytes:
 
 
 def behind(path, backdrop: list[bytes]) -> None:
-    """Put the RGB rows ``backdrop`` behind the RGBA PNG at ``path``, in place. ValueError
-    when the PNG has no transparency or another size."""
+    """Put the RGB rows ``backdrop`` behind the RGBA PNG at ``path``, in place; a larger
+    PNG is cut to its middle. ValueError when it has no transparency or is smaller."""
     width, height, channels, rows = read_png(path)
     if channels != 4:
         raise ValueError("the picture has no transparent background")
-    if len(backdrop) != height or len(backdrop[0]) != 3 * width:
-        raise ValueError("the background has another size than the picture")
+    rows = middle(width, height, channels, rows, len(backdrop[0]) // 3, len(backdrop))
+    width, height = len(backdrop[0]) // 3, len(backdrop)
     out = []
     for row, back in zip(rows, backdrop, strict=True):
         alpha = row[3::4]

@@ -602,7 +602,7 @@ Propagate prototype edits through the assembly and its documentation. Solves the
 
 **Studio views** · effect `view` · NX 2406: untested (refused in production)
 
-Studio pictures of the shown model from several directions in one call, with the materials of nx_set_looks. The camera and style come back. One picture: nx_capture_view.
+Studio pictures of the shown model from several directions in one call, with the materials of nx_set_looks. Camera and style come back. One: nx_capture_view.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -613,6 +613,7 @@ Studio pictures of the shown model from several directions in one call, with the
 | `background` | `white` \| `black` \| `transparent` \| `original` \| `color` \| `gradient` | optional | gradient: of color, else gray |
 | `color` | array[3] of number | optional | RGB 0..1 or 0..255 |
 | `background_image` | string | optional | Own picture, cropped to fill |
+| `edges` | boolean | `false` |  |
 | `lighting` | integer | optional |  |
 
 ### `nx_capture_view`

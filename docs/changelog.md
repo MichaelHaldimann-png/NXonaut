@@ -11,7 +11,8 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   installed NX; components take them in the assembly, so their files stay unmodified.
   `nx_set_visual_material` understands the same everyday words.
 - Studio pictures from several directions in one call: `nx_capture_studio_views` renders up to
-  12 views (named directions, own directions, close-ups on components) in the Studio style, on a plain
+  12 views (named directions, own directions, close-ups on components) in the Studio style, without
+  edge lines and view triad, lit from all sides and with fine facets, on a plain
   colour, a gradient or an own PNG image, and puts the engineer's camera and style back.
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,

@@ -1,6 +1,7 @@
 """``nx_capture_studio_views``: Studio pictures from several directions in one call.
 
-The Studio style is switched on once for the whole series, datums, sketches and constraint
+The Studio style (``kit.studio.photo``: no edge lines or triad, fine facets, light from all
+sides) is switched on once for the whole series, datums, sketches and constraint
 symbols are hidden once, then each view is aimed, fitted (to all shown bodies, or to the
 components or objects of a close-up) and rendered at the exact size. A colour background is
 NX's own; a gradient or the engineer's image is put behind a transparent render
@@ -27,7 +28,7 @@ from nx_mcp.core.types import Doc, Items, PathTo, Range, RefTo, Text, Vec3, forb
 from nx_mcp.domains.display.capture import Rgb, natural_background
 from nx_mcp.domains.display.common import targets
 from nx_mcp.domains.display.looks import HIDDEN_NOTE, component_bodies
-from nx_mcp.kit import backdrop, capture, display, files, parts
+from nx_mcp.kit import backdrop, display, files, parts, studio
 
 Direction = Literal[
     "isometric", "isometric_back", "trimetric", "front", "back", "left", "right", "top", "bottom"
@@ -105,17 +106,6 @@ def _backdrop(tx, background, color, image, size):
     return name, rgb, None
 
 
-def _behind(path, rows) -> None:
-    try:
-        backdrop.behind(path, rows)
-    except ValueError as error:
-        fail(
-            "NX_CAPTURE_FAILED",
-            f"The background could not be put behind the picture: {error}",
-            hint="Use background white, black or color, which NX paints itself",
-        )
-
-
 def _file_part(text) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "_", text).strip("_") or "view"
 
@@ -172,10 +162,11 @@ def nx_capture_studio_views(
     color: Rgb | None = None,
     background_image: Annotated[str, PathTo("read", ".png"), Doc("Own picture, cropped to fill")]
     | None = None,
+    edges: bool = False,
     lighting: Annotated[int, Range(ge=1, le=5)] | None = None,
 ) -> StudioData:
     """Studio pictures of the shown model from several directions in one call, with the
-    materials of nx_set_looks. The camera and style come back. One picture: nx_capture_view."""
+    materials of nx_set_looks. Camera and style come back. One: nx_capture_view."""
     shots: list[Shot] = views or [{"view": name} for name in DEFAULT]
     aims = [_direction(shot, f"/views/{i}") for i, shot in enumerate(shots)]
     native_background, rgb, rows = _backdrop(
@@ -211,18 +202,23 @@ def nx_capture_studio_views(
     temps = [tx.files.stage(target / f"{name}.png") for name in names]
     seconds: list[float] = []
     tx.display.keep_camera()
-    with _clutter_hidden(tx, part, view), capture.studio_look(tx, lighting):
+    with (
+        _clutter_hidden(tx, part, view),
+        studio.photo(tx, part, view, edges=edges, lighting=lighting) as skipped,
+    ):
+        aspect = studio.window_aspect(tx, tx.files.folder)
         for (_name, rotation), objects, temp in zip(aims, focus, temps, strict=True):
             tx.checkpoint()
             start = time.perf_counter()
             now = display.camera(tx, view)
             display.set_camera(tx, view, rotation, now["origin"], now["scale"])
             display.fit(tx, view, objects)
-            capture.studio_png(tx, temp, width, height, style=None,
-                               background=native_background, color=rgb)  # fmt: skip
-            if rows is not None:
-                _behind(temp, rows)
+            studio.frame(tx, view, width, height, aspect)
+            studio.render(tx, temp, width, height, aspect,
+                          background=native_background, color=rgb, rows=rows)  # fmt: skip
             seconds.append(round(time.perf_counter() - start, 2))
+    if skipped:
+        tx.warn("NX_NOTE", f"This NX did not take: {', '.join(skipped)}")
     tx.display.restore()
     published = tx.files.publish()
     tx.outcome = "not_applicable"  # nothing in NX changed: reported like a read

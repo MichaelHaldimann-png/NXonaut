@@ -16,6 +16,7 @@ visual materials (see ``visual``): a note says so when it is on.
 from __future__ import annotations
 
 import fnmatch
+import time
 from typing import Annotated, Any, TypedDict
 
 from nx_mcp.core.catalogue import restorer, tool
@@ -57,6 +58,7 @@ class LookRow(TypedDict):
     material: str
     category: str | None
     objects: Annotated[int, Doc("Bodies and faces that carry it")]
+    seconds: Annotated[float, Doc("NX's time to load and assign the material")]
 
 
 class LooksData(TypedDict):
@@ -126,23 +128,28 @@ def _plan(tx, looks, rest) -> tuple[list[dict], dict[int, tuple[Any, int]]]:
 
 def _row(tx, look, field) -> dict:
     name, category = visual.resolve_material(tx, look, field=field)
-    return {"look": look, "material": name, "category": category, "objects": 0}
+    return {"look": look, "material": name, "category": category, "objects": 0, "seconds": 0.0}
 
 
-def _assign(tx, groups: dict[str | None, list]) -> None:
-    """Assign each material to its objects (None removes theirs) and read all back."""
+def _assign(tx, groups: dict[str | None, list]) -> dict[str | None, float]:
+    """Assign each material to all its objects in one NX call (None removes theirs), read
+    all back and return the seconds per material."""
     collection = tx.part.VisualMaterialCollection
+    seconds: dict[str | None, float] = {}
     for name, objs in groups.items():
         tx.checkpoint()
+        start = time.perf_counter()
         with native(default="NX_BUILD_FAILED"):
             if name is None:
                 collection.RemoveMaterial(objs)
             else:
                 collection.AssignMaterial(collection.CreateMaterial(name)[0], objs)
+        seconds[name] = round(time.perf_counter() - start, 2)
     for name, objs in groups.items():
         for obj in objs:
             got = visual.own_material(tx, obj)
             readback.expect(got == name, "visual_material", tag=int(obj.Tag), material=got)
+    return seconds
 
 
 @tool(
@@ -202,7 +209,9 @@ def nx_set_looks(
     for obj, i in wanted.values():
         groups.setdefault(rows[i]["material"], []).append(obj)
         rows[i]["objects"] += 1
-    _assign(tx, groups)
+    seconds = _assign(tx, groups)
+    for row in rows:
+        row["seconds"] = seconds.get(row["material"], 0.0)
     tx.note_restore({"rows": before})
     if hidden:
         tx.warn("NX_NOTE", HIDDEN_NOTE)

@@ -2,14 +2,57 @@
 
 from __future__ import annotations
 
-from nx_mcp.kit import backdrop, capture, display, files
+from types import SimpleNamespace as NS
+
+from nx_mcp.kit import backdrop, capture, display, files, studio
 from tests.kit import run
 from tests.kit.kernel import services
+from tests.unit.display import support
 from tests.unit.display.fakes import STYLES, show_sheet
-from tests.unit.display.support import visual_nx
 
 
-def test_the_default_series_restores_camera_and_style():
+def visual_nx():
+    """A part whose NX has the photo preferences (``kit.studio``)."""
+    nx = support.visual_nx()
+    nx.regenerated = []
+    view = nx.work_view
+    view.TriadVisibility = True
+    view.VisualizationVisualPreferences = NS(ShadedEdgeStyle="edges")
+    view.UseSceneLights = lambda: setattr(view, "scene_lit", True)
+    view.Regenerate = lambda: None
+    nx.part.Preferences = NS(
+        ShadeVisualization=NS(
+            ShadedViewTolerance="standard",
+            RegenerateShadedViewsFromToleranceChange=lambda: nx.regenerated.append(1),
+        )
+    )
+    nx.nx.Preferences = NS(
+        ViewVisualizationVisual=NS(ShadedEdgeStyleType=NS(NotSet="none")),
+        PartVisualizationShade=NS(ShadedViewToleranceType=NS(Extrafine="extra", Fine="fine")),
+    )
+    return nx
+
+
+def real_studio(monkeypatch, seen=None):
+    """Studio writes a real opaque white PNG after the fake builder ran."""
+    real = capture.studio_png
+
+    def render(tx, path, width, height, **options):
+        size = real(tx, path, width, height, **options)
+        capture.write_png(path, width, height, 3, [b"\xff" * (3 * width)] * height)
+        if seen is not None:
+            seen.append((width, height))
+        return size
+
+    monkeypatch.setattr(capture, "studio_png", render)
+
+
+def studio_captures(nx):
+    return [c for c in nx.captures if c.kind == "studio"]
+
+
+def test_the_default_series_restores_camera_and_style(monkeypatch):
+    real_studio(monkeypatch)
     nx = visual_nx()
     nx.block(10, 20, 30)
     nx.work_view.RenderingStyle = STYLES.Shaded
@@ -25,13 +68,14 @@ def test_the_default_series_restores_camera_and_style():
     ]
     for row in out.data["pictures"]:
         assert files.png_size(services(nx).root / row["path"]) == (1600, 1000)
-    assert [c.kind for c in nx.captures] == ["studio"] * 4
+    assert len(studio_captures(nx)) == 4
     assert nx.work_view.RenderingStyle == STYLES.Shaded
     assert nx.camera["scale"] == 1.0  # the engineer's camera came back
     assert not plane.IsBlanked
 
 
 def test_each_view_is_aimed_and_a_close_up_fits_its_objects(monkeypatch):
+    real_studio(monkeypatch)
     nx = visual_nx()
     nx.block(10, 20, 30)
     small = nx.block(1, 1, 1)
@@ -60,7 +104,8 @@ def test_each_view_is_aimed_and_a_close_up_fits_its_objects(monkeypatch):
     assert again.error["code"] == "NX_ALREADY_EXISTS" and again.error["field"] == "/folder"
 
 
-def test_true_shading_is_named_and_mistakes_are_refused():
+def test_true_shading_is_named_and_mistakes_are_refused(monkeypatch):
+    real_studio(monkeypatch)
     nx = visual_nx()
     nx.block(1, 1, 1)
     both = run(nx, "nx_capture_studio_views", views=[{"view": "top", "view_from": [1, 0, 0]}])
@@ -104,6 +149,7 @@ def test_an_own_image_fills_the_background(monkeypatch):
     render = transparent_studio(monkeypatch)
     root = services(nx).root
     png(root / "sky.png", 900, 300, (0, 0, 255))
+    monkeypatch.setattr(studio, "window_aspect", lambda *_a: 200 / 128)
     size = {"width": 200, "height": 128}
     out = run(nx, "nx_capture_studio_views", views=[{}], background_image="sky.png", **size)
     assert out.ok, out
@@ -118,6 +164,7 @@ def test_a_gradient_gets_darker_downwards_and_a_colour_is_left_to_nx(monkeypatch
     nx = visual_nx()
     nx.block(1, 1, 1)
     render = transparent_studio(monkeypatch)
+    monkeypatch.setattr(studio, "window_aspect", lambda *_a: 2.0)
     out = run(nx, "nx_capture_studio_views", views=[{}], background="gradient", color=[0, 0, 255])
     assert out.ok, out
     rows = capture.read_png(services(nx).root / out.data["pictures"][0]["path"])[3]
@@ -148,3 +195,54 @@ def test_an_image_is_cropped_to_the_aspect_and_scaled(tmp_path):
         assert (len(rows[0]) // 3, len(rows)) == size
         assert set(rows) == {b"\0\xff\0" * size[0]}
     assert not (tmp_path / "s.png").exists()
+
+
+def test_the_window_shape_leaves_no_bands(monkeypatch):
+    """NX letterboxes to the window's aspect: a covering picture is rendered and cut."""
+    nx = visual_nx()
+    nx.block(1, 1, 1)
+    sizes = []
+    real_studio(monkeypatch, sizes)
+    scales = []
+    real = studio.render
+    monkeypatch.setattr(
+        studio, "render", lambda *a, **k: (scales.append(nx.work_view.Scale), real(*a, **k))
+    )
+    for aspect, zoom in ((2.0, 0.8), (1.0, 0.625), (1.6, 1.0)):
+        monkeypatch.setattr(studio, "window_aspect", lambda *_a, a=aspect: a)
+        out = run(nx, "nx_capture_studio_views", views=[{}])
+        assert out.ok, out
+        width, height = sizes[-1]
+        assert width >= 1600 and height >= 1000 and abs(width / height - aspect) < 0.01
+        assert files.png_size(services(nx).root / out.data["pictures"][0]["path"]) == (1600, 1000)
+        assert round(scales[-1] / 2.5, 3) == zoom
+
+
+def test_photo_settings_are_on_for_the_picture_and_come_back(monkeypatch):
+    nx = visual_nx()
+    nx.block(1, 1, 1)
+    real_studio(monkeypatch)
+    view, seen = nx.work_view, []
+    prefs, shade = view.VisualizationVisualPreferences, nx.part.Preferences.ShadeVisualization
+    real = studio.render
+
+    def render(*args, **kwargs):
+        seen.append((view.TriadVisibility, prefs.ShadedEdgeStyle, shade.ShadedViewTolerance))
+        real(*args, **kwargs)
+
+    monkeypatch.setattr(studio, "render", render)
+    assert run(nx, "nx_capture_studio_views", views=[{}]).ok
+    assert run(nx, "nx_capture_studio_views", views=[{}], edges=True).ok
+    assert seen == [(False, "none", "extra"), (False, "edges", "extra")]
+    assert view.scene_lit and len(nx.regenerated) == 4
+    assert (view.TriadVisibility, prefs.ShadedEdgeStyle) == (True, "edges")
+    assert shade.ShadedViewTolerance == "standard"
+
+
+def test_settings_this_nx_lacks_are_named_and_the_picture_is_made(monkeypatch):
+    nx = support.visual_nx()
+    nx.block(1, 1, 1)
+    real_studio(monkeypatch)
+    out = run(nx, "nx_capture_studio_views", views=[{}])
+    assert out.ok, out
+    assert "edges off" in out.warnings[0]["message"] and "facets" in out.warnings[0]["message"]

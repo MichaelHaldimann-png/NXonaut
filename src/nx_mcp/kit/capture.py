@@ -307,6 +307,20 @@ def write_png(path, width: int, height: int, channels: int, rows) -> None:
     )
 
 
+def middle(width: int, height: int, channels: int, rows, new_w: int, new_h: int) -> list[bytes]:
+    """The middle ``new_w`` x ``new_h`` of PNG rows; ValueError when they are smaller."""
+    if width < new_w or height < new_h:
+        raise ValueError(f"the picture is {width}x{height}, smaller than {new_w}x{new_h}")
+    left, top = (width - new_w) // 2 * channels, (height - new_h) // 2
+    return [r[left : left + new_w * channels] for r in rows[top : top + new_h]]
+
+
+def crop_png(path, width: int, height: int) -> None:
+    """Cut the PNG at ``path`` to its middle ``width`` x ``height``, in place."""
+    old_w, old_h, channels, rows = read_png(path)
+    write_png(path, width, height, channels, middle(old_w, old_h, channels, rows, width, height))
+
+
 def _bands(source: int, target: int) -> list[tuple[int, int]]:
     """``[(start, stop)]`` of the source pixels each of ``target`` output pixels averages."""
     out = []
