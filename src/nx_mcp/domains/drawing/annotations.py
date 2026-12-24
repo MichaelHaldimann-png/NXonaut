@@ -61,10 +61,12 @@ from nx_mcp.kit import args, builders, curve, drawing, facts, geom, readback, re
 
 MAX_LINES = 50
 MAX_RA = 1000.0  # um
+# The Modifier types draw the line that carries the texts; the plain ones (used until
+# 2026-12-24) store a value and show the bare triangle without it.
 FINISHES = {
-    "any": "Basic",
-    "required": "MaterialRemovalRequired",
-    "prohibited": "MaterialRemovalProhibited",
+    "any": "Modifier",
+    "required": "ModifierMaterialRemovalRequired",
+    "prohibited": "ModifierMaterialRemovalProhibited",
 }
 WELDS = {"fillet": "Fillet", "square_butt": "SquareButt", "v_butt": "VButt"}
 SIDES = {"arrow": ("arrow",), "other": ("other",), "both": ("arrow", "other")}

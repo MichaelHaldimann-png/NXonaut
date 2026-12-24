@@ -1082,7 +1082,7 @@ Create GD&T as PMI on faces, or as a drafting annotation with a leader to view g
 | `object` | Ref | optional | Ref: edge/face |
 | `origin` | array[2] of number | optional | [x, y] on the sheet, sheet units |
 | `letter` | string | optional |  |
-| `frame` | object {characteristic, tolerance, datums, material, zone, common_datum, datum_material, projected_height, tangent_plane, free_state} | optional |  |
+| `frame` | object {characteristic, tolerance, datums, material, zone, datum_material, projected_height, tangent_plane, free_state} | optional |  |
 | `target` | object {type, index, diameter, inner_diameter, width, height} | optional |  |
 
 ### `nx_create_hatch`

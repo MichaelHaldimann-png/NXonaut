@@ -25,18 +25,21 @@ NX 2406 findings encoded here:
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated, Literal, TypedDict
 
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import (
+    REF_PATTERN,
     Doc,
     FaceRef,
     Items,
     Length,
     Point3,
     Range,
+    RefKind,
     RefTo,
     SheetPoint,
     Text,
@@ -111,6 +114,12 @@ Modifier = Literal["mmc", "lmc", "rfs"]
 MAX_TOLERANCE = 10000.0
 
 
+LETTERS = r"^[A-Za-z]{1,3}(-[A-Za-z]{1,3})?$"
+DatumArg = (
+    Annotated[str, Text(128, REF_PATTERN), RefKind("annotation")] | Annotated[str, Text(7, LETTERS)]
+)
+
+
 class _Frame(TypedDict):
     characteristic: Characteristic
     tolerance: Length
@@ -118,13 +127,12 @@ class _Frame(TypedDict):
 
 class FrameSpec(_Frame, total=False):
     datums: Annotated[
-        list[Annotated[str, RefTo("annotation")]],
+        list[DatumArg],
         Items(1, 3),
-        Doc("Datum symbol refs from datum_feature or view_datum_feature, primary first"),
+        Doc("Letters of datum symbols made before (A, common: A-B) or their refs, primary first"),
     ]
     material: Modifier
     zone: Literal["diameter", "spherical_diameter", "square"]
-    common_datum: Annotated[bool, Doc("The first two datums form one common datum, A-B")]
     datum_material: Annotated[list[Literal["none", "mmc", "lmc", "rfs"]], Items(1, 3)]
     projected_height: Length
     tangent_plane: bool
@@ -210,10 +218,6 @@ def check_frame(frame, field="/frame"):
              field=f"{field}/material")  # fmt: skip
     if datums:
         args.distinct(f"{field}/datums", datums, "datums")
-    if frame.get("common_datum"):
-        if len(datums) < 2:
-            fail("NX_INVALID_ARGUMENT", "A common datum takes two datums", field=f"{field}/datums")
-        datums = datums[1:]  # the two stand in one compartment
     material = frame.get("datum_material")
     if material is not None and len(material) != len(datums):
         fail("NX_INVALID_ARGUMENT", "Give one datum_material per datum",
@@ -224,6 +228,9 @@ def _letters(tx, refs):
     """Datum letters of PMI datum feature symbols (needs the PMI datum license)."""
     letters = []
     for i, ref in enumerate(refs):
+        if re.match(LETTERS, ref):
+            letters.append(_known(tx, ref, f"/frame/datums/{i}", pmi=True))
+            continue
         obj = select.resolve(tx, ref, "annotation", field=f"/frame/datums/{i}", work_part=True)
         if not _is(tx, obj, "Datum"):
             fail("NX_WRONG_KIND", "datums must be datum feature symbols",
@@ -232,11 +239,25 @@ def _letters(tx, refs):
     return letters
 
 
-def _compartments(frame, letters):
-    """The datum compartments of a frame: a common datum joins the first two letters."""
-    if frame.get("common_datum"):
-        return ["-".join(letters[:2]), *letters[2:]]
-    return letters
+def _known(tx, given, field, pmi=False) -> str:
+    """``given`` (``A`` or a common datum ``A-B``) in capitals when the part has a datum
+    symbol for each letter."""
+    wanted = given.upper()
+    there = []
+    for obj in getattr(tx.part, "Gdts", None) or []:
+        if _is(tx, obj, "DraftingDatum") and not pmi:
+            datums = tx.part.Annotations.Datums
+            with builders.build(tx, datums.CreateDraftingDatumFeatureSymbolBuilder, obj) as r:
+                there.append(str(r.Letter).upper())
+        elif _is(tx, obj, "Datum"):
+            there.append(_pmi_letter(tx, obj, field).upper())
+    for letter in wanted.split("-"):
+        if letter not in there:
+            fail("NX_NOT_FOUND", f"The part has no datum symbol {letter}", field=field,
+                 hint="Make it first: nx_create_gdt "
+                 + ("datum_feature" if pmi else "view_datum_feature"),
+                 details={"letters": sorted(set(there))})  # fmt: skip
+    return wanted
 
 
 def _pmi_letter(tx, obj, field):
@@ -467,7 +488,7 @@ def _create(tx, annotations, kind, letter, frame, targets, position):
             b.Letter = letter
             obj = _commit(tx, b, targets, position)
     else:
-        letters = _compartments(frame, _letters(tx, frame.get("datums") or []))
+        letters = _letters(tx, frame.get("datums") or [])
         factory = annotations.CreatePmiFeatureControlFrameBuilder
         with builders.build(tx, factory, None) as b:
             _configure_frame(tx, b, frame, letters)
@@ -484,6 +505,9 @@ def _drafting_letters(tx, refs):
     datums = tx.part.Annotations.Datums
     for i, ref in enumerate(refs):
         field = f"/frame/datums/{i}"
+        if re.match(LETTERS, ref):
+            letters.append(_known(tx, ref, field))
+            continue
         obj = select.resolve(tx, ref, "annotation", field=field, work_part=True)
         if _is(tx, obj, "DraftingDatum"):
             with builders.build(tx, datums.CreateDraftingDatumFeatureSymbolBuilder, obj) as r:
@@ -585,7 +609,6 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
         drawing.check_on_sheet(sheet, origin, "/origin")
         obj = geometry(tx, obj_ref, ("edge", "face"), "/object")
         letters = _drafting_letters(tx, frame.get("datums") or []) if frame else []
-        letters = _compartments(frame or {}, letters)
     annotations = tx.part.Annotations
     if kind == "view_fcf":
         factory, what = annotations.CreateDraftingFeatureControlFrameBuilder, "frame"

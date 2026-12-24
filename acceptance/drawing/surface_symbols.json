@@ -278,10 +278,8 @@
      "characteristic": "parallelism",
      "tolerance": 0.02,
      "datums": [
-      "$dA.data.annotation.id",
-      "$dB.data.annotation.id"
-     ],
-     "common_datum": true
+      "A-B"
+     ]
     }
    },
    "expect": {

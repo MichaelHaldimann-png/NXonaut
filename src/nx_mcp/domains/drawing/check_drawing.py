@@ -399,7 +399,7 @@ class Sheet:
                 if "diameter" in row:
                     sizes.setdefault(("diameter", round(row["diameter"], 3)), []).append(
                         (tag, edge, row))  # fmt: skip
-                elif row["type"] == "circle" and "radius" in row:
+                elif row["type"] == "circle" and "radius" in row and not row.get("tangent"):
                     whole = math.dist(row["start"], row["end"]) <= 1e-6
                     key = ("diameter", 2 * row["radius"]) if whole else ("radius", row["radius"])
                     sizes.setdefault((key[0], round(key[1], 3)), []).append((tag, edge, row))
@@ -424,8 +424,9 @@ class Sheet:
         """The outer lengths of the views where straight edges end them."""
         out: list[dict] = []
         for tag, rows in self.flat.items():
-            ends = [r for _e, r in rows if r["type"] == "line"]
+            ends = [r for _e, r in rows if r["type"] == "line" and not r.get("tangent")]
             round_ = [r for _e, r in rows if r["type"] != "line"]
+            smooth = [r for _e, r in rows if r["type"] == "line" and r.get("tangent")]
             for i in (0, 1):
                 values = [p[i] for r in ends for p in (r["start"], r["end"])]
                 if not values:
@@ -433,8 +434,9 @@ class Sheet:
                 low, high = min(values), max(values)
                 reach = [r["center"][i] + s * math.dist(r["center"], r["start"])
                          for r in round_ for s in (-1, 1)]  # fmt: skip
+                reach += [r[k][i] for r in smooth for k in ("start", "end")]
                 if any(v < low - 1e-6 or v > high + 1e-6 for v in reach):
-                    continue  # rounded there: its arcs are dimensioned
+                    continue  # rounded there: its arcs are dimensioned, or nothing is
                 size = round((high - low) / self.scales[tag], 3)
                 if size > SAME and not any(abs(v - size) <= SAME for v in given):
                     out.append({"kind": "overall", "size": size, "view": self._view(tag)})

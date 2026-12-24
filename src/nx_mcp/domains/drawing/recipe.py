@@ -53,6 +53,7 @@ class Report:
     dimensions: list[dict] = field(default_factory=list)  # id, kind, value, tolerance
     notes: list[str] = field(default_factory=list)  # ids of the notes and symbols it made
     marks: list[dict] = field(default_factory=list)  # id, kind, surface
+    skipped: set[tuple[str, float]] = field(default_factory=set)  # sizes left out on purpose
     taken: list[list[float]] = field(default_factory=list)  # sheet rectangles in use
     checked: bool = False  # the finished sheet was looked at
 
@@ -205,10 +206,11 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         placing.plan_view(
             v["id"], v["details"]["bounds"], edges[v["id"]], scales[v["id"]] * part_mm,
             axes[v["id"]], faced=faced, tolerances=run.inputs.get("tolerances") or [],
-            blocked=beside[v["id"]],
+            blocked=beside[v["id"]], near=scales[v["id"]],
         )
         for v in todo
     ]  # fmt: skip
+    run.skipped = {s for p in plans for s in p.skipped}
     wanted = yield from _wanted_marks(run, plans, edges)
     if own:
         views = yield from _arrange(run, sheet, views, plans, wanted)
@@ -230,8 +232,23 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     if left_out:
         run.problem(f"Left out: {counted(left_out, 'position or diameter', 'positions or diameters')}"
                     ", too many for one view")  # fmt: skip
+    if any(p.simplified for p in plans):
+        _simplified(run)
     yield from _tolerances(run)
     yield from _place_marks(run, wanted, plans, edges, size)
+
+
+def _simplified(run: Report) -> None:
+    """Say that a view shows only its main sizes, and which overall sizes have no edge."""
+    given = [d["value"] for d in run.dimensions if d.get("value") is not None]
+    part_mm = 25.4 if run.inputs.get("units") == "in" else 1.0
+    open_ = [e / part_mm for e in run.inputs.get("extents") or []
+             if not any(abs(v * part_mm - e) <= 1.0 for v in given)]  # fmt: skip
+    text = ("A shape with many fillets or drafts: only its bores, their distances and outer "
+            "sizes are dimensioned. Add what its function needs")  # fmt: skip
+    if open_:
+        text += "; overall sizes without a straight edge: " + ", ".join(f"{v:.4g}" for v in open_)
+    run.problem(text)
 
 
 def _comma(run: Report) -> bool:
@@ -266,17 +283,14 @@ def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
     inside = [plan.BINDING + 2, plan.FRAME + 2, size[0] - plan.FRAME - 2, size[1] - plan.FRAME - 2]
     views = {p.view: p for p in plans}
     used: dict[str, list[symbols.Placed]] = {}
-    datums: dict[str, str] = {}
+    datums: set[str] = set()
     before = len(run.marks)
     for mark in wanted:
         what = f"{symbols.name(run.inputs['surfaces'][mark.surface])}: {mark.kind}"
         call = dict(mark.call)
-        if mark.kind == "frame":
-            asked = _frame(call["frame"], datums)
-            if asked is None:
-                run.problem(f"{what} left out, its datum is missing")
-                continue
-            call["frame"] = asked
+        if any(x not in datums for x in mark.letters):
+            run.problem(f"{what} left out, its datum is missing")
+            continue
         moved = views[mark.view]
         drawn = [(e["start"], e["end"]) for e in edges[mark.view] if e["type"] == "line"]
         placed = symbols.place(mark, moved.box, [_moved(s, moved) for s in drawn], run.taken,
@@ -296,7 +310,7 @@ def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
         if ref is None:
             continue
         if mark.kind == "datum":
-            datums[mark.call["letter"]] = ref
+            datums.add(mark.call["letter"])
         run.notes.append(ref)
         run.marks.append({"id": ref, "kind": mark.kind,
                           "surface": symbols.name(run.inputs["surfaces"][mark.surface])})  # fmt: skip
@@ -323,19 +337,6 @@ def _settle(ref: str, origin, got, wanted, title: str) -> Recipe:
         spot = [round(o + d, 3) for o, d in zip(origin, off, strict=True)]
         asked = {"annotation": ref, "position": spot}
         yield Step("nx_edit_annotation", asked, title, optional=True)
-
-
-def _frame(frame: dict, datums: dict[str, str]) -> dict | None:
-    """The ``frame`` of nx_create_gdt: datum letters become the symbols' refs."""
-    letters = symbols.used_letters(frame)
-    if any(x not in datums for x in letters):
-        return None
-    out = {k: v for k, v in frame.items() if k != "datums"}
-    if letters:
-        out["datums"] = [datums[x] for x in letters]
-    if any("-" in d for d in frame.get("datums") or []):
-        out["common_datum"] = True
-    return out
 
 
 def _general_finish(run: Report, sheet: dict) -> Recipe:
@@ -590,18 +591,22 @@ def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
         return
     drawing_own = own and not run.inputs.get("assembly")
     changed = added = 0
-    if drawing_own:
-        for want in found.get("missing", []):
-            if "edge" not in want:
-                continue
-            asked = {"view": want["view"], "kind": want["kind"], "first": want["edge"]}
-            made = yield Step("nx_create_drawing_dimension", asked, title, optional=True)
-            if made is not None and made.get("dimension"):
-                row = made["dimension"]
-                run.dimensions.append(
-                    {"id": row.get("id"), "kind": want["kind"], "value": row.get("value")}
-                )
-                added += 1
+
+    def missing() -> list[dict]:
+        rows = found.get("missing", []) if drawing_own else []
+        return [m for m in rows if (m["kind"], round(m["size"], 3)) not in run.skipped]
+
+    for want in missing():
+        if "edge" not in want:
+            continue
+        asked = {"view": want["view"], "kind": want["kind"], "first": want["edge"]}
+        made = yield Step("nx_create_drawing_dimension", asked, title, optional=True)
+        if made is not None and made.get("dimension"):
+            row = made["dimension"]
+            run.dimensions.append(
+                {"id": row.get("id"), "kind": want["kind"], "value": row.get("value")}
+            )
+            added += 1
     if added:  # the new texts need a place as well
         found = (yield look) or found
     mine = {d["id"] for d in run.dimensions} | set(run.notes)
@@ -624,10 +629,9 @@ def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
     if others:
         run.problem(f"{counted(others, 'fault')} on what was there before: nx_check_drawing "
                     "lists them")  # fmt: skip
-    if drawing_own:
-        for want in found.get("missing", []):
-            sign = {"diameter": "⌀", "radius": "R"}.get(want["kind"], "")
-            run.problem(f"Missing size: {sign}{want['size']:g}")
+    for want in missing():
+        sign = {"diameter": "⌀", "radius": "R"}.get(want["kind"], "")
+        run.problem(f"Missing size: {sign}{want['size']:g}")
     if found.get("unread"):
         run.problem(f"{counted(found['unread'], 'dimension')} without a position from NX: look "
                     "at the sheet once")  # fmt: skip
@@ -643,6 +647,7 @@ def draw_sheet(run: Report) -> Generator[Step, Any, tuple[dict, dict]]:
     low, high = yield from _bounds()
     factor = 25.4 if run.inputs.get("units") == "in" else 1.0
     layout = plan.drawing_layout([v * factor for v in low], [v * factor for v in high])
+    run.inputs["extents"] = layout["extents"]
     projection = "third_angle" if _rules(run.root) == "us" else "first_angle"
     made = yield Step(
         "nx_create_drawing_sheet",

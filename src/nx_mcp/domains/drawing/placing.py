@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from nx_mcp.domains.drawing import auto_dimensions
+from nx_mcp.domains.drawing import auto_dimensions, worth
 
 FIRST = 10.0  # from the outline to the first dimension line
 STEP = 8.0  # between dimension lines
@@ -91,6 +91,8 @@ class ViewPlan:
     pitches: list[list[str]] = field(default_factory=list)  # hole edges on a pitch circle
     axes: list[list[str]] = field(default_factory=list)  # end edges and faces of a shaft
     left_out: int = 0
+    skipped: set[tuple[str, float]] = field(default_factory=set)  # sizes not worth one
+    simplified: bool = False  # only bores, distances and outer sizes (``worth.py``)
     moved: tuple[float, float] = (0.0, 0.0)  # with its view, since the edges were read
     mark_room: float = 0.0  # height of its symbols and tolerance frames (``marks.py``)
 
@@ -300,24 +302,28 @@ def _shaft(plan, edges, faced, scale, tolerances):
 def plan_view(
     view: str, bounds: Box, edges: list[dict], scale: float, axes=(True, True), *,
     faced=frozenset(), tolerances: Sequence[dict] = (), blocked: Sequence[str] = (),
+    near: float = 0.0,
 ) -> ViewPlan:  # fmt: skip
     """What one view gets. ``edges``: nx_list_view_edges rows; ``axes``: whether it gives
     x and y positions (a view that shows holes face on gives both); ``blocked``: its sides
-    another view stands at; ``scale``: sheet mm per part unit."""
+    another view stands at; ``scale``: sheet mm per part unit; ``near``: positions closer
+    than this on the sheet are one."""
     plan = ViewPlan(view, outline(edges, bounds))
+    chosen = worth.choose(edges)
+    plan.skipped, plan.simplified = chosen.left, chosen.simplified
     wants = list(tolerances)
     free = {
         "x": "bottom" if "top" in blocked and "bottom" not in blocked else "top",
         "y": "left" if "right" in blocked and "left" not in blocked else "right",
     }
-    pitched = pitch_circles(edges)
+    pitched = pitch_circles(chosen.sizes)
     on_pitch = {h["id"] for p in pitched for h in p["edges"]}
-    rows = [(e["id"], {**e, "closed": closed(e)}) for e in edges]
+    rows = [(e["id"], {**e, "closed": closed(e)}) for e in chosen.positions]
     todo = auto_dimensions.plan([r for r in rows if r[0] not in on_pitch], ("positions",))
     if any(closed(e) for e in edges):
         axes = (True, True)
     for name, wanted, horizontal in (("x", axes[0], True), ("y", axes[1], False)):
-        points = todo[name]
+        points = worth.merged(todo[name], chosen.positions, near)
         if not wanted or len(points) < 2:
             continue
         if len(points) - 1 > MAX_ROWS:
@@ -328,7 +334,7 @@ def plan_view(
         plan.pitches.append([h["id"] for h in found["edges"]])
         _pitch(plan, found, free, scale, wants)
     sizes: dict[tuple, list[dict]] = {}
-    for e in edges:
+    for e in chosen.sizes:
         if e["type"] == "circle" and "radius" in e:
             key = (closed(e), round(e["radius"], 4), bool(e.get("threaded")))
             sizes.setdefault(key, []).append(e)

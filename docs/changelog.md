@@ -14,8 +14,24 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Leaders to a shaft's face or a hole end on the drawn outline nearest to the text instead of
   in the middle of the part; datum symbols end in the filled triangle of ISO 5459.
   `nx_create_drawing_symbol` takes `process` and places a general symbol without a leader,
-  `nx_create_gdt` takes `common_datum`, and `nx_list_view_edges` tells how a view shows given
-  `faces`.
+  `nx_create_gdt` takes datums by their letters (`A`, common: `A-B`), and
+  `nx_list_view_edges` tells how a view shows given `faces`.
+- Drawings of parts with fillets and drafts stay readable: edges where a fillet runs out
+  smoothly get no dimension (they gave sizes like 0.055 or R25.739), positions closer than
+  1 mm become one, and a view with more than 15 sizes on such a shape falls back to bores,
+  their distances and the overall sizes, and says so. `nx_list_view_edges` marks those edges.
+- Fixed: surface symbols showed the bare triangle without their Ra value; setting a tolerance
+  no longer fails because NX moved the text.
+- An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
+  before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,
+  asked 135; the shape flipped silently and the build failed two features later, 180 s lost).
+  It replaces the note added for this earlier.
+- A failing `nx_run_journal` script names the `nx.*` call that failed and its line, the ids
+  the calls just before it made, and passes on that call's hint (`details.steps` lists the
+  last six calls). Seen live: a pattern failed on a parent two steps back and nothing said which.
+- `nx_find_geometry` that matches nothing now says what the owner has (`available`: count,
+  faces or edges by type, the radii of round ones) and notes it, so an empty edge list no
+  longer reaches a blend or chamfer without a reason (seen live in a whole-part script).
 - Every drawing is checked at the end, as NX really drew it: `nx_create_part_drawing` and the
   drawing buttons read the text positions back, centre dimension texts on their lines, move
   texts that lie over a line, another text, the part, the frame or a table, add sizes nobody

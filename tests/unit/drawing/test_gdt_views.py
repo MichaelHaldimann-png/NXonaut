@@ -37,6 +37,7 @@ def gdt_nx(sheet_units="mm"):
     nx = drawing_nx()
     nx.sheet_obj = nx.make_sheet(units=sheet_units)
     nx.top = make_view(nx, nx.sheet_obj, pos=(100, 100))
+    nx.made_objects = []
     nx.made = {}  # annotation tag -> the builder that created it
     nx.stored = {}  # overrides of read-back values: {member: value}
 
@@ -77,6 +78,7 @@ def gdt_nx(sheet_units="mm"):
         obj.GetText, obj.AnnotationOrigin = (lambda: ["<&70>TEXT"]), origin
         obj.OwningPart, obj.IsOccurrence = nx.part, False
         nx.made[int(obj.Tag)] = b
+        nx.made_objects.append(obj)
         nx.dependent[obj.Tag] = (1, f"{nx.sheet_obj.Name}@0")
         return obj
 
@@ -232,19 +234,20 @@ def test_a_pmi_datum_license_refusal_is_not_remembered_for_the_whole_variant(mon
     assert nx.live_builders == 0
 
 
-def test_a_common_datum_stands_in_one_compartment():
+def test_datums_are_named_by_their_letters():
     nx = gdt_nx()
-    refs = [
-        run(nx, "nx_create_gdt", kind="view_datum_feature", letter=letter,
-            **view_args(nx, nx.front, [60, y])).data["annotation"]["id"]
-        for letter, y in (("A", 40), ("B", 20))
-    ]  # fmt: skip
-    frame = {"characteristic": "circular_runout", "tolerance": 0.02, "datums": refs,
-             "common_datum": True}  # fmt: skip
-    ok = run(nx, "nx_create_gdt", kind="view_fcf", frame=frame,
-             **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
-    assert ok.ok, ok
-    assert ok.data["frame"]["datums"] == ["A-B"]
-    bad = run(nx, "nx_create_gdt", kind="view_fcf", frame={**frame, "datums": refs[:1]},
-              **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
-    assert bad.error["field"] == "/frame/datums" and bad.mutation_outcome == "not_started"
+    nx.part.Gdts = []
+    for letter, y in (("A", 40), ("B", 20)):
+        made = run(nx, "nx_create_gdt", kind="view_datum_feature", letter=letter,
+                   **view_args(nx, nx.front, [60, y]))  # fmt: skip
+        assert made.ok, made
+    nx.part.Gdts = [o for o in nx.made_objects if type(o).__name__ == "DraftingDatum"]
+    for given, stored in ((["A-B"], ["A-B"]), (["b", "A"], ["B", "A"])):
+        frame = {"characteristic": "circular_runout", "tolerance": 0.02, "datums": given}
+        ok = run(nx, "nx_create_gdt", kind="view_fcf", frame=frame,
+                 **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
+        assert ok.ok and ok.data["frame"]["datums"] == stored, ok
+    lost = run(nx, "nx_create_gdt", kind="view_fcf", frame={**frame, "datums": ["A-C"]},
+               **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
+    assert lost.error["code"] == "NX_NOT_FOUND" and lost.error["details"]["letters"] == ["A", "B"]
+    assert lost.mutation_outcome == "not_started"
