@@ -211,7 +211,7 @@ def _rebuild(tx, solid, shape, name, blends_mode) -> Rebuilt:
         if last is not None:
             after = float(last["data"].get("volume") or after)
     if blends and blends_mode == "add" and rows:
-        blended, last = _add_blends(tx, rows[0]["id"], blends, shape["tol"] * 100)
+        blended, last = _add_blends(tx, rows[0]["id"], shape["blends"], shape["tol"] * 100)
         if last is not None:
             after = float(last["data"].get("volume") or after)
     deviation = abs(after - before) / before if before else 0.0
