@@ -9,6 +9,7 @@ around the view, circles about one centre at different angles.
 
 ``ViewPlan`` holds what one view gets; ``shift`` moves it with its view, ``origins`` gives
 the text points. All coordinates are sheet mm; text sizes are estimates for 3.5 mm letters.
+The points are the middles of the texts; NX takes a text's top left corner (``corner``).
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ from nx_mcp.domains.drawing import auto_dimensions
 FIRST = 10.0  # from the outline to the first dimension line
 STEP = 8.0  # between dimension lines
 TOLERANCE_STEP = 10.0  # when a line carries two-line deviations
-CHAR = 2.6
+CHAR = 2.3
+LETTER = 3.5
 TEXT_HEIGHT = 5.0
 CLEAR = 2.0
 ROW = 18.0  # room of an ordinate row
@@ -175,7 +177,9 @@ def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[floa
         if full + CLEAR <= room:
             return full, True, "symbol_and_deviations"
         return size, False, "symbol"
-    return size + 6 * CHAR, "lower" in want, ""
+    signs = [f" ±{want['upper']:g}"] if "lower" not in want else [
+        f" {want[k]:+g}" for k in ("upper", "lower")]  # fmt: skip
+    return size + max(map(len, signs)) * CHAR, "lower" in want, ""
 
 
 # ---- planning one view -------------------------------------------------------------------------
@@ -333,7 +337,8 @@ def plan_view(
                   if all(math.dist(f["center"], o["center"]) > SAME for o in same[:i])]  # fmt: skip
         kind = "diameter" if whole else "radius"
         value = 2 * radius if whole else radius
-        length, _, _ = _text(value, "6×⌀", _wanted(kind, value, "", wants) if whole else None, 1e9)
+        sign = ("⌀" if whole else "R") if len(places) == 1 or not whole else f"{len(places)}× ⌀"
+        length, _, _ = _text(value, sign, _wanted(kind, value, "", wants) if whole else None, 1e9)
         plan.radials.append(Radial(
             {"view": view, "kind": kind},
             [_circle(f) for f in places],
@@ -453,6 +458,14 @@ def around(point: Sequence[float], width: float, height: float) -> list[float]:
             point[1] + height / 2]  # fmt: skip
 
 
+def corner(point: Sequence[float], width: float, angle: float = 0.0) -> list[float]:
+    """The origin NX needs for a text of ``width`` whose middle is ``point`` and that reads
+    along ``angle`` (degrees): its top left corner, turned with the text (seen on NX 2512)."""
+    turn = math.radians((angle + 90 - 1e-6) % 180 - 90)  # read from below or from the right
+    along, up = (math.cos(turn), math.sin(turn)), (-math.sin(turn), math.cos(turn))
+    return [round(point[i] - along[i] * width / 2 + up[i] * LETTER / 2, 3) for i in (0, 1)]
+
+
 def crosses(a: Sequence[float], b: Sequence[float], box: Box) -> bool:
     """Whether the segment ``a``-``b`` passes through ``box``."""
     low, high = 0.0, 1.0
@@ -505,7 +518,6 @@ def radial_points(
     every = [c for r in plan.radials for c in r.circles if not r.prefix]
     out: list[tuple[Radial, str, list[float]]] = []
     for radial in plan.radials:
-        size = (radial.text + 6, TEXT_HEIGHT + 3)
         best: tuple[float, Circle, list[float], float] | None = None
         for circle in radial.circles:
             center = circle.center
@@ -515,6 +527,7 @@ def radial_points(
                 if any(math.dist(c, center) <= SAME and
                        min((angle - a) % 180, (a - angle) % 180) < 25 for c, a in used):  # fmt: skip
                     continue  # two diameters of one centre nearly on one line
+                size = _room(radial, angle)
                 point = _free(center, angle, circle.radius, size, plan.box, taken, area)
                 if point is None:
                     continue
@@ -530,9 +543,24 @@ def radial_points(
         _cost, circle, point, angle = best
         used.append((circle.center, angle))
         leaders.append((circle.center, point))
-        taken.append(around(point, *size))
+        taken.append(around(point, *_room(radial, angle)))
         out.append((radial, circle.ref, [round(v, 3) for v in point]))
     return out
+
+
+def reads_along(radial: Radial, ref: str, point: Sequence[float]) -> float:
+    """The angle a placed size's text reads along: its leader's; a callout's is level."""
+    if radial.threaded:
+        return 0.0
+    return _direction(next(c.center for c in radial.circles if c.ref == ref), point)
+
+
+def _room(radial: Radial, angle: float) -> tuple[float, float]:
+    """The clear space of a size's text when its leader runs along ``angle``."""
+    width, height = radial.text + 6, TEXT_HEIGHT + 3
+    turn = 0.0 if radial.threaded else math.radians(angle)
+    c, s = abs(math.cos(turn)), abs(math.sin(turn))
+    return width * c + height * s, width * s + height * c
 
 
 def _free(center, angle, radius, size, outline, taken, area) -> list[float] | None:

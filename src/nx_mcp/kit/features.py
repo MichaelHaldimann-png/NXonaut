@@ -39,8 +39,10 @@ def name_of(feature) -> str:
 
 
 def is_thread(feature) -> bool:
-    """A threaded hole or a thread feature."""
-    return "THREAD" in f"{type_of(feature)} {name_of(feature)}".upper()
+    """A threaded hole or a thread feature. Only the journal id says so in every NX
+    language: a German NX calls the feature "M6 x 1.0 Gewindebohrung", of type HOLE PACKAGE."""
+    journal = getattr(feature, "JournalIdentifier", "") or ""
+    return "THREAD" in f"{type_of(feature)} {name_of(feature)} {journal}".upper()
 
 
 def timeline(part) -> list:

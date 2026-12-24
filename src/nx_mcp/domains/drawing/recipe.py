@@ -303,14 +303,19 @@ def _dimension(run: Report, view_plan: placing.ViewPlan, size, refused: list[str
             refused.append(refusal)
 
     for line, point in placing.stacked(view_plan, run.taken):
-        asked = {**line.arguments, "origin": point}
+        upright = line.side in ("left", "right")
+        origin = placing.corner(point, line.text, 90 if upright else 0)
+        asked = {**line.arguments, "origin": origin}
         note((yield from make(asked, prefix=line.prefix, feature=line.feature,
                               display=line.display)))  # fmt: skip
     for asked in view_plan.ordinates:
         note((yield from make(asked)))
     inside = [frame[0] + 2, frame[1] + 2, frame[2] - 2, frame[3] - 2]
     for radial, ref, point in placing.radial_points(view_plan, run.taken, inside):
-        spot = {"origin": point} if point else {}
+        spot = {}
+        if point:
+            along = placing.reads_along(radial, ref, point)
+            spot = {"origin": placing.corner(point, radial.text, along)}
         if radial.threaded:  # M6, not its core hole
             asked = {"view": view_plan.view, "kind": "hole_callout", "first": ref, **spot}
             if (yield from make(asked, radial.count, thread=True)) is None:

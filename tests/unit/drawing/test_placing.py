@@ -201,3 +201,19 @@ def test_a_free_place_is_searched_from_the_corner():
     text = layout.deviation_text({"diameter": 20, "fit": "k6"},
                                  {"shaft_upper": 0.015, "shaft_lower": 0.002})  # fmt: skip
     assert text == "<O>20 k6  +0.015 / +0.002"
+
+
+def test_nx_gets_the_top_left_corner_of_each_text():
+    # NX 2512: a text starts at its origin and hangs below it, turned with the text.
+    assert placing.corner([100, 50], 14) == [93, 51.75]
+    assert placing.corner([100, 50], 14, 90) == [98.25, 43]
+    assert placing.corner([100, 50], 14, 270) == [98.25, 43]  # never upside down
+    assert placing.corner([100, 50], 14, 180) == [93, 51.75]
+    x, y = placing.corner([100, 50], 14, 200)  # a leader to the lower left reads upwards
+    assert x < 100 and y < 50
+    plan, _lines, radials = placed(plate())
+    turned = {r.threaded: placing.reads_along(r, ref, p) for r, ref, p in radials}
+    assert turned[True] == 0.0 and turned[False] != 0.0
+    assert [r.text for r in placed(flange())[0].radials] == [
+        pytest.approx(n * placing.CHAR) for n in (4, 3, 5)
+    ]

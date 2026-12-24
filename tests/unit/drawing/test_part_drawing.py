@@ -90,7 +90,8 @@ def test_view_edges_mark_the_rims_of_threaded_holes():
     parents = {9100: [int(end.Tag)], 9101: [int(end_normal.Tag)]}
     nx.uf.Draw.AskDraftingCurveParents = lambda tag: (1, parents[int(tag)])
     nx.part.Features = [NS(FeatureType="HOLE PACKAGE", GetEdges=lambda: [end_normal],
-                           GetFeatureName=lambda: "Threaded Hole (3)")]  # fmt: skip
+                           GetFeatureName=lambda: "M6 x 1.0 Gewindebohrung(3)",  # German NX
+                           JournalIdentifier="THREADED HOLE(3)")]  # fmt: skip
     rows = {r["id"]: r for r in run(nx, "nx_list_view_edges", view=view.ref).data["items"]}
     assert rows[end_normal.ref]["threaded"] and "threaded" not in rows[end.ref]
 
