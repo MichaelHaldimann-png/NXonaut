@@ -827,7 +827,7 @@ target current itself, by `spec.switch_for(args, kinds)`:
       `nx_set_expression`, `nx_set_name`, `nx_set_material`, `nx_set_component_pose`,
       `nx_create_component_group`, `nx_edit_component_group`, `nx_edit_arrangement`,
       `nx_set_arrangement_component`, `nx_set_light`, `nx_set_lighting_preset`,
-      `nx_set_visual_material`, `nx_set_true_shading`, `nx_create_decal`,
+      `nx_set_visual_material`, `nx_set_looks`, `nx_set_true_shading`, `nx_create_decal`,
       `nx_set_sheet_metal_defaults`.
 
     Deletes and edits without before-values never qualify. Values are set back first
@@ -1306,12 +1306,12 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,797 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,198.5 over 307 tools (367,946, about 96.8K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (210 plain tools), 2,999 (90 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,050.8, union 1,827.5 |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,200.6 over 309 tools (370,972, about 97.6K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (212 plain tools), 2,999 (90 unions) |
+| Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,055, union 1,827.5 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.9 |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 58 |
 | Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,800 | 13,662 (about 3.6K tokens) |
 
 <!-- END budget table -->

@@ -61,6 +61,7 @@ from nx_mcp.core.catalogue import restorer, tool
 from nx_mcp.core.errors import fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Items, Offset, PageLimit, RefTo, Text
+from nx_mcp.domains.display import look_names
 from nx_mcp.domains.display.common import kind_of, targets
 from nx_mcp.kit import display, readback, result, select, switching
 from nx_mcp.kit.result import Row
@@ -190,6 +191,9 @@ def resolve_material(tx, text, field="/material") -> tuple[str, str | None]:
             "NX's visual material library was not found (UGII_BASE_DIR/UGPHOTO/SVM/Materials)",
             field=field,
         )
+    look = look_names.find(text, entries)  # an everyday word: 'chrome', 'red paint'
+    if look is not None:
+        return look
     close = close_materials(text, [n for _, n in entries])
     fail(
         "NX_NOT_FOUND",
@@ -642,6 +646,11 @@ def nx_set_true_shading(
     state = _shade(tx, part, view, enabled, material=material, background=background,
                    shadows=shadows, reflections=reflections, environment=environment)  # fmt: skip
     tx.note_restore({"before": dict(before), "after": dict(state)})
+    if enabled:
+        worn = [name for item, name in part_materials(tx, part) if not is_decal(item)]
+        if worn:
+            tx.warn("NX_NOTE", f"True shading hides the part's materials ({', '.join(worn[:5])}) "
+                    "and shows object colours instead; enabled=false brings them back")  # fmt: skip
     state["marks_part_modified"] = not was_modified and bool(part.IsModified)
     return state
 
