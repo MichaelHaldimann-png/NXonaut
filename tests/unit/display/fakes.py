@@ -92,6 +92,7 @@ class View:
         self.ignore_scale = False
         self.fit_to = None
         self.fit_to_error = None
+        self.fit_shift = (0.0, 0.0)  # screen right, up: the seen bodies' centre off their box's
 
     def Orient(self, canned, adjust):
         self.Matrix = nx_matrix(display.ORIENTATION_ROTATIONS[canned])
@@ -131,6 +132,9 @@ class View:
             raise self.fit_to_error
         self.fit_to = list(objects)
         self._frame([list(b.box) for b in objects if hasattr(b, "box")])
+        right, up = self.fit_shift
+        o = self.Origin
+        self.Origin = point(o.X - right, o.Y - up, o.Z)
 
     def UpdateDisplay(self):
         pass

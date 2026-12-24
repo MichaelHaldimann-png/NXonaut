@@ -58,6 +58,7 @@ PLANES = {
 DIRECTIONS = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
 ANGLE_TOL = 1e-6  # |sin| of the angle between directions taken as parallel
 CHUNK = 50  # items per sketch constraint/dimension call
+INLINE = 100  # curves, constraints or dimensions nx_create_sketch takes in one call
 
 
 class Unsupported(Exception):
@@ -879,10 +880,11 @@ class _Groups:
         return True
 
 
-def _constrain(shape, tol, step=0):
+def _constrain(shape, tol, step=0, inline=False):
     """``(curves, constraints, dimensions)`` of one feature's sketch (made by step ``step``
     of the plan): one closed polyline per loop, one circle per circle; rows are numbered in
     that order (a closed polyline of n points gives n lines, line j from point j to j+1)."""
+    prefix = "$" if inline else f"${step}.data.curves."  # "$n": the n-th curve of the call
     curves, cons, dims = [], [], []
     verts = []  # (ref point, [x, y])
     lines = []  # (row, vertex a, vertex b)
@@ -899,7 +901,7 @@ def _constrain(shape, tol, step=0):
             curves.append({"type": "polyline", "points": [[_r(x), _r(y)] for x, y in pts],
                            "closed": True})  # fmt: skip
             for j, p in enumerate(pts):
-                verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": "start"}, p))
+                verts.append(({"curve": f"{prefix}{row + j}", "point": "start"}, p))
             for j in range(n):
                 lines.append((row + j, base + j, base + (j + 1) % n))
             row += n
@@ -928,18 +930,18 @@ def _constrain(shape, tol, step=0):
                            "start_angle": _r(start), "end_angle": _r(start + sweep)})  # fmt: skip
             ends.append(("start", "end") if ccw else ("end", "start"))
         for j, p in enumerate(pts):
-            verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": ends[j][0]}, p))
+            verts.append(({"curve": f"{prefix}{row + j}", "point": ends[j][0]}, p))
         for j in range(n):
             k = (j + 1) % n
             cons.append({"type": "coincident", "points": [
-                {"curve": f"${step}.data.curves.{row + j}", "point": ends[j][1]},
-                {"curve": f"${step}.data.curves.{row + k}", "point": ends[k][0]}]})  # fmt: skip
+                {"curve": f"{prefix}{row + j}", "point": ends[j][1]},
+                {"curve": f"{prefix}{row + k}", "point": ends[k][0]}]})  # fmt: skip
         row += n
     centres = []
     for c in shape["circles"]:
         curves.append({"type": "circle", "center": [_r(v) for v in c["center"]],
                        "radius": _r(c["radius"])})  # fmt: skip
-        ref = f"${step}.data.curves.{row}"
+        ref = f"{prefix}{row}"
         centres.append(len(verts))
         verts.append(({"curve": ref, "point": "center"}, c["center"]))
         dims.append({"kind": "diameter", "first": ref, "value": _r(2 * c["radius"])})
@@ -949,7 +951,7 @@ def _constrain(shape, tol, step=0):
         gx.find(i), gy.find(i)
     for line, va, vb in lines:
         (xa, ya), (xb, yb) = verts[va][1], verts[vb][1]
-        ref = f"${step}.data.curves.{line}"
+        ref = f"{prefix}{line}"
         if abs(ya - yb) <= tol and gy.join(va, vb):
             cons.append({"type": "horizontal", "curves": [ref]})
         elif abs(xa - xb) <= tol and gx.join(va, vb):
@@ -978,16 +980,33 @@ def _constrain(shape, tol, step=0):
     return curves, cons, dims
 
 
+def _sketch_calls(args, sk, cons, dims) -> list[dict]:
+    """A sketch too large for one call: create, constraints and dimensions in chunks, finish."""
+    steps = [{"tool": "nx_create_sketch", "arguments": args}]
+    for chunk in _chunks(cons):
+        steps.append({"tool": "nx_create_sketch_constraints",
+                      "arguments": {"sketch": sk, "constraints": chunk}})  # fmt: skip
+    for chunk in _chunks(dims):
+        steps.append({"tool": "nx_create_sketch_dimensions",
+                      "arguments": {"sketch": sk, "dimensions": chunk}})  # fmt: skip
+    steps.append({"tool": "nx_finish_sketch", "arguments": {"sketch": sk}})
+    return steps
+
+
 def plan(shape, name: str | None = None) -> list[dict]:
-    """The ``nx_run_batch`` steps that rebuild ``shape``: per feature its sketch with curves,
-    constraints and dimensions, finish, then the revolve, extrude or subtracting extrude.
+    """The ``nx_run_batch`` steps that rebuild ``shape``: per feature one nx_create_sketch with
+    curves, constraints, dimensions and finish, then the revolve, extrude or subtracting
+    extrude (a sketch with over ``INLINE`` rows of a kind takes four calls).
     ``$i`` placeholders count from the plan's first step."""
     steps: list[dict] = []
     body = None  # placeholder of the base feature's body
     for k, feat in enumerate(shape["features"]):
         first = len(steps)
         sk = f"${first}.data.sketch"
-        curves, cons, dims = _constrain(feat, shape["tol"], first)
+        curves, cons, dims = _constrain(feat, shape["tol"], first, inline=True)
+        inline = len(curves) <= INLINE and len(cons) <= INLINE and len(dims) <= INLINE
+        if not inline:  # too many rows for one call
+            curves, cons, dims = _constrain(feat, shape["tol"], first)
         placement = {
             "principal": feat["plane"],
             "origin": [_r(v) for v in feat["origin"]],
@@ -996,14 +1015,11 @@ def plan(shape, name: str | None = None) -> list[dict]:
         args: dict = {"placement": placement, "curves": curves}
         if name:
             args["name"] = name if k == 0 else f"{name}_{k}"
-        steps.append({"tool": "nx_create_sketch", "arguments": args})
-        for chunk in _chunks(cons):
-            steps.append({"tool": "nx_create_sketch_constraints",
-                          "arguments": {"sketch": sk, "constraints": chunk}})  # fmt: skip
-        for chunk in _chunks(dims):
-            steps.append({"tool": "nx_create_sketch_dimensions",
-                          "arguments": {"sketch": sk, "dimensions": chunk}})  # fmt: skip
-        steps.append({"tool": "nx_finish_sketch", "arguments": {"sketch": sk}})
+        if inline:  # one call: curves, constraints, dimensions and finish
+            args.update(constraints=cons, dimensions=dims, finish=True)
+            steps.append({"tool": "nx_create_sketch", "arguments": args})
+        else:
+            steps += _sketch_calls(args, sk, cons, dims)
         if feat["op"] in ("revolve", "revolve_cut"):
             axis = {key: [_r(v) for v in feat["axis"][key]] for key in ("origin", "direction")}
             revolve: dict = {"sketch": sk, "axis": axis}
