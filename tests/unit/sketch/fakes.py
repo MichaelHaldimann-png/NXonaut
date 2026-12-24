@@ -453,6 +453,7 @@ class FakeSketchNX(FakeNX):
             Types=NS(ThroughPoints="ThroughPoints", ByPoles="ByPoles")
         )
         ns.Matrix3x3 = lambda: NS()
+        ns.AxisOrientation = NS(Horizontal="Horizontal", Vertical="Vertical")
         ns.SketchDimensionalConstraint = NS(DimensionStateType=NS(Driving=0, Reference=1))
         ns.SketchDragGeometryBuilder = NS(
             SolverStatus=NS(Unknown=0, Initializing=1, Configured=2, Updated=4, UpdateFailed=5)

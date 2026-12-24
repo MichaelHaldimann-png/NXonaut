@@ -10,6 +10,17 @@
       "variants": []
     }
   },
+  "nx_check_drawing": {
+    "v2512": {
+      "checks": 8,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:13:02Z",
+      "scenario": "acceptance/drawing/check_drawing.json",
+      "scenario_sha256": "fdeabc19e97f1c5fbda92fcd0e8bc7d6f6ce76123c34f057a3442d3d6723fc0c",
+      "source_sha256": "7685f1e2cd9fc138bb2ffa87124ee315bf6886b635913f740db438b8bb02a0bc",
+      "variants": []
+    }
+  },
   "nx_check_drawing_changes": {
     "v2406": {
       "checks": 30,
@@ -175,6 +186,17 @@
       "scenario": "acceptance/drawing/sheet_bounds.json",
       "scenario_sha256": "5759233899bbe1ceb420e4d96c3a229f74e84c6d2d94645c5f64554f4dd39e00",
       "source_sha256": "b8ff43f5189bf801d079e32c70f7cf77837c03819b487e413cbc4fb659a59d2b",
+      "variants": []
+    }
+  },
+  "nx_create_part_drawing": {
+    "v2512": {
+      "checks": 13,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:28:46Z",
+      "scenario": "acceptance/drawing/part_drawing_plate.json",
+      "scenario_sha256": "13468249358b09323a749e9461ae7e694e475b0290e42d73080fec2e1524905e",
+      "source_sha256": "f0f5154189add883692392f6941526071c75f5ad953d906fe4ad2db9de4e36ce",
       "variants": []
     }
   },

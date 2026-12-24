@@ -58,6 +58,7 @@ PLANES = {
 DIRECTIONS = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
 ANGLE_TOL = 1e-6  # |sin| of the angle between directions taken as parallel
 CHUNK = 50  # items per sketch constraint/dimension call
+INLINE = 100  # curves, constraints or dimensions nx_create_sketch takes in one call
 
 
 class Unsupported(Exception):
@@ -296,11 +297,29 @@ def _turned(faces, tol):
     raise best or Unsupported("No turning axis fits")
 
 
+def _milled_face(f, a, d) -> bool:
+    """A face a mill cut into the turned body (a flat, a keyway): a plane along the axis, a
+    cylinder across it (a keyway's round end) or a plane across it off the axis (a flat's
+    end wall: its box does not reach the axis)."""
+    if f["type"] == PLANE and _perpendicular(f["dir"], d):
+        return True
+    if f["type"] == CYLINDER and _perpendicular(f["dir"], d):
+        return True
+    if f["type"] == PLANE and _parallel(f["dir"], d) and "box" in f:
+        lo, hi = f["box"][:3], f["box"][3:]
+        reach = 1e-6 * max(1.0, max(abs(v) for v in lo + hi))
+        on = geom.sub(a, geom.scale(d, geom.dot(geom.sub(a, f["point"]), d)))  # axis at it
+        return not all(lo[k] - reach <= on[k] <= hi[k] + reach for k in range(3))
+    return False
+
+
 def _turned_about(faces, a, d, tol):
     holes, hole_faces, hole_edges = _cross_holes(faces, d, tol)
+    milled = {i for i, f in enumerate(faces) if i not in hole_faces and _milled_face(f, a, d)}
+    cut_edges = {e.get("tag") for i in milled for e in faces[i]["edges"]} - {None}
     bad, segs = [], []
     for i, f in enumerate(faces):
-        if i in hole_faces:
+        if i in hole_faces or i in milled:
             continue
         kind = f["type"]
         if kind in AXIAL:
@@ -312,8 +331,8 @@ def _turned_about(faces, a, d, tol):
             continue
         rings: dict = {}
         for e in f["edges"]:
-            if e.get("tag") in hole_edges or _seam(e, a, d, tol):
-                continue  # a cross hole's outline, or the seam of a face split in halves
+            if e.get("tag") in hole_edges or e.get("tag") in cut_edges or _seam(e, a, d, tol):
+                continue  # a cross hole's or mill cut's outline, or a seam
             ok = (
                 e.get("kind") == "arc"
                 and e.get("normal") is not None
@@ -372,7 +391,46 @@ def _turned_about(faces, a, d, tol):
         "loops": [pts],
         "circles": [],
     }
-    return {"kind": "turned", "features": [base, *holes], "blends": blends, "tol": tol}
+    cuts = _turn_mill_cuts(faces, milled, a, d, max(r for p in pts for r in p[1:]), tol, blends)
+    return {"kind": "turned", "features": [base, *holes, *cuts], "blends": blends, "tol": tol}
+
+
+def _turn_mill_cuts(faces, milled, a, d, radius, tol, blends):
+    """The cuts of flats and keyways: per floor (a plane along the axis facing away from
+    it) and level, its outline extruded from the floor out past the turned radius."""
+    groups: dict = {}
+    for i in sorted(milled):
+        f = faces[i]
+        if f["type"] != PLANE or not _perpendicular(f["dir"], d):
+            continue
+        e = geom.unit(f["dir"])
+        if geom.dot(geom.sub(f["point"], a), e) <= tol * 10:
+            continue  # a keyway's side wall faces across, not out
+        if _across(e) is None:
+            raise Unsupported("A flat or keyway floor faces no principal direction", [i])
+        if geom.dot(geom.sub(f["point"], a), e) >= radius - tol * 10:
+            raise Unsupported("A plane along the axis lies outside the turned radius", [i])
+        level = geom.dot(f["point"], e)
+        key = (tuple(round(v) for v in e), round(level / (tol * 10)))
+        groups.setdefault(key, (e, []))[1].append((level, i))
+    if milled and not groups:
+        raise Unsupported("Faces cut into the turned part without a floor", sorted(milled))
+    cuts = []
+    for e, members in groups.values():
+        name, x0, y0, nplane = _across(e)
+        level = members[0][0]
+        origin = geom.scale(nplane, geom.dot(faces[members[0][1]]["point"], nplane))
+
+        def where(p, origin=origin, x0=x0, y0=y0):
+            return [round(v, 6) for v in geom.add(origin, geom.add(geom.scale(x0, p[0]),
+                                                                  geom.scale(y0, p[1])))]  # fmt: skip
+
+        loops, circles, arcs = _region(faces, members, x0, y0, tol, blends, where)
+        top = geom.dot(a, e) + radius
+        cuts.append({"op": "cut", "plane": name, "origin": origin, "x_axis": x0,
+                     "direction": e, "length": top - level, "loops": loops,
+                     "circles": circles, "arcs": arcs})  # fmt: skip
+    return cuts
 
 
 def _seam(e, a, d, tol) -> bool:
@@ -569,19 +627,30 @@ def _open_ends(segs, tol):
 
 
 def _edge_chamfers(faces, n, x0, y0, tol):
-    """``(face indices, swaps, chamfers)`` of the chamfers between an end face and a wall:
-    planes neither along nor across ``n`` whose straight edges are shared (by edge tag)
-    with one end face and one wall. ``swaps`` maps the end face's chamfered edge to the
-    sharp edge's line in sketch coordinates; each chamfer has a point on the sharp edge
-    and its two offsets (along the end face, along the wall)."""
+    """``(face indices, swaps, chamfers, rounds)`` of the chamfers and fillets between an end
+    face and a wall: planes neither along nor across ``n``, or convex cylinders across it,
+    whose straight edges are shared (by edge tag) with one end face and one wall. ``swaps``
+    maps the end face's edge to the sharp edge's line in sketch coordinates; each chamfer
+    has a point on the sharp edge and its two offsets (along the end face, along the wall),
+    each round (a blend) its radius, a point on the sharp edge and the edge's direction."""
     owners: dict = {}
     for i, f in enumerate(faces):
         for x in f["edges"]:
             if x.get("tag") is not None:
                 owners.setdefault(x["tag"], []).append(i)
-    used, swaps, chamfers = set(), {}, []
+    used, swaps, chamfers, rounds = set(), {}, [], []
     for i, f in enumerate(faces):
-        if f["type"] != PLANE or _parallel(f["dir"], n) or _perpendicular(f["dir"], n):
+        if f["type"] == TORUS and f.get("sense", 1) > 0 and _parallel(f["dir"], n):
+            row = _corner_round(faces, owners, i, n, tol)
+            if row is not None:
+                swaps[("grow", row.pop("tag"))] = f["minor"]
+                rounds.append(row)
+                used.add(i)
+            continue
+        bevel = f["type"] == PLANE and not (_parallel(f["dir"], n) or _perpendicular(f["dir"], n))
+        fillet = (f["type"] == CYLINDER and f.get("sense", 1) > 0
+                  and _perpendicular(f["dir"], n))  # fmt: skip
+        if not (bevel or fillet):
             continue
         cap = wall = None
         for x in f["edges"]:
@@ -610,6 +679,9 @@ def _edge_chamfers(faces, n, x0, y0, tol):
         offset_wall = abs(geom.dot(geom.sub(wall_edge["start"], sharp), n))
         if offset_cap <= tol or offset_wall <= tol:
             continue
+        if fillet and max(abs(offset_cap - f["radius"]),
+                          abs(offset_wall - f["radius"])) > tol * 10:  # fmt: skip
+            continue  # not tangent to both: a round this rebuild does not know
         flat = [geom.dot(along, x0), geom.dot(along, y0)]
         size = math.hypot(*flat)
         swaps[cap_edge["tag"]] = (
@@ -618,11 +690,99 @@ def _edge_chamfers(faces, n, x0, y0, tol):
         )
         mid = geom.scale(geom.add(cap_edge["start"], cap_edge["end"]), 0.5)
         corner = geom.add(mid, geom.scale(wn, geom.dot(geom.sub(sharp, mid), wn)))
-        chamfers.append({"corner": [round(v, 6) for v in corner],
-                         "along": geom.sub(cap_edge["end"], cap_edge["start"]),
-                         "offset": offset_cap, "offset2": offset_wall, "face": i})  # fmt: skip
+        row = {"corner": [round(v, 6) for v in corner], "order": 1,
+               "along": geom.sub(cap_edge["end"], cap_edge["start"]), "face": i}  # fmt: skip
+        if fillet:
+            rounds.append({**row, "radius": f["radius"]})
+        else:
+            chamfers.append({**row, "offset": offset_cap, "offset2": offset_wall})
         used.add(i)
-    return used, swaps, chamfers
+    chamfers += _corner_chamfers(faces, owners, used, n, tol)
+    return used, swaps, chamfers, rounds
+
+
+def _corner_chamfers(faces, owners, used, n, tol):
+    """Chamfers on edges along ``n`` that meet chamfered end-face edges in a corner face (a
+    small oblique plane between the chamfers, no end face edge). The wall between the corner
+    faces is the chamfer: a row along ``n`` at the sharp edge of the walls beside it. Marks
+    the corner faces used."""
+    rows, done = [], set()
+    for i, f in enumerate(faces):
+        if i in used or f["type"] != PLANE or _parallel(f["dir"], n) or _perpendicular(f["dir"], n):
+            continue
+        near = {j for x in f["edges"] for j in owners.get(x.get("tag"), []) if j != i}
+        walls = [
+            j for j in near if faces[j]["type"] == PLANE and _perpendicular(faces[j]["dir"], n)
+        ]
+        if len(walls) != 1 or not (near - set(walls)) <= used:
+            continue
+        w = walls[0]
+        if w not in done:
+            row = _wall_chamfer(faces, owners, w, n, tol)
+            if row is None:
+                continue
+            rows.append(row)
+            done.add(w)
+        used.add(i)
+    return rows
+
+
+def _wall_chamfer(faces, owners, w, n, tol):
+    """The chamfer row of wall ``w`` (a chamfer along ``n``) between the two walls that share
+    its edges along ``n``: equal offsets only."""
+    sides = []
+    for x in faces[w]["edges"]:
+        v = geom.sub(x["end"], x["start"]) if x.get("kind") == "line" else None
+        if v is None or not _parallel(v, n):
+            continue
+        for j in owners.get(x.get("tag"), []):
+            g = faces[j]
+            if j != w and g["type"] == PLANE and _perpendicular(g["dir"], n):
+                sides.append((g, x["start"]))
+    if len(sides) != 2:
+        return None
+    (g1, p1), (g2, p2) = sides
+    a1, a2 = geom.unit(g1["dir"]), geom.unit(g2["dir"])
+    # the sharp edge: on both side planes, at p1's level
+    m = [[a1[k] for k in range(3)], [a2[k] for k in range(3)], list(n)]
+    rhs = [geom.dot(a1, g1["point"]), geom.dot(a2, g2["point"]), geom.dot(n, p1)]
+    det = geom.dot(m[0], geom.cross(m[1], m[2]))
+    if abs(det) < 1e-9:
+        return None
+    corner = geom.scale(geom.add(geom.add(geom.scale(geom.cross(m[1], m[2]), rhs[0]),
+                                          geom.scale(geom.cross(m[2], m[0]), rhs[1])),
+                                 geom.scale(geom.cross(m[0], m[1]), rhs[2])), 1 / det)  # fmt: skip
+    p2 = geom.add(p2, geom.scale(n, geom.dot(geom.sub(p1, p2), n)))
+    d1, d2 = geom.dist(corner, p1), geom.dist(corner, p2)
+    if min(d1, d2) <= tol or abs(d1 - d2) > tol * 10:
+        return None
+    return {"corner": [round(v, 6) for v in corner], "along": list(n), "face": w,
+            "offset": d1, "offset2": d2}  # fmt: skip
+
+
+def _corner_round(faces, owners, i, n, tol):
+    """The round of an end face's edge where it runs around a fillet along ``n`` (a torus
+    about ``n`` between the end face and the fillet's cylinder): the end face's arc ``tag``
+    and the blend row along the sharp arc (radius major + minor at the end face's level)."""
+    f = faces[i]
+    for x in f["edges"]:
+        if x.get("kind") != "arc" or x.get("normal") is None:
+            continue
+        if not any(faces[j]["type"] == PLANE and _parallel(faces[j]["dir"], n)
+                   for j in owners.get(x.get("tag"), []) if j != i):  # fmt: skip
+            continue
+        if abs(float(x["radius"]) - f["radius"]) > tol * 10:
+            return None
+        c = x["center"]
+        mid = geom.sub(geom.scale(geom.add(x["start"], x["end"]), 0.5), c)
+        mid = geom.sub(mid, geom.scale(n, geom.dot(mid, n)))
+        if geom.norm(mid) <= tol:
+            return None
+        corner = geom.add(c, geom.scale(geom.unit(mid), f["radius"] + f["minor"]))
+        return {"tag": x.get("tag"), "corner": [round(v, 6) for v in corner], "order": 1,
+                "around": {"origin": list(c), "direction": list(n)}, "face": i,
+                "radius": f["minor"]}  # fmt: skip
+    return None
 
 
 def _inside(p, poly, tol, edge=True) -> bool:
@@ -656,7 +816,7 @@ def _prismatic_along(faces, d, sign, tol):
     e = geom.scale(n, sign)  # the build direction: from the base up
     holes, hole_faces, hole_edges = _cross_holes(faces, n, tol)
     stacks, stack_faces, axes = _hole_stacks(faces, n, e, tol)
-    bevels, swaps, chamfers = _edge_chamfers(faces, n, x0, y0, tol)
+    bevels, swaps, chamfers, rounds = _edge_chamfers(faces, n, x0, y0, tol)
     bad, down, up = [], {}, {}
     for i, f in enumerate(faces):
         if i in hole_faces or i in stack_faces or i in bevels:
@@ -687,6 +847,7 @@ def _prismatic_along(faces, d, sign, tol):
         shape = _milled(faces, plane, e, sign, down, up, low, top, holes + stacks, axes,
                         swaps, tol, hole_edges)  # fmt: skip
         shape["chamfers"] = chamfers
+        shape["blends"] += rounds
         return shape
     except Unsupported as error:
         error.stage = 2  # the direction fits; a face's outline does not
@@ -714,8 +875,9 @@ def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None, ski
                 if not any(geom.dist(c, h) <= tol * 10 for h in centres):
                     circles.append({"center": c, "radius": float(edge["radius"])})
             elif edge.get("kind") == "arc":
+                grow = (swaps or {}).get(("grow", edge.get("tag")), 0.0)
                 segs.append({"kind": "arc", "a": two[0], "b": two[1],
-                             "radius": float(edge["radius"]), "face": i})  # fmt: skip
+                             "radius": float(edge["radius"]) + grow, "face": i})  # fmt: skip
             else:
                 raise Unsupported("An end face has a spline or other edge", [i])
     if skip:
@@ -879,10 +1041,11 @@ class _Groups:
         return True
 
 
-def _constrain(shape, tol, step=0):
+def _constrain(shape, tol, step=0, inline=False):
     """``(curves, constraints, dimensions)`` of one feature's sketch (made by step ``step``
     of the plan): one closed polyline per loop, one circle per circle; rows are numbered in
     that order (a closed polyline of n points gives n lines, line j from point j to j+1)."""
+    prefix = "$" if inline else f"${step}.data.curves."  # "$n": the n-th curve of the call
     curves, cons, dims = [], [], []
     verts = []  # (ref point, [x, y])
     lines = []  # (row, vertex a, vertex b)
@@ -899,7 +1062,7 @@ def _constrain(shape, tol, step=0):
             curves.append({"type": "polyline", "points": [[_r(x), _r(y)] for x, y in pts],
                            "closed": True})  # fmt: skip
             for j, p in enumerate(pts):
-                verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": "start"}, p))
+                verts.append(({"curve": f"{prefix}{row + j}", "point": "start"}, p))
             for j in range(n):
                 lines.append((row + j, base + j, base + (j + 1) % n))
             row += n
@@ -928,18 +1091,18 @@ def _constrain(shape, tol, step=0):
                            "start_angle": _r(start), "end_angle": _r(start + sweep)})  # fmt: skip
             ends.append(("start", "end") if ccw else ("end", "start"))
         for j, p in enumerate(pts):
-            verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": ends[j][0]}, p))
+            verts.append(({"curve": f"{prefix}{row + j}", "point": ends[j][0]}, p))
         for j in range(n):
             k = (j + 1) % n
             cons.append({"type": "coincident", "points": [
-                {"curve": f"${step}.data.curves.{row + j}", "point": ends[j][1]},
-                {"curve": f"${step}.data.curves.{row + k}", "point": ends[k][0]}]})  # fmt: skip
+                {"curve": f"{prefix}{row + j}", "point": ends[j][1]},
+                {"curve": f"{prefix}{row + k}", "point": ends[k][0]}]})  # fmt: skip
         row += n
     centres = []
     for c in shape["circles"]:
         curves.append({"type": "circle", "center": [_r(v) for v in c["center"]],
                        "radius": _r(c["radius"])})  # fmt: skip
-        ref = f"${step}.data.curves.{row}"
+        ref = f"{prefix}{row}"
         centres.append(len(verts))
         verts.append(({"curve": ref, "point": "center"}, c["center"]))
         dims.append({"kind": "diameter", "first": ref, "value": _r(2 * c["radius"])})
@@ -949,7 +1112,7 @@ def _constrain(shape, tol, step=0):
         gx.find(i), gy.find(i)
     for line, va, vb in lines:
         (xa, ya), (xb, yb) = verts[va][1], verts[vb][1]
-        ref = f"${step}.data.curves.{line}"
+        ref = f"{prefix}{line}"
         if abs(ya - yb) <= tol and gy.join(va, vb):
             cons.append({"type": "horizontal", "curves": [ref]})
         elif abs(xa - xb) <= tol and gx.join(va, vb):
@@ -978,16 +1141,33 @@ def _constrain(shape, tol, step=0):
     return curves, cons, dims
 
 
+def _sketch_calls(args, sk, cons, dims) -> list[dict]:
+    """A sketch too large for one call: create, constraints and dimensions in chunks, finish."""
+    steps = [{"tool": "nx_create_sketch", "arguments": args}]
+    for chunk in _chunks(cons):
+        steps.append({"tool": "nx_create_sketch_constraints",
+                      "arguments": {"sketch": sk, "constraints": chunk}})  # fmt: skip
+    for chunk in _chunks(dims):
+        steps.append({"tool": "nx_create_sketch_dimensions",
+                      "arguments": {"sketch": sk, "dimensions": chunk}})  # fmt: skip
+    steps.append({"tool": "nx_finish_sketch", "arguments": {"sketch": sk}})
+    return steps
+
+
 def plan(shape, name: str | None = None) -> list[dict]:
-    """The ``nx_run_batch`` steps that rebuild ``shape``: per feature its sketch with curves,
-    constraints and dimensions, finish, then the revolve, extrude or subtracting extrude.
+    """The ``nx_run_batch`` steps that rebuild ``shape``: per feature one nx_create_sketch with
+    curves, constraints, dimensions and finish, then the revolve, extrude or subtracting
+    extrude (a sketch with over ``INLINE`` rows of a kind takes four calls).
     ``$i`` placeholders count from the plan's first step."""
     steps: list[dict] = []
     body = None  # placeholder of the base feature's body
     for k, feat in enumerate(shape["features"]):
         first = len(steps)
         sk = f"${first}.data.sketch"
-        curves, cons, dims = _constrain(feat, shape["tol"], first)
+        curves, cons, dims = _constrain(feat, shape["tol"], first, inline=True)
+        inline = len(curves) <= INLINE and len(cons) <= INLINE and len(dims) <= INLINE
+        if not inline:  # too many rows for one call
+            curves, cons, dims = _constrain(feat, shape["tol"], first)
         placement = {
             "principal": feat["plane"],
             "origin": [_r(v) for v in feat["origin"]],
@@ -996,14 +1176,11 @@ def plan(shape, name: str | None = None) -> list[dict]:
         args: dict = {"placement": placement, "curves": curves}
         if name:
             args["name"] = name if k == 0 else f"{name}_{k}"
-        steps.append({"tool": "nx_create_sketch", "arguments": args})
-        for chunk in _chunks(cons):
-            steps.append({"tool": "nx_create_sketch_constraints",
-                          "arguments": {"sketch": sk, "constraints": chunk}})  # fmt: skip
-        for chunk in _chunks(dims):
-            steps.append({"tool": "nx_create_sketch_dimensions",
-                          "arguments": {"sketch": sk, "dimensions": chunk}})  # fmt: skip
-        steps.append({"tool": "nx_finish_sketch", "arguments": {"sketch": sk}})
+        if inline:  # one call: curves, constraints, dimensions and finish
+            args.update(constraints=cons, dimensions=dims, finish=True)
+            steps.append({"tool": "nx_create_sketch", "arguments": args})
+        else:
+            steps += _sketch_calls(args, sk, cons, dims)
         if feat["op"] in ("revolve", "revolve_cut"):
             axis = {key: [_r(v) for v in feat["axis"][key]] for key in ("origin", "direction")}
             revolve: dict = {"sketch": sk, "axis": axis}

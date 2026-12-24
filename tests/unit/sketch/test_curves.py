@@ -44,6 +44,20 @@ def test_every_curve_type_is_created_read_back_and_closed_shapes_are_joined():
     assert len(ok.changes["created"]) == len(rows)
 
 
+def test_a_slot_turns_about_its_center():
+    """Live: agents asked for a turned slot (rotation) and were refused."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    ok = _curves(nx, sk, {"type": "slot", "center": [10, 0], "width": 30, "height": 10,
+                          "rotation": 90})  # fmt: skip
+    assert ok.ok, ok
+    rows = ok.data["curves"]
+    assert rows[0]["start"] == pytest.approx([15, -10]) and rows[0]["end"] == pytest.approx(
+        [15, 10]
+    )
+    assert ok.data["loops"] == [{"closed": True, "curves": 4}]
+
+
 def test_inactive_sketch_is_activated_for_the_call_and_restored():
     nx = sketch_nx()
     sk = nx.sketch(origin=(0, 0, 7), x_axis=(0, 1, 0), y_axis=(0, 0, 1))
@@ -544,3 +558,20 @@ def test_polyline_radii_that_do_not_fit_are_refused_and_near_straight_is_noted()
     assert bad.error["code"] == "NX_INVALID_ARGUMENT", bad
     flat = _curves(nx, sk, {"type": "polyline", "points": [[0, 0], [50, 0], [100, 0.5]]})
     assert flat.ok and any("nearly straight" in w["message"] for w in flat.warnings), flat
+
+
+def test_a_named_slot_is_tangent_equal_and_dimensioned_in_one_call():
+    """Live: a slot held by one fixed constraint was "fully constrained" with no driving
+    dimension; with names the slot gets parallel sides, equal ends and two named dimensions."""
+    nx = sketch_nx()
+    slot = {"type": "slot", "center": [20, 10], "width": 30, "height": 8,
+            "names": {"centers": "slot_c", "diameter": "slot_d"}}  # fmt: skip
+    ok = run(nx, "nx_create_sketch", placement={"principal": "xy"}, curves=[slot],
+             constraints=[{"type": "horizontal", "curves": ["$0"]}])  # fmt: skip
+    assert ok.ok, ok
+    assert [c["type"] for c in ok.data["constraints"]] == ["horizontal", "parallel", "equal_radius"]
+    dims = {d["expression"]["name"]: d["expression"]["value"] for d in ok.data["dimensions"]}
+    assert dims == {"slot_d": pytest.approx(8), "slot_c": pytest.approx(22)}, dims
+    sk = nx.sketch(active=True)
+    bad = _curves(nx, sk, slot)
+    assert bad.error["field"] == "/curves/0/names" and bad.mutation_outcome == "not_started"

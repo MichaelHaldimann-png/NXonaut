@@ -1,0 +1,23 @@
+{
+ "covers": {"nx_set_camera": [], "nx_capture_view": []},
+ "part": null,
+ "fixture": null,
+ "steps": [
+  {"call": "nx_create_part", "setup": true, "args": {"path": "$run/cfu/cfu_uneven.prt", "units": "mm"}},
+  {"call": "nx_create_primitive", "setup": true, "args": {"shape": "block", "origin": [0, 0, 0], "length": 400, "width": 280, "height": 12}},
+  {"call": "nx_create_primitive", "setup": true, "args": {"shape": "block", "origin": [10, 10, 12], "length": 100, "width": 80, "height": 188}},
+
+  {"call": "nx_set_camera", "args": {"view_from": [-1, -1, 1], "fit": true},
+   "intent": "Acceptance: a tower at the front of a flat plate fills their common box unevenly: the fit stays centred on what is seen (76.75 mm below the box centre on screen), so neither end is pushed out of the window",
+   "expect": {"mutation_outcome": "committed",
+              "data.fit.bodies": 2,
+              "data.fit.centre": {"close": [200, 140, 100], "tol": 0.5},
+              "data.fit.offset": {"close": 76.75, "tol": 3.0}}},
+  {"call": "nx_capture_view", "args": {"path": "$run/cfu/cfu_uneven.png", "overwrite": true, "view_from": [-1, -1, 1], "fit": true, "width": 1200, "height": 900},
+   "intent": "Acceptance: the fitted Studio capture at 4:3 shows the whole model; compare by eye that the plate's near and far corners are both inside",
+   "expect": {"ok": true, "mutation_outcome": "not_applicable", "data.resolution": [1200, 900]}},
+  {"call": "nx_set_camera", "args": {"orientation": "front", "fit": true},
+   "intent": "Acceptance: seen from the front the bodies reach every side of their box, so the fit is centred on it",
+   "expect": {"mutation_outcome": "committed", "data.fit.offset": {"close": 0, "tol": 1.0}}}
+ ]
+}

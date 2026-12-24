@@ -27,6 +27,7 @@ import re
 from nx_mcp.kit import geom
 
 PLANE, CYLINDER, CONE, SPHERE, TORUS = 22, 16, 17, 18, 19  # as kit.recognize (UF types)
+BLEND = 23  # NX's own blend face (UF): its radius is the blend's
 SOLIDS = ("MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS")
 ASSEMBLY = ("MAPPED_ITEM", "NEXT_ASSEMBLY_USAGE_OCCURRENCE")
 _ENTITY = re.compile(r"#(\d+)\s*=\s*(.*?);\s*(?=#\d+\s*=|ENDSEC)", re.S)
@@ -295,6 +296,9 @@ def surfaces(faces: list[dict]) -> list[tuple]:
     out: list[tuple] = []
     for face in faces:
         t, n = face["type"], face["dir"]
+        if t == BLEND:
+            out.append((t, face["radius"], face.get("minor", 0.0)))
+            continue
         if t == 0 or geom.norm(n) == 0:
             out.append((0,))
             continue
@@ -305,23 +309,71 @@ def surfaces(faces: list[dict]) -> list[tuple]:
         p = face["point"]
         if t == PLANE:
             out.append((t, *n, geom.dot(p, n)))
-        elif t in (SPHERE, TORUS):
-            out.append((t, *n, *p, face["radius"], face["minor"] if t == TORUS else 0.0))
+        elif t == TORUS:  # NX gives a point on the axis, not always the centre
+            foot = geom.sub(p, geom.scale(n, geom.dot(p, n)))
+            out.append((t, *n, *foot, face["radius"], face["minor"], *_along(face, n)))
+        elif t == SPHERE:
+            out.append((t, *n, *p, face["radius"], 0.0))
         else:  # NX and STEP give a cone's size differently: its axis is enough
             foot = geom.sub(p, geom.scale(n, geom.dot(p, n)))
             out.append((t, *n, *foot, face["radius"] if t == CYLINDER else 0.0))
     return out
 
 
+def _along(face: dict, n: list) -> tuple:
+    """The face's extent along ``n``: from its circular edges about the axis (exact on both
+    sides), else from its box corners (NX's box may be loose: then only overlap counts)."""
+    levels = [geom.dot(e["center"], n) for e in face.get("edges", [])
+              if e.get("kind") == "arc" and e.get("normal") is not None
+              and geom.norm(geom.cross(geom.unit(e["normal"]), n)) < 1e-6]  # fmt: skip
+    if levels:
+        return (min(levels), max(levels), 1.0)
+    box = face.get("box")
+    if not box or len(box) != 6:
+        return (-math.inf, math.inf, 0.0)
+    ends = [geom.dot([box[i], box[j], box[k]], n) for i in (0, 3) for j in (1, 4) for k in (2, 5)]
+    return (min(ends), max(ends), 0.0)
+
+
 def same_surfaces(a: list[dict], b: list[dict], tol: float) -> bool:
     """Whether two solids have the same surfaces (however their faces are split)."""
+    return not differing_surfaces(a, b, tol)
+
+
+def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
+    """The surfaces of ``a`` not in ``b`` and of ``b`` not in ``a``. NX may describe a
+    fillet face only as a blend (its radii): that matches a cylinder or sphere of one of
+    them, or a torus of that minor radius."""
     sa, sb = surfaces(a), surfaces(b)
-    if (0,) in sa or (0,) in sb:
-        return False
+
+    def radius_of(x):  # a torus' minor radius, a cylinder's or sphere's radius
+        if x[0] == TORUS:
+            return x[8]
+        return {CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
 
     def found(x, pool):
-        return any(len(x) == len(y) and x[0] == y[0]
-                   and all(abs(u - v) <= tol for u, v in zip(x[1:], y[1:], strict=True))
-                   for y in pool)  # fmt: skip
+        if x == (0,):
+            return False
+        for y in pool:
+            if BLEND in (x[0], y[0]):
+                r = radius_of(y if x[0] == BLEND else x)
+                blend = x if x[0] == BLEND else y
+                if r is not None and min(abs(r - v) for v in blend[1:]) <= tol:
+                    return True
+            elif x[0] == y[0] == TORUS:  # same axis and radii, overlapping along the axis
+                same = all(abs(u - v) <= tol for u, v in zip(x[1:9], y[1:9], strict=True))
+                if x[11] and y[11]:  # both from edges: the same ends
+                    same = same and abs(x[9] - y[9]) <= tol and abs(x[10] - y[10]) <= tol
+                else:  # a box: overlapping is all it can tell
+                    same = same and x[9] <= y[10] + tol and y[9] <= x[10] + tol
+                if same:
+                    return True
+            elif (
+                len(x) == len(y)
+                and x[0] == y[0]
+                and all(abs(u - v) <= tol for u, v in zip(x[1:], y[1:], strict=True))
+            ):
+                return True
+        return False
 
-    return all(found(x, sb) for x in sa) and all(found(y, sa) for y in sb)
+    return [x for x in sa if not found(x, sb)] + [y for y in sb if not found(y, sa)]

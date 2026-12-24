@@ -23,6 +23,8 @@ fully constrained sketches and named expressions (edit them later like any NX pa
 | `shaft` | `sections` `[[diameter, length], ...]` | stepped shaft, half profile revolved about X |
 | `plate` | `length`, `width`, `thickness`, optional `holes` (`diameter` or `thread`, `positions` or `grid`, `counterbore`) | plate with a hole pattern |
 | `flange` | `outer`, `bore`, `thickness`, optional `bolts` (`count`, `pitch`, `diameter` or `thread`) | round flange with bolt circle |
+| `disc` | `sections` `[[diameter, thickness], ...]`, optional `bore`, `bolt_circles` (`count`, `pitch`, `diameter` or `thread`, `at` = x of the face), `chamfer` (0.5) | stepped disc, hub or brake disc revolved about X, rims chamfered |
+| `bracket` | `a`, `b`, `thickness`, `width`, optional `holes` (`diameter` or `thread`, `per_leg`, `inset`), `chamfer` (0.5) | L angle with holes in both legs, corners chamfered |
 
 ```json
 {"tool": "nx_run_journal", "intent": "Shaft 20/30/16",

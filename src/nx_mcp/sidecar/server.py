@@ -66,24 +66,24 @@ AGENT_INSTRUCTIONS = (
     "NX agent profile. Find tools with nx_find_tools: query takes 1-4 keywords for one task "
     "('revolve profile'); for several tasks pass queries, one task each. Fetch exact schemas with "
     "nx_get_tool_schemas (1-10 names; 'tool#variant' for one variant), then call them through "
-    "nx_invoke, or nx_invoke_read for read-only tools: catalogue tools found with nx_find_tools "
-    "are not MCP tools of their own (only the listed core tools are). Results carry ok, "
-    "mutation_outcome and data, or error {category, code, retry, hint, field}. operation_id is "
-    "optional: the server makes one when omitted. Pass your own inside arguments only for a "
-    "mutation you may retry: 8-128 characters from A-Z a-z 0-9 _ - (e.g. 'fan_blade_01'); "
-    "after an unknown outcome query nx_get_operation before retrying. Compact results keep "
-    "result_id; expand the omitted fields with nx_get_result. Never paste base64 file content "
-    "into the conversation. Lengths are in part units and angles in degrees; length and angle "
+    "nx_invoke, or nx_invoke_read for read-only tools: tools found with nx_find_tools are not "
+    "MCP tools themselves (only the listed core tools are). Results carry ok, "
+    "mutation_outcome and data, or error {category, code, retry, hint, field}. Give your own "
+    "operation_id (8-128 of A-Z a-z 0-9 _ -) only for a mutation you may retry; after an "
+    "unknown outcome query nx_get_operation first. Compact results keep "
+    "result_id; expand the omitted fields with nx_get_result. Never paste base64 into the "
+    "chat. Lengths are in part units and angles in degrees; length and angle "
     "fields typed number or string also take '10 mm'/'90 deg' or an NX expression name or "
     "formula ('thickness', 'thickness/2'), which keeps extrude, revolve, hole, pattern, blend "
     "and chamfer values driven by the expression; [x, y, z] points and vectors take numbers only. "
-    "Options match in any case or spacing ('Through All'). When two or more parts are loaded, "
+    "Options ignore case and spacing ('Through All'). When two or more parts are loaded, "
     "add the target part's file name to the arguments of every call without refs, the listed "
     'core tools included: {"part": "housing", ...}; nx_list_parts lists them. Before a part '
     "or drawing read nx_get_design_rules (manufacturing, modelling, workflow, naming, then "
     "process, drawing, shaft or threads) and run its checks before done; save a convention "
     "the engineer corrects with nx_save_design_rule once they agree. Long jobs: intent "
-    "'[3/7] ...' shows the panel's progress bar."
+    "'[3/7] ...' shows the panel's progress bar. Fastest: a whole part in one nx_run_journal "
+    "script (design rule workflow/whole_part_script)."
 )
 # Every tool that can be called without references lists ``part`` in its schemas (the
 # ref-less core tools in the agent listing, every such tool in nx_get_tool_schemas and the
@@ -296,7 +296,7 @@ class Surface:
         if jobs is not None:
             refused = {*gateways.NAMES, *design_rules.NAMES, *nx_instances.NAMES}
             try:
-                checked = nx_instances.check_jobs(jobs, refused)
+                checked = nx_instances.check_jobs(jobs, refused, self.router.root)
             except NXError as problem:
                 return result(failure(nx_instances.NAME, problem, "not_started"))
             if arguments.get("start"):

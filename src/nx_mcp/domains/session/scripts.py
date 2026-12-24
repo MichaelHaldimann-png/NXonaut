@@ -21,11 +21,15 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import re
+import sys
 import time
 import traceback
+import types
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
+from nx_mcp.core import switching
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
@@ -115,6 +119,35 @@ def _ref_ids(value):
     return value
 
 
+_NX_CALL = re.compile(r"\bnx\.([a-z][a-z0-9_]*)\s*\(|\bnx\(\s*[\"'](nx_[a-z0-9_]+)[\"']")
+
+
+def _require_scriptable(source: str) -> None:
+    """Refuse, before NX runs anything, a script that calls ``nx.<tool>`` for a tool that
+    does not exist or cannot run in a script (live: nx_set_appearance was found only after
+    31 s of building, and the whole run rolled back)."""
+    from nx_mcp.core import catalogue, kernel
+
+    bad: dict[str, str] = {}
+    for m in _NX_CALL.finditer(source):
+        name = m.group(2) or "nx_" + m.group(1)
+        spec = catalogue.get(name)
+        if spec is None:
+            bad[name] = "unknown tool"
+        elif not kernel.scriptable(spec):
+            bad[name] = "not in scripts: call it after the script"
+    if bad:
+        fail(
+            "NX_UNSUPPORTED_OPTION",
+            "The script calls tools that cannot run in it: "
+            + ", ".join(f"{k} ({v})" for k, v in bad.items()),
+            field="/code",
+            hint="Scripts call batchable tools and NX reads (nx_find_tools: batchable); "
+            "make the other calls before or after nx_run_journal",
+            details={"tools": bad},
+        )
+
+
 class ToolCalls:
     """``nx`` in a script: NXonaut's own tools under the script's undo mark.
 
@@ -125,22 +158,70 @@ class ToolCalls:
     NX reads (nx.find_geometry, nx.measure_distance, ...) run; ``nx("nx_create_hole",
     ...)`` is the same call by full name."""
 
-    def __init__(self, tx: Tx) -> None:
+    def __init__(self, tx: Tx, filename: str = "") -> None:
         self._tx = tx
+        self._filename = filename
         self.calls = 0
+        self.log: list[dict] = []  # the calls so far: line, tool, what each made
 
     def __call__(self, tool: str, /, **arguments: Any) -> dict:
         name = tool if tool.startswith("nx_") else "nx_" + tool
-        with scripting.unguarded():  # NXonaut's own code: not the script's guard
-            child = self._tx.run(name, _ref_ids(arguments), mode="script")
+        row: dict[str, Any] = {"tool": name}
+        line = _script_line(self._filename)
+        if line:
+            row["line"] = line
+        self.log.append(row)
+        try:
+            with scripting.unguarded():  # NXonaut's own code: not the script's guard
+                child = self._tx.run(name, _ref_ids(arguments), mode="script")
+        except NXError as error:
+            row["error"] = {k: v for k, v in (("code", error.code), ("field", error.field),
+                                              ("hint", error.hint)) if v}  # fmt: skip
+            raise
         self.calls += 1
         data = child.get("data")
+        made = _made(data)
+        if made:
+            row["made"] = made
         return data if isinstance(data, dict) else {"value": data}
 
     def __getattr__(self, name: str):
         if name.startswith("_"):
             raise AttributeError(name)
         return lambda **arguments: self(name, **arguments)
+
+
+def _script_line(filename: str) -> int | None:
+    """The script line that is calling now (its innermost own frame)."""
+    if not filename:
+        return None
+    frame: types.FrameType | None = sys._getframe(1)
+    while frame is not None:
+        if frame.f_code.co_filename == filename:
+            return frame.f_lineno
+        frame = frame.f_back
+    return None
+
+
+MADE_KEYS = ("sketch", "feature", "features", "body", "component")
+
+
+def _made(data) -> dict:
+    """The ids a call's data names as made (sketch, feature, body, component)."""
+    out: dict = {}
+    if not isinstance(data, dict):
+        return out
+    for key in MADE_KEYS:
+        value = data.get(key)
+        if isinstance(value, dict) and value.get("id"):
+            out[key] = value["id"]
+        elif isinstance(value, str):
+            out[key] = value
+        elif isinstance(value, list):
+            ids = [v.get("id") for v in value if isinstance(v, dict) and v.get("id")]
+            if ids:
+                out[key] = ids[:5]
+    return out
 
 
 def _compile(code: str, filename: str):
@@ -182,6 +263,7 @@ def _traceback(error: BaseException, filename: str) -> str:
         "macro",
     ),  # fmt: skip
     requires=("work_part",),
+    display_bound=True,  # sketches are activated: NX faults on one outside the shown part
     cost="long",
     refresh_annotations=True,
     example={
@@ -218,9 +300,10 @@ def nx_run_journal(
             )
         source, label, filename = _source(tx, code, path, snippet)
         compiled = _compile(source, filename)
+        _require_scriptable(source)
         session, work_part = tx.session, tx.part
     result: dict = {}
-    calls = ToolCalls(tx)
+    calls = ToolCalls(tx, filename)
     before = _sketch_tags(work_part)
     namespace: dict[str, Any] = {
         "__builtins__": scripting.script_builtins(),
@@ -266,6 +349,8 @@ def nx_run_journal(
     data, lossy = scripting.jsonable(final if isinstance(final, dict) else {"value": final})
     entry.update(seconds=seconds, stdout=stdout[-2000:], stderr=stderr[-2000:])
     failure = _failure(error, violations, filename, timeout, stdout, stderr)
+    if failure is not None and calls.log:
+        _name_the_step(failure, calls.log)
     if failure is not None:
         entry.update(
             outcome="rolled_back", error={"code": failure.code, "message": failure.message}
@@ -314,8 +399,18 @@ def _sketch_tags(part) -> set[int]:
 def _loose_sketches(tx: Tx, part, before: set[int]) -> list[dict]:
     """The sketches with curves the script made that NX does not call well constrained:
     ``[{sketch, state, free_curves}]``. Speed must not cost the engineer's rule that every
-    sketch is fully constrained, so the result says which ones are not."""
+    sketch is fully constrained, so the result says which ones are not. Reading the state
+    activates the sketch, and NX dies (access violation) on one of a part it does not
+    display: such a part is not checked."""
     out: list[dict] = []
+    if not switching.displayed(tx.services, part):
+        if _sketch_tags(part) - before:
+            tx.warn(
+                "NX_NOTE",
+                "The script's sketches were not checked for full constraint: NX does not "
+                "display their part; check them with nx_check_sketch",
+            )
+        return out
     for sk in list(getattr(part, "Sketches", None) or []):
         try:
             if int(sk.Tag) in before or not ksketch.geometry(sk):
@@ -371,6 +466,24 @@ def _failure(error, violations, filename, timeout, stdout, stderr) -> NXError | 
             },
         )
     return None
+
+
+STEPS_SHOWN = 6
+
+
+def _name_the_step(failure: NXError, log: list[dict]) -> None:
+    """Name the nx call that failed and what the calls before it made (seen live: a
+    pattern failed on a parent two steps back and nothing said which)."""
+    failure.details["steps"] = log[-STEPS_SHOWN:]
+    last = log[-1]
+    if "error" in last:
+        where = f" at line {last['line']}" if last.get("line") else ""
+        made = [f"{r['tool'].removeprefix('nx_')} {', '.join(map(str, r['made'].values()))}"
+                for r in log[:-1] if r.get("made")][-3:]  # fmt: skip
+        failure.message += f". Failing call: {last['tool']}{where}" + (
+            f"; built just before it: {'; '.join(made)}" if made else ""
+        )
+        failure.hint = last["error"].get("hint") or failure.hint
 
 
 def _log(tx: Tx, root, entry: dict) -> None:

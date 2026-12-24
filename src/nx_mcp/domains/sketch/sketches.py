@@ -238,13 +238,26 @@ def _on_check(tx, p):
     x = None
     if p.get("x_direction") is not None:
         x = geom.unit(p["x_direction"], "/placement/x_direction")
-        if abs(geom.dot(x, normal)) > 1e-6:
+        lean = geom.dot(x, normal)
+        if abs(lean) > 0.99:  # along the normal: no in-plane direction to keep
+            _, suggest = face_frame(origin, normal, None)
             fail(
                 "NX_INVALID_ARGUMENT",
-                "x_direction must lie in the target plane",
+                f"x_direction {_rounded(x)} is along the plane's normal {_rounded(normal)}; "
+                "it must lie in the plane",
                 field="/placement/x_direction",
+                hint=f"Give a direction in the plane, e.g. {_rounded(suggest)}, or leave "
+                "x_direction out",
+                details={"normal": _rounded(normal), "suggested": _rounded(suggest)},
             )
+        if abs(lean) > 1e-6:  # tilted out of the plane: its projection onto the plane
+            x = geom.unit(geom.sub(x, geom.scale(normal, lean)))
+            tx.warn("NX_NOTE", f"x_direction was projected onto the plane: {_rounded(x)}")
     return obj, origin, normal, x
+
+
+def _rounded(v) -> list[float]:
+    return [round(float(c), 6) + 0.0 for c in v]
 
 
 def _on_target(tx, checked):
@@ -267,7 +280,15 @@ def _on_target(tx, checked):
         plane.Evaluate()
         b.PlaneOption = nx.Sketch.PlaneOption.NewPlane
         b.PlaneReference = plane
-        b.AxisReference = builders.direction(tx, x, at, "/placement/x_direction")
+        if abs(x[2]) > 0.999999:  # NX 2512 refuses a horizontal reference along global z
+            # ("the horizontal reference is the sketch plane's normal", checked against its
+            # default XY plane): give the in-plane y as the vertical reference instead.
+            b.AxisOrientation = nx.AxisOrientation.Vertical
+            b.AxisReference = builders.direction(
+                tx, geom.cross(normal, x), at, "/placement/x_direction"
+            )
+        else:
+            b.AxisReference = builders.direction(tx, x, at, "/placement/x_direction")
         b.OriginOption = nx.OriginMethod.SpecifyPoint
         b.SketchOrigin = builders.point(tx, at)
         sketch = b.Commit()
@@ -440,13 +461,15 @@ def nx_create_sketch(
         data["curves"] = [r["curve"] for r in made["curves"]]
         data["loops"] = made["loops"]
         ids = [row["id"] for row in data["curves"]]
+        extra = sketch_curves.slot_items(curves, made["curves"], ids)
         try:
-            for tool_name, items, key in (
-                ("nx_create_sketch_constraints", constraints, "constraints"),
-                ("nx_create_sketch_dimensions", dimensions, "dimensions"),
+            for tool_name, items, key, more in (
+                ("nx_create_sketch_constraints", constraints, "constraints", extra[0]),
+                ("nx_create_sketch_dimensions", dimensions, "dimensions", extra[1]),
             ):
-                if items:
-                    args = {"sketch": data["sketch"]["id"], key: _curve_slots(items, ids, key)}
+                if items or more:
+                    own = _curve_slots(items, ids, key) if items else []
+                    args = {"sketch": data["sketch"]["id"], key: own + more}
                     try:
                         child = tx.run(tool_name, args, mode="batch")
                     except NXError as error:  # name this call's field, not a batch step's

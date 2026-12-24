@@ -240,7 +240,7 @@ def test_dimension_skips_views_that_have_dimensions(tmp_path):
     )  # fmt: skip
     script = Script(tmp_path, results).play(buttons.dimension_sheet)
     made = [a["view"] for t, a in script.calls if t == "nx_create_drawing_dimension"]
-    assert set(made) == {"v:2"} and "1 views already have dimensions" in script.text
+    assert set(made) == {"v:2"} and "1 view with dimensions already" in script.text
 
 
 def test_explode_toggles_and_never_touches_another_explosion(tmp_path):

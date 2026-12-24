@@ -5,6 +5,73 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
+  the same call: parallel sides, equal ends, and named dimensions of the end diameter and
+  the distance between the end centres (a slot held by one fixed constraint read "fully
+  constrained" with no dimension at all). Position and angle stay the caller's.
+- `nx_run_journal` refuses a script that calls `nx.<tool>` for a tool that cannot run in a
+  script (or does not exist) before NX runs anything, instead of rolling back after the work.
+- An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
+  before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,
+  asked 135; the shape flipped silently and the build failed two features later, 180 s lost).
+  It replaces the note added for this earlier.
+- A failing `nx_run_journal` script names the `nx.*` call that failed and its line, the ids
+  the calls just before it made, and passes on that call's hint (`details.steps` lists the
+  last six calls). Seen live: a pattern failed on a parent two steps back and nothing said which.
+- `nx_find_geometry` that matches nothing now says what the owner has (`available`: count,
+  faces or edges by type, the radii of round ones) and notes it, so an empty edge list no
+  longer reaches a blend or chamfer without a reason (seen live in a whole-part script).
+- Every drawing is checked at the end, as NX really drew it: `nx_create_part_drawing` and the
+  drawing buttons read the text positions back, centre dimension texts on their lines, move
+  texts that lie over a line, another text, the part, the frame or a table, add sizes nobody
+  gave, look once more and name what is left. `nx_check_drawing` does the same look for
+  drawings made by hand or step by step and gives the moves to make.
+  Acceptance: `drawing/check_drawing`.
+- Fixed: NX could die (access violation) after `nx_run_journal` built a second part while
+  another part was displayed. The check for loose sketches opened a sketch of a part NX did
+  not display; the part is now displayed for the run, else the check is skipped with a note.
+- Two more one-call part recipes for `nx_run_journal`: `disc` (stepped disc, hub or brake
+  disc: sections, bore, bolt circles on any face) and `bracket` (L angle with holes in both
+  legs). Both use the one-call sketch: fully constrained, with named dimensions and broken
+  edges (0.5 mm chamfer unless `chamfer: 0`).
+- Shorter guidance for unfamiliar parts: the agent instructions point to one whole-part
+  script, and the design rule `workflow/whole_part_script` teaches the one-call sketch
+  (`'$0'` curves, fixed point, named dimensions, `finish`), then features and chamfers. The
+  recipes are examples of that pattern, not a parts list to start from.
+- Faster sketch dimensions: `nx_create_sketch_dimensions` (and the one-call
+  `nx_create_sketch`) create every dimension first and solve the sketch once, instead of a
+  local and a full sketch update per dimension (about 0.1 s each on NX 2512). A failure
+  still names its item.
+- Realistic materials in one call: `nx_set_looks` gives a part or a whole assembly looks such
+  as chrome, brushed steel, cast iron, rubber or red paint, by ref or by component name
+  (`SCREW*`), with one look for the `rest`. The materials come from the library of the
+  installed NX; components take them in the assembly, so their files stay unmodified.
+  `nx_set_true_shading` says when it hides them.
+  `nx_set_visual_material` understands the same everyday words.
+- Studio pictures from several directions in one call: `nx_capture_studio_views` renders up to
+  12 views (named directions, own directions, close-ups on components) in the Studio style, without
+  edge lines and view triad, lit from all sides and with fine facets, on a plain
+  colour, a gradient or an own PNG image, and puts the engineer's camera and style back.
+- Reverse engineering builds each sketch in one `nx_create_sketch` call (curves,
+  constraints, dimensions and finish) instead of four.
+- Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time
+  budget per item on top of the light 30 s (35 constraints took 45 s and were cancelled), and
+  a slot takes `rotation` (degrees about its center), which agents kept asking for.
+- Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
+  a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
+  instead of a geometry failure, and a relation NX refuses at once names the constraints the
+  curves already carry (such as "vertical" when horizontal was asked).
+- The modal-dialog watcher walks only dialog windows (`FindWindowExW`) instead of calling
+  back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
+  and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
+  at once.
+- Reverse engineering of chained edges: fillets on the end-face edges that run around
+  rounded corners are rebuilt after the corner rounds (one blend over the whole chain), and
+  a block chamfered on every edge gets one chamfer on its sharp edges, corners included.
+  Grooves on turned parts (circlip grooves, undercuts) are covered by the revolved profile.
+- Reverse engineering of shafts with keyways and flats: the turned part is revolved, then
+  each keyway or flat is cut from its floor out past the shaft. Rounded top edges of milled
+  parts (a fillet between an end face and a wall) are rebuilt sharp and blended.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
@@ -141,6 +208,33 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
+  Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
+  slot.
+- An angle dimension NX measured on the other side of the crossing point (210 for a drawn 30)
+  is made again with its two lines swapped.
+- A sketch on a face or datum plane with `x_direction` along global Z no longer fails in NX
+  ("the horizontal reference is the sketch plane's normal").
+- A sketch `x_direction` along the plane's normal is refused with the normal and a
+  direction that works; one slightly out of the plane is projected onto it, with a note.
+- A sketch constraint that already exists, or that the geometry and the constraints on its
+  curves imply (a tangent a slot already has), is a note and the item is kept, instead of
+  rolling back the whole call or script.
+- A sketch curve without any constraint that a constraint or dimension call moved anyway is
+  named in a note with where it was and where it is now.
+- After an NX crash, a new NX no longer becomes "NX 2" because Windows gave the crashed
+  NX's process number to another program: a process that started after the slot was taken
+  does not hold it.
+- An NX crash box ("Error handling failed", General Fault Exception) is reported at once
+  instead of a call hanging for minutes; NX MCP never presses it.
+- After a feature consumed an edge or face, NX MCP no longer asks it for its body (NX
+  logged "Invalid operation on a suppressed edge" for each).
+- A fitted view or capture cut off models that fill their box unevenly (a tall gearbox behind
+  a flat motor plate): NX's own fit was right and was then moved to the box's centre. The
+  fit now stays where NX puts it. Acceptance: `display/camera_fit_uneven`.
+- `nx_check_interference` and `nx_export_inspection_report` refused assemblies with more than
+  100 close body pairs unless `max_pairs` was raised. The default is now 2000 (live: 222
+  pairs in 4.5 s).
 - Undoing a call by deletion was refused in parts whose template carries NX's automatic mass
   properties: NX replaces its own `MassProp*` expressions whenever a solid changes.
 - `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no

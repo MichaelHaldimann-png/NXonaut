@@ -550,3 +550,26 @@ def test_sketch_curves_and_constraints_have_a_reference_kind(tmp_path):
     assert s.infer_kind(object(), default=None) is None
     with pytest.raises(NXError, match="Cannot infer"):
         s.infer_kind(object())
+
+
+def test_a_consumed_edge_is_never_asked_for_its_body(tmp_path):
+    """NX 2512 logs "Invalid operation on a suppressed edge" when Edge.GetBody runs on an
+    edge a chamfer consumed (and later crashed in a sketch): the sweep uses the body
+    read when the edge was registered, and only a gone body sends it looking further."""
+    s, part, _faces, edges = _block(tmp_path)
+    body = part.Bodies[0]
+    asked = []
+    for e in edges:
+        e.GetBody = lambda e=e: asked.append(e.Tag) or body
+    refs = s.references
+    rows = [refs.row(e, "edge", part=part)["id"] for e in edges]
+    asked.clear()
+    edges.pop(0)  # a chamfer consumed it
+    assert refs.stale(s.invalidate({}, {}, True)) == [rows[0]]
+    assert asked == []
+    assert refs.resolve(rows[1], ("edge",)) is edges[0]
+    moved = edges[0]  # a unite: its body is gone, the edge lives on in the target
+    target = NS(Tag=6, GetFaces=lambda: [], GetEdges=lambda: [moved])
+    part.Bodies[:] = [target]
+    edges.clear()
+    assert s.invalidate({}, {}, True) == set() and asked == []

@@ -283,6 +283,7 @@ def test_start_launches_like_the_running_nx_and_waits(registry, tmp_path, monkey
     assert out["pids"] == [777, 777] and out["ready"] == ["2", "3"] and "note" not in out
     command, options = started[0]
     assert command == [r"C:\NX\NXBIN\ugraf.exe"] and options["cwd"] == str(tmp_path)
+    assert options["creationflags"] & routing.CREATE_BREAKAWAY_FROM_JOB and "warning" not in out
     env = options["env"]
     assert env["SPLM_LICENSE_SERVER"] == "28000@lic" and env["NX_MCP_WORKSPACE"] == str(tmp_path)
     with pytest.raises(NXError) as limit:  # 3 run, 2 more would pass the default 4
@@ -509,3 +510,80 @@ async def test_job_steps_pass_earlier_answers_on(registry, tmp_path):
     with pytest.raises(NXError) as refused:
         routing.check_jobs([{"steps": [{"tool": "a", "arguments": {"x": "$0.data"}}]}], set())
     assert refused.value.field == "/jobs/0/steps/0/arguments"
+
+
+def test_started_nx_leaves_the_clients_job(tmp_path):
+    """An NX must outlive the MCP client: breakaway, else tied (the answer warns)."""
+    calls = []
+
+    class Process:
+        pid = 5
+
+    def refusing(command, **options):  # a job that forbids breakaway
+        calls.append(options["creationflags"])
+        if options["creationflags"] & routing.CREATE_BREAKAWAY_FROM_JOB:
+            raise PermissionError(5, "Access is denied")
+        return Process()
+
+    pid, free = routing.spawn(["ugraf"], {}, tmp_path, popen=refusing, windows=True)
+    assert (pid, free) == (5, False) and len(calls) == 2
+    assert (
+        calls[0] & routing.CREATE_BREAKAWAY_FROM_JOB
+        and not calls[1] & routing.CREATE_BREAKAWAY_FROM_JOB
+    )
+    assert not list(tmp_path.iterdir())  # nothing written to disk
+
+
+def test_a_jobs_part_goes_to_every_step_but_the_one_making_it(tmp_path):
+    jobs = routing.check_jobs(
+        [
+            {
+                "name": "asm",
+                "instance": "1",
+                "part": "ass_x.prt",
+                "steps": [
+                    {"tool": "nx_create_part", "arguments": {"path": "demo/ass_x.prt"}},
+                    {"tool": "nx_create_component", "arguments": {"path": "demo/disc.prt"}},
+                    {"tool": "nx_capture_view", "arguments": {"fit": True}},
+                    {"tool": "nx_save_part", "arguments": {"part": "other.prt"}},
+                ],
+            }
+        ],  # fmt: skip
+        set(),
+    )
+    steps = jobs[0]["steps"]
+    assert "part" not in steps[0][1] and steps[1][1]["part"] == "ass_x.prt"
+    assert steps[2][1] == {"fit": True, "part": "ass_x.prt"} and steps[3][1]["part"] == "other.prt"
+    with pytest.raises(NXError) as refused:
+        routing.check_jobs([{"tool": "a", "part": 3}], set())
+    assert refused.value.field == "/jobs/0/part"
+
+
+def test_a_repeated_job_list_is_refused_before_anything_runs(tmp_path):
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo" / "disc.prt").write_bytes(b"x")
+    jobs = [
+        {"tool": "nx_create_part", "arguments": {"path": "demo/plate.prt"}},
+        {"steps": [{"tool": "nx_create_part", "arguments": {"path": "demo/disc.prt"}}]},
+    ]
+    assert routing.check_jobs(jobs[:1], set(), tmp_path)
+    with pytest.raises(NXError) as taken:
+        routing.check_jobs(jobs, set(), tmp_path)
+    assert taken.value.code == "NX_NAME_CONFLICT" and "demo/disc.prt" in taken.value.message
+    assert taken.value.field == "/jobs/1/steps/0/arguments" and "fresh folder" in taken.value.hint
+
+
+def test_a_reused_pid_does_not_hold_a_crashed_nx_slot(registry, monkeypatch):
+    """After an NX crash Windows gave its pid to another program: a process that started
+    after the slot was claimed or registered is not that NX, so the slot is free again."""
+    now = time.time()
+    started = {os.getpid(): now}  # the number's new owner started just now
+    monkeypatch.setattr(instances, "_started", lambda pid: started.get(int(pid)))
+    registry.mkdir(parents=True, exist_ok=True)
+    entry = {"instance": "1", "pid": os.getpid(), "started_at": now - 3600, "port": 1}
+    (registry / "nx-1.json").write_text(json.dumps(entry))
+    assert not instances.alive(os.getpid(), now - 3600)
+    assert instances.claim(4242) == "1"  # the crashed NX's slot is free again
+    started[os.getpid()] = now - 7200  # started before the claim: the same NX
+    assert instances.alive(os.getpid(), now - 3600)
+    assert instances.alive(os.getpid())  # no claim time: as before
