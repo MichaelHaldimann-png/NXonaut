@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from nx_mcp.kit import geom
 from nx_mcp.kit import recognize as rz
 from nx_mcp.kit import step_faces
 
@@ -148,6 +149,29 @@ def test_pocket_with_rounded_corners_and_floor_fillets():
 ])  # fmt: skip
 def test_brackets_and_counterbores_from_two_sides(name, ops):
     assert [f["op"] for f in rz.recognise(solid(name))["features"]] == ops
+
+
+@pytest.mark.parametrize(("name", "kind"), [("rot_shaft_keyway", "turned"),
+                                            ("rot_plate_pocket", "prismatic")])  # fmt: skip
+def test_parts_turned_away_from_the_main_axes_sketch_on_datum_planes(name, kind):
+    shape = rz.recognise(solid(name))
+    assert shape["kind"] == kind and len(shape["frame"]) == 3
+    steps = rz.plan(shape)
+    datums = [i for i, s in enumerate(steps) if s["tool"] == "nx_create_datum_plane"]
+    assert len(datums) == len(shape["features"])
+    for i in datums:  # each sketch goes on the datum plane made just before it
+        assert steps[i]["arguments"]["method"] == "point_normal"
+        assert steps[i + 1]["arguments"]["placement"]["on"] == f"${i}.data.datum_plane"
+
+
+def test_a_slanted_hole_is_cut_from_a_datum_plane_across_its_axis():
+    shape = rz.recognise(solid("slanted_hole_pocket"))
+    assert "frame" not in shape  # the block itself is on the main axes
+    hole = next(f for f in shape["features"] if f.get("normal"))
+    axis = geom.unit([0.3, 0.4, 1.0])
+    assert abs(geom.dot(geom.unit(hole["normal"]), axis)) == pytest.approx(1.0)
+    assert hole["circles"][0]["radius"] == pytest.approx(2.5)
+    assert sum(s["tool"] == "nx_create_datum_plane" for s in rz.plan(shape)) == 1
 
 
 def test_inches_and_the_surface_check():
