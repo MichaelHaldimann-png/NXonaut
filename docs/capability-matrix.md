@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `78bc3040ea7bcedcfad93dd1407dac9748b54e84ff0ac34bc0247793c71330d8`.
+Canonical SHA-256 (catalogue evidence): `88bbed70165885968f8e7fb59ec1b8c2ef67396f81dcd18341658845348116c2`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 282 |
-| Experimental | 22 |
+| Native-tested | 283 |
+| Experimental | 21 |
 
 ## Catalogue tools
 
@@ -72,7 +72,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_drawing_sheet | Native-tested | drawing | model | v2406: tested; 23 checks in acceptance/drawing/inch_units.json |
 | nx_create_drawing_symbol | Native-tested | drawing | model | v2406: all variants; 24 checks in acceptance/drawing/create_drawing_symbol.json |
 | nx_create_drawing_table | Native-tested | drawing | model | v2406: all variants; 57 checks in acceptance/drawing/title_block.json |
-| nx_create_drawing_view | Native-tested | drawing | model | v2406: all variants; 38 checks in acceptance/drawing/view_visibility.json |
+| nx_create_drawing_view | Native-tested | drawing | model | v2406: all variants; 38 checks in acceptance/drawing/view_visibility.json; v2512: section (untested: auxiliary, base, break_out, broken, detail, flat_pattern, half_section, projected, revolved_section, stepped_section); 7 checks in acceptance/drawing/section_at_point.json |
 | nx_create_emboss | Native-tested | modeling | model | v2406: all variants; 28 checks in acceptance/modeling/refusals_before_nx.json |
 | nx_create_emboss_body | Native-tested | modeling | model | v2406: tested; 40 checks in acceptance/modeling/input_checks.json |
 | nx_create_explosion | Native-tested | assembly | model | v2406: tested; 184 checks in acceptance/assembly/explosions.json |
@@ -89,7 +89,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
 | nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json |
 | nx_create_general_conic | Native-tested | freeform | model | v2406: all variants; 42 checks in acceptance/freeform/curve_law.json |
-| nx_create_grooves | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
+| nx_create_grooves | Native-tested | modeling | model | v2512: tested; 25 checks in acceptance/modeling/grooves.json |
 | nx_create_hatch | Native-tested | drawing | model | v2406: tested; 61 checks in acceptance/drawing/sheet_sketch_hatch.json |
 | nx_create_helix | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/shape_checks.json |
 | nx_create_hole | Native-tested | modeling | model | v2406: all variants; 48 checks in acceptance/modeling/thread_natural_args.json |
