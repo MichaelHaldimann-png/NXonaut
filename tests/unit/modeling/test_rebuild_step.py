@@ -2,7 +2,7 @@
 
 The files in ``data/`` are real STEP AP214 parts written by OpenCASCADE: a shaft with a
 shoulder fillet, a plate with a countersunk hole, a block with a recess from below that a
-cross hole runs through, and a pocket with round slot ends (not rebuilt yet).
+cross hole runs through, and a pocket with round slot ends.
 """
 
 from __future__ import annotations
@@ -52,10 +52,21 @@ def test_a_cross_hole_through_a_recess_leaves_one_recess_outline():
     assert cross["circles"] == [{"center": [20.0, 8.0], "radius": 4.0}]
 
 
-def test_slot_ends_are_refused_with_their_faces():
-    with pytest.raises(rz.Unsupported) as refused:
-        rz.recognise(solid("slot"))
-    assert refused.value.faces
+def test_slot_ends_stay_arcs_in_a_fully_constrained_sketch():
+    shape = rz.recognise(solid("slot"))
+    base, slot = shape["features"]
+    assert slot["op"] == "cut" and slot["length"] == pytest.approx(5)
+    assert sorted(map(tuple, slot["loops"][0])) == [(20, 15), (20, 25), (40, 15), (40, 25)]
+    assert sorted(a["center"][0] for a in slot["arcs"]) == [20, 40]
+    curves, cons, dims = rz._constrain(slot, shape["tol"])
+    assert sorted(c["type"] for c in curves) == ["arc", "arc", "line", "line"]
+    assert all(c["end_angle"] - c["start_angle"] == pytest.approx(180)
+               for c in curves if c["type"] == "arc")  # fmt: skip
+    kinds = [c["type"] for c in cons]
+    # no tangent: on NX 2512 one opens a modal dialog and the sketch is defined without
+    assert kinds.count("coincident") == 4 and "tangent" not in kinds
+    steps = rz.plan(shape)
+    assert [s["tool"] for s in steps].count("nx_create_extrude") == 2
 
 
 def test_inches_and_the_surface_check():
@@ -90,16 +101,16 @@ def test_tool_plans_straight_from_the_file():
     nx = modeling_nx()
     root = services(nx).root
     (root / "in").mkdir()
-    for name in ("two_sided_cross", "slot"):
-        (root / "in" / f"{name}.step").write_bytes((DATA / f"{name}.step").read_bytes())
+    for name in ("two_sided_cross", "slot", "not_a_part"):
+        source = DATA / f"{name}.step"
+        (root / "in" / f"{name}.step").write_bytes(source.read_bytes() if source.exists() else b"")
     ok = run(nx, "nx_create_features_from_body", path="in/two_sided_cross.step", build=False)
     assert ok.ok, ok
     (row,) = ok.data["results"]
     assert row["kind"] == "prismatic" and row["original"]["kind"] == "file_solid"
     assert [s["tool"] for s in row["steps"]].count("nx_create_extrude") == 3
-    refused = run(nx, "nx_create_features_from_body", path="in/slot.step")
-    assert refused.error["code"] == "NX_UNSUPPORTED_GEOMETRY"
-    assert refused.error["field"] == "/path"
+    refused = run(nx, "nx_create_features_from_body", path="in/not_a_part.step")
+    assert refused.error["code"] == "NX_INVALID_ARGUMENT" and refused.error["field"] == "/path"
     body = nx.block(10, 10, 10)
     both = run(nx, "nx_create_features_from_body", path="in/slot.step", body=body.ref)
     assert both.error["code"] == "NX_INVALID_ARGUMENT" and both.error["field"] == "/path"

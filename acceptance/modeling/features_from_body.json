@@ -114,6 +114,15 @@
        10
       ],
       "radius": 3
+     },
+     {
+      "type": "slot",
+      "center": [
+       26,
+       10
+      ],
+      "width": 16,
+      "height": 6
      }
     ]
    }
@@ -400,7 +409,7 @@
   },
   {
    "call": "nx_create_features_from_body",
-   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded, R4 corner blended; block extruded with a pocket from the top, a recess from below, a cross hole and a countersunk hole); volumes match",
+   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded with its through slot, R4 corner blended; block extruded with a pocket from the top, a recess from below, a cross hole and a countersunk hole); volumes match",
    "args": {
     "part": "$part",
     "name": "RB"
