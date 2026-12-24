@@ -11,6 +11,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   gave, look once more and name what is left. `nx_check_drawing` does the same look for
   drawings made by hand or step by step and gives the moves to make.
   Acceptance: `drawing/check_drawing`.
+- Fixed: NX could die (access violation) after `nx_run_journal` built a second part while
+  another part was displayed. The check for loose sketches opened a sketch of a part NX did
+  not display; the part is now displayed for the run, else the check is skipped with a note.
 - Two more one-call part recipes for `nx_run_journal`: `disc` (stepped disc, hub or brake
   disc: sections, bore, bolt circles on any face) and `bracket` (L angle with holes in both
   legs). Both use the one-call sketch: fully constrained, with named dimensions and broken
@@ -46,6 +49,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
   at once.
+- Reverse engineering of shafts with keyways and flats: the turned part is revolved, then
+  each keyway or flat is cut from its floor out past the shaft. Rounded top edges of milled
+  parts (a fillet between an end face and a wall) are rebuilt sharp and blended.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`

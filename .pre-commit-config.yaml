@@ -8,9 +8,9 @@ repos:
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
-        # Recorded evidence hashes these two scenarios byte for byte; changing their
-        # last byte would invalidate the NX 2406 evidence until it is re-run.
-        exclude: ^acceptance/modeling/(feature_tree_undo|hole_parameters)\.json$
+        # Recorded evidence hashes these scenarios byte for byte; changing their last
+        # byte would invalidate the live evidence until it is re-run.
+        exclude: ^acceptance/(modeling/(feature_tree_undo|hole_parameters)|session/run_journal_second_part)\.json$
       - id: check-yaml
         args: [--allow-multiple-documents]
       - id: check-toml
