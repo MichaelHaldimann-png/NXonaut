@@ -23,6 +23,13 @@ live NX.
 - `nx_run_journal` checks every sketch a script made: `loose_sketches` and a note name those
   that are not fully constrained, so a fast script keeps the rule that sketches are fully
   constrained and parametric.
+- `nx_set_expression` takes `value` as well as `formula` (the name sketch dimensions use).
+- An angle dimension that turns its line more than 45 degrees says so and names the value
+  that keeps the shape (the angle is between start->end directions, so swapped line ends
+  measure 180 - a).
+- Undo history: a view call (a capture) during which NX dropped its undo marks no longer
+  ends the part's undo as if it had been saved; the undo reaches back by deletion, and a
+  temporary-geometry undo skips a mark NX already dropped.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
