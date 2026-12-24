@@ -204,6 +204,8 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- A sketch `x_direction` along the plane's normal is refused with the normal and a
+  direction that works; one slightly out of the plane is projected onto it, with a note.
 - A sketch constraint that already exists, or that the geometry and the constraints on its
   curves imply (a tangent a slot already has), is a note and the item is kept, instead of
   rolling back the whole call or script.

@@ -238,13 +238,26 @@ def _on_check(tx, p):
     x = None
     if p.get("x_direction") is not None:
         x = geom.unit(p["x_direction"], "/placement/x_direction")
-        if abs(geom.dot(x, normal)) > 1e-6:
+        lean = geom.dot(x, normal)
+        if abs(lean) > 0.99:  # along the normal: no in-plane direction to keep
+            _, suggest = face_frame(origin, normal, None)
             fail(
                 "NX_INVALID_ARGUMENT",
-                "x_direction must lie in the target plane",
+                f"x_direction {_rounded(x)} is along the plane's normal {_rounded(normal)}; "
+                "it must lie in the plane",
                 field="/placement/x_direction",
+                hint=f"Give a direction in the plane, e.g. {_rounded(suggest)}, or leave "
+                "x_direction out",
+                details={"normal": _rounded(normal), "suggested": _rounded(suggest)},
             )
+        if abs(lean) > 1e-6:  # tilted out of the plane: its projection onto the plane
+            x = geom.unit(geom.sub(x, geom.scale(normal, lean)))
+            tx.warn("NX_NOTE", f"x_direction was projected onto the plane: {_rounded(x)}")
     return obj, origin, normal, x
+
+
+def _rounded(v) -> list[float]:
+    return [round(float(c), 6) + 0.0 for c in v]
 
 
 def _on_target(tx, checked):
