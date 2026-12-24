@@ -92,6 +92,14 @@ def _fem(nx, part):
     part.UnitCollection = NS(FindObject=lambda name: NS(Name=name))
 
 
+def _listing(nx):
+    """GetPropertyCount / GetPropertyNameByIndex when ``nx.listed`` names the properties."""
+    if nx.listed is None:
+        return {}
+    return {"GetPropertyCount": lambda: len(nx.listed),
+            "GetPropertyNameByIndex": lambda i: nx.listed[i]}  # fmt: skip
+
+
 def _sim(nx, part):
     part.bcs = []
     part.solutions = []
@@ -126,7 +134,7 @@ def _sim(nx, part):
                 descriptor=descriptor, label=label, role=role, values=values, members=members,
                 TargetSetManager=NS(SetTargetSetMembers=lambda i, f, objs: members.extend(objs)),
                 PropertyTable=NS(SetScalarFieldWrapperPropertyValue=setter,
-                                 SetVectorPropertyValue=setter),
+                                 SetVectorPropertyValue=setter, **_listing(nx)),
             )  # fmt: skip
 
             def commit():
@@ -187,6 +195,7 @@ def fem_nx():
                       "2DPressureLoad", "gravity"}  # fmt: skip
     nx.properties = {"Magnitude", "Pressure", "Direction"}
     nx.find_needs_prefix = False
+    nx.listed = None  # property names a BC table lists (None: it lists none)
     nx.solve_failed = False
     nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}
     nx.solves = []

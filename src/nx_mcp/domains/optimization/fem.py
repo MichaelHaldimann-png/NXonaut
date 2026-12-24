@@ -61,7 +61,16 @@ from nx_mcp.domains.optimization import common
 from nx_mcp.kit import files, licenses, massprops, parts, readback, select, units
 
 # CAE licenses (NXOpen reference of the constraint classes: nx_masterfem or nx_design_sim).
-LICENSES = ("nx_masterfem", "nx_design_sim", "sc_masterfem", "sc_design_sim")
+LICENSES = (  # any one: the live probe names the one a Simcenter seat serves
+    "nx_masterfem",
+    "nx_design_sim",
+    "sc_masterfem",
+    "sc_design_sim",
+    "sc_pre_post",
+    "nx_sc_pre_post",
+    "nx_nastran_basic",
+    "sc_nastran_basic",
+)
 LICENSE_HINT = "Ask the engineer for a Simcenter (Pre/Post and NX Nastran) license"
 SOLVER = ("NX NASTRAN", "Structural")
 SOLUTION = "SESTATIC 101 - Single Constraint"
@@ -72,16 +81,19 @@ SIZE_PROPERTY = "quad mesh overall edge size"
 G_MM_S2 = 9806.65  # standard gravity, mm/s^2
 # Candidate descriptor names per condition kind, tried in order (module notes).
 DESCRIPTORS = {
-    "fixed": ("fixedConstraint", "FixedConstraint"),
-    "pinned": ("fixedTranslationConstraint", "FixedTranslationConstraint"),
-    "force": ("magnitudeDirectionForce", "Force", "force"),
-    "pressure": ("2DPressureLoad", "Pressure", "pressure"),
-    "gravity": ("gravity", "Gravity"),
+    "fixed": ("fixedConstraint", "FixedConstraint", "Fixed"),
+    "pinned": ("fixedTranslationConstraint", "FixedTranslationConstraint", "pinnedConstraint"),
+    "force": ("magnitudeDirectionForce", "ComponentForceField", "Force", "force"),
+    "pressure": ("2DPressureLoad", "PressureLoad", "Pressure", "pressure"),
+    "gravity": ("gravity", "Gravity", "gravityLoad"),
 }
+# Property names: the candidates first, then any listed property whose name holds a key
+# word (``BasePropertyTable.GetPropertyCount`` / ``GetPropertyNameByIndex``).
 PROPERTIES = {
-    "magnitude": ("Magnitude", "magnitude"),
-    "pressure": ("Pressure", "pressure", "Magnitude"),
-    "direction": ("Direction", "direction"),
+    "magnitude": (("Magnitude", "magnitude"), ("magnitude", "force", "acceleration")),
+    "pressure": (("Pressure", "pressure", "Magnitude"), ("pressure", "magnitude")),
+    "direction": (("Direction", "direction"), ("direction", "vector")),
+    "size": ((SIZE_PROPERTY,), ("overall edge size", "element size", "edge size")),
 }
 UNIT_NAMES = {  # NX unit names (kit/units, optimization/common)
     "mm": {"force": "Newton", "pressure": "PressureNewtonPerSquareMilliMeter",
@@ -299,8 +311,14 @@ def _mesh(tx, fem, cae_body, element, size):
     builder = manager.CreateMesh3dTetBuilder(cae.Mesh3d.Null)
     try:
         builder.ElementType.ElementTypeName = ELEMENTS[element]
-        builder.PropertyTable.SetBaseScalarWithDataPropertyValue(
-            SIZE_PROPERTY, repr(float(size)), _unit_named(fem, "MilliMeter")
+        table = builder.PropertyTable
+        _set_first(
+            table,
+            lambda name, value: table.SetBaseScalarWithDataPropertyValue(
+                name, value, _unit_named(fem, "MilliMeter")
+            ),
+            "size",
+            repr(float(size)),
         )
         builder.SelectionList.Add(cae_body)
         meshes = list(builder.CommitMesh() or [])
@@ -381,16 +399,37 @@ def _builder(simulation, kind, label):
          details={"tried": errors})  # fmt: skip
 
 
-def _set_first(setter, names, value) -> str:
+def listed(table) -> list[str]:
+    """The property names of a CAE property table, [] when NX does not list them."""
+    names: list[str] = []
+    with contextlib.suppress(Exception):
+        for i in range(int(table.GetPropertyCount())):
+            names.append(str(table.GetPropertyNameByIndex(i)))
+    return names
+
+
+def _order(role: str, names: list[str]) -> list[str]:
+    """Names to try for ``role``: its candidates NX lists (case as NX spells them), then
+    listed names holding a key word, then the candidates NX did not list."""
+    candidates, words = PROPERTIES[role]
+    folded = {n.casefold(): n for n in names}
+    order = [folded[c.casefold()] for c in candidates if c.casefold() in folded]
+    order += [n for n in names if any(w in n.casefold() for w in words)]
+    order += list(candidates)
+    return list(dict.fromkeys(order))
+
+
+def _set_first(table, setter, role, value) -> str:
+    names = listed(table)
     errors = []
-    for name in names:
+    for name in _order(role, names):
         try:
             setter(name, value)
             return name
         except Exception as error:
             errors.append(f"{name}: {error}")
-    fail("NX_UNSUPPORTED_OPTION", f"NX took none of the properties {', '.join(names)}",
-         details={"tried": errors})  # fmt: skip
+    fail("NX_UNSUPPORTED_OPTION", f"NX took no {role} property",
+         details={"tried": errors, "listed": names[:60]})  # fmt: skip
 
 
 def _scalar(sim, value: float, unit_name: str):
@@ -419,16 +458,16 @@ def _condition(tx, sim, simulation, occurrence, kind, label, cae_faces, magnitud
         table = builder.PropertyTable
         names = UNIT_NAMES["mm"]
         if kind == "force":
-            _set_first(table.SetScalarFieldWrapperPropertyValue, PROPERTIES["magnitude"],
+            _set_first(table, table.SetScalarFieldWrapperPropertyValue, "magnitude",
                        _scalar(sim, magnitude, names["force"]))  # fmt: skip
         elif kind == "pressure":
-            _set_first(table.SetScalarFieldWrapperPropertyValue, PROPERTIES["pressure"],
+            _set_first(table, table.SetScalarFieldWrapperPropertyValue, "pressure",
                        _scalar(sim, magnitude, names["pressure"]))  # fmt: skip
         elif kind == "gravity":
-            _set_first(table.SetScalarFieldWrapperPropertyValue, PROPERTIES["magnitude"],
+            _set_first(table, table.SetScalarFieldWrapperPropertyValue, "magnitude",
                        _scalar(sim, magnitude * G_MM_S2, names["acceleration"]))  # fmt: skip
         if vector is not None:
-            _set_first(table.SetVectorPropertyValue, PROPERTIES["direction"],
+            _set_first(table, table.SetVectorPropertyValue, "direction",
                        _direction(tx, sim, vector))  # fmt: skip
         made = builder.CommitAddBc()
     finally:
