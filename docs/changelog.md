@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
+  a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
+  instead of a geometry failure, and a relation NX refuses at once names the constraints the
+  curves already carry (such as "vertical" when horizontal was asked).
 - The modal-dialog watcher walks only dialog windows (`FindWindowExW`) instead of calling
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
