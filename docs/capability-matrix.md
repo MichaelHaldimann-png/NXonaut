@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `a69d0bd5aee53d97391d2eb7d37f33518a17245ec9e5a8a4a78867d3b14715fd`.
+Canonical SHA-256 (catalogue evidence): `55a78d2a2672dc724c0b3379cb9dcfcf8c7cbab25da6482b3437bfe196e097a4`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -32,7 +32,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_check_model | Native-tested | inspection | read | v2406: tested; 19 checks in acceptance/inspection/self_overlap_face_limit.json |
 | nx_check_sketch | Native-tested | sketch | read | v2406: tested; 55 checks in acceptance/sketch/sketch_natural_args.json |
 | nx_close_part | Native-tested | parts_files | session | v2406: tested; 58 checks in acceptance/parts_files/part_ownership.json |
-| nx_convert_files | Native-tested | parts_files | file | v2512: all variants; 10 checks in acceptance/parts_files/convert_files_dxf.json |
+| nx_convert_files | Native-tested | parts_files | file | v2512: dwg, dxf, iges, jt, prt, step, stl, x_b, x_t (untested: fcstd); 10 checks in acceptance/parts_files/convert_files_dxf.json |
 | nx_create_anchor | Native-tested | inspection | read | v2406: tested; 91 checks in acceptance/inspection/holes_and_words.json |
 | nx_create_arrangement | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |

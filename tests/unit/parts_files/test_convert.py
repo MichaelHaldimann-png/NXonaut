@@ -1,15 +1,18 @@
 """nx_convert_files: files and folders to one format, on the fake NX with the real kernel."""
 
+import shutil
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
 
-from nx_mcp.domains.parts_files import convert, neutral
+from nx_mcp.domains.parts_files import convert, freecad, neutral
 from tests.kit import NXException, neutral_files
 from tests.kit.kernel import services
 from tests.kit.objects import Body
 from tests.unit.parts_files.support import call
 from tests.unit.parts_files.test_import_formats import BOX, fx, put, r12  # noqa: F401
+from tests.unit.parts_files.test_import_freecad import tools  # noqa: F401
 
 
 def run(nx, **args):
@@ -217,3 +220,108 @@ def test_cancel_keeps_what_is_done_and_says_what_is_left(cad, root, monkeypatch)
     ok = run(cad, files=["in/a.x_t", "in/b.igs"], to="step")
     assert ok.ok and ok.data["stopped"] == "cancel" and ok.data["counts"]["not_run"] == 1, ok
     assert (root / "in" / "a.step").is_file()
+
+
+FREECAD = Path(__file__).parents[3] / "acceptance" / "fixtures"
+
+
+@pytest.fixture
+def bracket(cad, root):
+    shutil.copyfile(FREECAD / "freecad_bracket.FCStd", root / "in" / "bracket.FCStd")
+    return cad
+
+
+def test_a_freecad_file_becomes_its_exact_geometry(bracket, root):
+    ok = run(bracket, files=["in/bracket.FCStd"], to="step")
+    assert ok.ok, ok
+    (row,) = ok.data["converted"]
+    assert (row["output"], row["bodies"]) == ("in/bracket.step", 1) and "note" not in row
+    assert neutral.step_facts((root / "in/bracket.step").read_bytes())["solids"] == 1
+    assert names(bracket) == ["w"] and not list((root / "imports").glob("*"))
+
+
+def test_a_freecad_file_becomes_a_part_with_features(bracket, root, tools):  # noqa: F811
+    ok = run(bracket, files=["in/bracket.FCStd"], to="prt")
+    assert ok.ok, ok
+    (row,) = ok.data["converted"]
+    assert (row["output"], row["bodies"]) == ("in/bracket.prt", 1) and "note" not in row
+    assert tools.args_of("nx_create_sketch") and not tools.imports
+    assert names(bracket) == ["w"]
+
+
+def test_freecad_steps_run_in_the_new_part_beside_other_agent_parts(bracket, root, monkeypatch):
+    reasons, plain = [], freecad._attempt
+
+    def attempt(tx, item):
+        reasons.append(plain(tx, item))
+        return reasons[-1]
+
+    monkeypatch.setattr(freecad, "_attempt", attempt)
+    ok = run(bracket, files=["in/bracket.FCStd"], to="prt")
+    # The fake has no sketch support: the first step got through every gate and stopped there.
+    assert len(reasons) == 2 and all("no attribute" in r for r in reasons), reasons
+    (row,) = ok.data["converted"]
+    assert row["bodies"] == 1 and row["note"] == "not (all) native features: Body"
+
+
+def test_a_broken_freecad_file_does_not_stop_the_others(bracket, root):
+    put(root, "in/broken.FCStd", b"not a zip")
+    ok = run(bracket, files=["in/broken.FCStd", "in/bracket.FCStd"], to="x_t")
+    assert ok.ok and ok.data["counts"]["converted"] == 1, ok
+    assert ok.data["failed"][0]["error"]["code"] == "NX_INVALID_ARGUMENT"
+    assert names(bracket) == ["w"]
+
+
+@pytest.fixture
+def exporter(monkeypatch):
+    """Stands in for nx_export_freecad (its own tests hold it): writes a file, returns data."""
+    data = {"checked": True, "features": 2, "not_carried": [], "bodies": [{"body": "B", "matches": True}]}  # fmt: skip
+
+    def export(tx, *, path):
+        tx.files.stage(path).write_bytes(b"fcstd")
+        tx.files.publish()
+        return data
+
+    export.spec = convert.nx_export_freecad.spec
+    monkeypatch.setattr(convert, "nx_export_freecad", export)
+    return data
+
+
+def test_a_part_becomes_a_freecad_file(cad, root, exporter):
+    saved_part(cad, "p.prt")
+    ok = run(cad, files=["p.prt"], to="fcstd")
+    assert ok.ok, ok
+    (row,) = ok.data["converted"]
+    assert (row["output"], row["bodies"]) == ("p.FCStd", 1) and "note" not in row
+    exporter.update(checked=False, not_carried=[{"feature": "Blend (4)", "came_as": "left_out"}])
+    (root / "p.FCStd").unlink()
+    (row,) = run(cad, files=["p.prt"], to="fcstd").data["converted"]
+    assert "left out: Blend (4)" in row["note"] and "not checked by FreeCAD" in row["note"]
+
+
+def test_a_freecad_file_without_any_body_is_a_failure(cad, root, exporter, monkeypatch):
+    monkeypatch.setattr(convert.freecad_app, "find", lambda: None)
+    saved_part(cad, "p.prt")
+    exporter.update(checked=False, features=0)
+    bad = run(cad, files=["p.prt", "in/a.x_t"], to="fcstd")
+    assert not bad.ok and bad.mutation_outcome == "rolled_back", bad
+    errors = [f["error"] for f in bad.error["details"]["failed"]]
+    assert all("FreeCAD" in e["message"] and "step" in e["hint"] for e in errors)
+    assert len(errors) == 2 and not list(root.rglob("*.FCStd"))
+
+
+def test_an_assembly_and_an_engineers_loaded_part_do_not_become_freecad_files(
+    cad, root, exporter, monkeypatch
+):
+    part = saved_part(cad, "p.prt")
+    svc = services(cad)
+    owns = svc.owns
+    svc.owns = lambda p: p is not part and owns(p)
+    bad = run(cad, files=["p.prt"], to="fcstd")
+    assert bad.error["details"]["failed"][0]["error"]["code"] == "NX_PART_NOT_GRANTED"
+    svc.owns = owns
+    monkeypatch.setattr(convert.parts, "components", lambda part: [(NS(), 1)])
+    monkeypatch.setattr(convert.parts, "load_all", lambda tx, part: (1, []))
+    bad = run(cad, files=["p.prt"], to="fcstd")
+    assert "assembly" in bad.error["details"]["failed"][0]["error"]["message"]
+    assert not (root / "p.FCStd").exists()

@@ -7,16 +7,23 @@ the catalogue's own tools, so every step has their checks and read-back.
 Each object is one attempt under an inner undo mark:
 
 1. its features, with the sketches' constraints and dimensions;
-2. when NX refuses that, its features on plain sketches (curves only);
-3. when that fails too, or the finished body is not FreeCAD's (volume, and FreeCAD's
+2. with a loft, pipe, taper, shell or draft that NX refuses or shapes differently: the
+   same with FreeCAD's exact solid for those features;
+3. when NX refuses that, its features on plain sketches (curves only);
+4. when that fails too, or the finished body is not FreeCAD's (volume, and FreeCAD's
    corner points on the body), its exact geometry.
 
 So an object either matches the file or comes in as the file's own geometry, and the
 result says which, with the reason. Geometry travels as STEP written by ``kit.brep_step``
 through the importer of ``nx_import_model``; objects without features share one file.
 
-Not carried over: FreeCAD formulas and spreadsheets (their values are), threads, colours,
-assembly structure (everything lands in the work part, in place).
+FreeCAD's formulas stay formulas: the spreadsheet cells and named dimensions they use are
+NX expressions, and NX works each formula out before it is used. One that gives another
+value, or that NX cannot read, stays the number it is; so does all of an object's when NX
+refuses its features with them.
+
+Not carried over: threads, colours, assembly structure (everything lands in the work part,
+in place).
 """
 
 from __future__ import annotations
@@ -30,9 +37,21 @@ from nx_mcp.core import kernel, parking
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
-from nx_mcp.core.types import Doc, Items, PathTo, Text
+from nx_mcp.core.types import QUANTITY_MAX, Doc, Items, PathTo, Text
 from nx_mcp.domains.parts_files import importing
-from nx_mcp.kit import brep, brep_step, curve, fcstd, freecad_plan, geom, measure, result
+from nx_mcp.kit import (
+    brep,
+    brep_step,
+    curve,
+    expr,
+    fcstd,
+    freecad_formula,
+    freecad_plan,
+    geom,
+    measure,
+    readback,
+    result,
+)
 from nx_mcp.kit import units as kit_units
 
 MATCH_REL = 1e-3  # relative volume difference of a rebuild that still counts as the same
@@ -72,6 +91,7 @@ class FreecadData(TypedDict, total=False):
     objects: list[ObjectRow]
     features: Annotated[int, Doc("Native NX features made, sketches not counted")]
     sketches: int
+    formulas: Annotated[int, Doc("Values driven by an NX formula, as in FreeCAD")]
     geometry_bodies: list[result.Row]
     not_rebuilt: Annotated[list[NotRebuilt], Doc("What is not a feature in NX, and why")]
     dropped_constraints: Annotated[list[str], Doc("Sketch rules NX has no form for")]
@@ -112,10 +132,11 @@ def nx_import_freecad(
     build: Annotated[bool, Doc("false: return the plan only")] = True,
 ) -> FreecadData:
     """Import a FreeCAD .FCStd file into the work part (mm) and rebuild its feature tree.
-    Sketches keep constraints and dimensions; pads, pockets, revolutions, holes, fillets,
-    chamfers, patterns and booleans become NX features. The rest comes in as exact geometry,
-    listed in not_rebuilt; each rebuilt body is compared with FreeCAD's. Formulas, threads
-    and assembly structure are not carried over."""
+    Sketches keep constraints and dimensions, formulas and spreadsheet values stay NX
+    expressions; pads, pockets, revolutions, holes, fillets, chamfers, shells, drafts, lofts,
+    pipes, patterns and booleans become NX features. The rest comes in as exact geometry,
+    listed in not_rebuilt; each rebuilt body is compared with FreeCAD's. Threads and assembly
+    structure are not carried over."""
     with tx.checks():
         if kit_units.part_units(tx) != "mm":
             fail("NX_UNSUPPORTED_OPTION", "FreeCAD files are in mm; the work part is not",
@@ -133,7 +154,8 @@ def nx_import_freecad(
             fail("NX_INVALID_ARGUMENT", "The file has no solid to import", field="/path",
                  details={"left_out": plan.skipped[:20]},
                  hint="Recompute and save it in FreeCAD, or name a hidden object in objects")  # fmt: skip
-    data: FreecadData = {"objects": [], "features": 0, "sketches": 0, "geometry_bodies": [],
+    data: FreecadData = {"objects": [], "features": 0, "sketches": 0, "formulas": 0,
+                         "geometry_bodies": [],
                          "not_rebuilt": [], "dropped_constraints": [],
                          "left_out": [_note(n) for n in plan.skipped[:MAX_ROWS]],
                          "freecad_version": doc.version}  # fmt: skip
@@ -145,8 +167,9 @@ def nx_import_freecad(
             data["not_rebuilt"] += [_note(n) for n in item.notes]
         return data
     _build(tx, plan, data)
-    if any(o.get("ExpressionEngine") for o in doc.objects.values()):
-        tx.warn("NX_NOTE", "FreeCAD formulas came over as their present values")
+    numbers = _formulas(doc, plan) - data["formulas"]
+    if numbers > 0:
+        tx.warn("NX_NOTE", f"{numbers} FreeCAD formulas came over as their present values")
     if data["not_rebuilt"]:
         tx.warn("NX_NOTE", "Not everything is a feature in NX: see not_rebuilt")
     for key in ("objects", "not_rebuilt", "dropped_constraints", "geometry_bodies"):
@@ -167,8 +190,15 @@ def _kind(item: freecad_plan.Item) -> Any:
     return "mixed" if any(op["op"] == "body" for op in item.ops) else "features"
 
 
+def _formulas(doc: fcstd.Document, plan: freecad_plan.Plan) -> int:
+    """How many values of the imported features FreeCAD works out by a formula."""
+    names = {op["object"] for item in plan.items for op in item.ops}
+    return sum(len(doc.objects[n].get("ExpressionEngine") or []) for n in names)
+
+
 def _build(tx: Tx, plan: freecad_plan.Plan, data: FreecadData) -> None:
     names = _Names(tx)
+    names.cells(tx, plan.cells)
     plain: list[tuple[str, brep.Model]] = []
     total = len(plan.items)
     for n, item in enumerate(plan.items):
@@ -176,26 +206,39 @@ def _build(tx: Tx, plan: freecad_plan.Plan, data: FreecadData) -> None:
         row: ObjectRow = {"object": item.label, "type": item.type, "result": "geometry"}
         run = None
         reasons: list[str] = []
-        for constrained in (True, False) if item.native else ():
-            run = _Run(tx, item, names, constrained)
+        made = [p for p in (item, item.careful) if p is not None and p.native]
+        # (plan, sketch rules, formulas): without formulas only when some were used
+        attempts = [*((p, True, True) for p in made), *((p, True, False) for p in made),
+                    *((p, False, False) for p in made[-1:])]  # fmt: skip
+        driven = False
+        for used, constrained, formulas in attempts:
+            if constrained and not formulas and not driven:
+                continue
+            run = _Run(tx, used, names, constrained, formulas)
             failure = _attempt(tx, run)
             if failure is None:
+                names.values.update(run.values)
                 break
+            driven = driven or run.formulas > 0
             run = None
             if failure not in reasons:
                 reasons.append(failure)
         if run is not None:
-            row.update({"result": _kind(item), "bodies": run.rows(), "volume": run.volume,
+            row.update({"result": _kind(used), "bodies": run.rows(), "volume": run.volume,
                         "sketches": "constrained" if constrained else "curves_only"})  # fmt: skip
             if run.expected is not None:
                 row["volume_freecad"] = result.denoise(run.expected)
-            data["features"] += item.native
+            data["features"] += used.native
             data["sketches"] += run.sketches
+            data["formulas"] += run.formulas
             data["dropped_constraints"] += run.dropped
-            data["not_rebuilt"] += [_note(x) for x in item.notes]
-            if reasons:
+            data["not_rebuilt"] += [_note(x) for x in used.notes]
+            if used is not item:
+                tx.warn("NX_NOTE", f"{item.label}: some features came as exact solids, because "
+                        f"as NX features: {reasons[0]}")  # fmt: skip
+            if not constrained:
                 data["dropped_constraints"].append(
-                    f"{item.label}: every sketch rule (NX refused them: {reasons[0]})")  # fmt: skip
+                    f"{item.label}: every sketch rule (NX refused them: {reasons[-1]})")  # fmt: skip
         else:
             plain += item.models
             for reason in reasons[:1]:
@@ -270,6 +313,24 @@ class _Names:
         part = tx.part
         self.used = {str(getattr(o, "Name", "")).casefold()
                      for group in ("Sketches", "Expressions") for o in getattr(part, group, [])}  # fmt: skip
+        self.values: dict[str, str] = {}  # what a formula may name -> its NX expression
+
+    def cells(self, tx: Tx, cells: list[freecad_formula.Cell]) -> None:
+        """The spreadsheet values as NX expressions; one NX refuses stays unknown."""
+        for cell in cells:
+            if not all(r in self.values for r in cell.formula.refs):
+                continue
+            text = freecad_formula.fill(
+                cell.formula.text, [self.values[r] for r in cell.formula.refs]
+            )
+            name = self.free(cell.name, "value")
+            try:
+                expr.create(tx, name, text, cell.units)
+            except NXError as error:
+                if error.code in STOP:
+                    raise
+                continue
+            self.values[cell.key] = name
 
     def free(self, text: str, fallback: str) -> str:
         base = re.sub(r"[^A-Za-z0-9_]+", "_", text).strip("_")[:50] or fallback
@@ -284,13 +345,16 @@ class _Names:
 class _Run:
     """The steps of one object, run in order; ``made`` maps a step to its NX references."""
 
-    def __init__(self, tx: Tx, item: freecad_plan.Item, names: _Names, constrained: bool) -> None:
+    def __init__(self, tx: Tx, item: freecad_plan.Item, names: _Names, constrained: bool,
+                 driven: bool = True) -> None:  # fmt: skip
         self.tx, self.item, self.names, self.constrained = tx, item, names, constrained
         self.bodies: dict[str, list[str]] = {}
         self.features: dict[str, str] = {}
         self.sketch_of: dict[str, str] = {}
         self.dropped: list[str] = []
         self.sketches = 0
+        self.driven, self.formulas = driven, 0
+        self.values = dict(names.values)
         self.at = item.label
         self.last = ""
         self.volume = 0.0
@@ -348,6 +412,29 @@ class _Run:
                 made = self.tx.resolve(feature["id"], "feature")
                 result.rename(self.tx, made, self.names.free(op["label"], "FREECAD"))
 
+    def formula(self, found: freecad_formula.Formula | None, dim: str) -> str | None:
+        """The formula in NX's names when NX gives it FreeCAD's value, else None."""
+        if found is None or not self.driven or any(r not in self.values for r in found.refs):
+            return None
+        text = freecad_formula.fill(found.text, [self.values[r] for r in found.refs])
+        if len(text) > QUANTITY_MAX:
+            return None
+        unit = {"length": "mm", "angle": "deg", "count": "unitless"}[dim]
+        try:
+            value = self.tx.services.evaluate_formula(text, dim, unit, scratch=True)
+        except NXError as error:
+            if error.code in STOP:
+                raise
+            return None
+        if abs(value - found.value) > 1e-6 * max(1.0, abs(found.value)):
+            return None
+        self.formulas += 1
+        return text
+
+    def size(self, op: dict, name: str, value: Any, dim: str = "length") -> Any:
+        """A number of a step, or the formula behind it."""
+        return self.formula(op.get("formulas", {}).get(name), dim) or value
+
     def combine(self, op: dict) -> dict:
         if "combine" not in op:
             return {}
@@ -390,30 +477,62 @@ class _Run:
             for part in _chunks(op["constraints"], 50):
                 self.call("nx_create_sketch_constraints", sketch=sketch,
                           constraints=[_named(c, refs) for c in part])  # fmt: skip
-            for part in _chunks(op["dimensions"], 50):
-                items = [_named(d, refs) for d in part]
-                for item in items:
-                    if "name" in item:
-                        item["name"] = self.names.free(item["name"], "d")
-                self.call("nx_create_sketch_dimensions", sketch=sketch, dimensions=items)
+            self.dimensions(sketch, op["dimensions"], refs)
             self.dropped += [f"{op['label']}: {d}" for d in op["dropped"]]
         self.call("nx_finish_sketch", sketch=sketch)
         self.sketch_of[op["key"]] = sketch
         self.sketches += 1
 
+    def dimensions(self, sketch: str, wanted: list[dict], refs: dict[int, str]) -> None:
+        """The dimensions, one whose formula names another after that one."""
+        waiting = wanted
+        while waiting:
+            due = {d["key"] for d in waiting if d.get("key")}
+            now = [d for d in waiting
+                   if not (self.driven and "formula" in d and due & set(d["formula"].refs))]  # fmt: skip
+            now = now or waiting  # they name each other: numbers
+            for part in _chunks(now, 50):
+                items = []
+                for d in part:
+                    item = _named({k: v for k, v in d.items() if k not in ("formula", "key")}, refs)
+                    if "name" in item:
+                        item["name"] = self.names.free(item["name"], "d")
+                    text = self.formula(
+                        d.get("formula"), "angle" if d["kind"] == "angle" else "length"
+                    )
+                    items.append({**item, "value": text or item["value"]})
+                self.call("nx_create_sketch_dimensions", sketch=sketch, dimensions=items)
+                self.values.update({d["key"]: item["name"] for d, item in zip(part, items, strict=True)
+                                    if d.get("key") and "name" in item})  # fmt: skip
+            waiting = [d for d in waiting if not any(d is n for n in now)]
+
     def _extrude(self, op: dict) -> None:
-        end = {"type": "through_all"} if op["end"] is None else op["end"]
-        limits: dict[str, Any] = {"start": op["start"], "end": end}
+        end = {"type": "through_all"} if op["end"] is None else self.size(op, "end", op["end"])
+        limits: dict[str, Any] = {"end": end}
         if op["end"] is not None and abs(op["start"] + op["end"]) < 1e-9:
-            limits = {"end": op["end"], "symmetric": True}
+            limits["symmetric"] = True
+        else:
+            limits["start"] = self.size(op, "start", op["start"])
+        if op.get("draft"):
+            limits["draft"] = self.size(op, "draft", op["draft"], "angle")
         self.keep(op, self.call("nx_create_extrude", sketch=self.sketch_of[op["sketch"]],
                                 direction=op["direction"], **limits, **self.combine(op)))  # fmt: skip
 
     def _revolve(self, op: dict) -> None:
         axis = {"origin": op["origin"], "direction": op["direction"]}
         self.keep(op, self.call("nx_create_revolve", sketch=self.sketch_of[op["sketch"]],
-                                axis=axis, start_angle=op["start"], end_angle=op["end"],
+                                axis=axis, start_angle=self.size(op, "start", op["start"], "angle"),
+                                end_angle=self.size(op, "end", op["end"], "angle"),
                                 **self.combine(op)))  # fmt: skip
+
+    def _loft(self, op: dict) -> None:
+        self.keep(op, self.call("nx_create_loft", **self.combine(op),
+                                sections=[self.sketch_of[k] for k in op["sketches"]]))  # fmt: skip
+
+    def _sweep(self, op: dict) -> None:
+        self.keep(op, self.call("nx_create_sweep_along_guide", **self.combine(op),
+                                section=self.sketch_of[op["sketch"]],
+                                guide=self.sketch_of[op["guide"]]))  # fmt: skip
 
     def _hole(self, op: dict) -> None:
         optional = {k: op[k] for k in ("counterbore", "countersink", "tip_angle") if k in op}
@@ -421,8 +540,9 @@ class _Run:
         if len(targets) == 1:
             optional["target"] = targets[0]
         self.keep(op, self.call("nx_create_hole", positions=op["positions"],
-                                face_normal=op["normal"], diameter=op["diameter"],
-                                depth="through_all" if op["depth"] is None else op["depth"],
+                                face_normal=op["normal"], diameter=self.size(op, "diameter", op["diameter"]),
+                                depth="through_all" if op["depth"] is None
+                                else self.size(op, "depth", op["depth"]),
                                 form=op["form"], **optional))  # fmt: skip
 
     def _body(self, op: dict) -> None:
@@ -448,12 +568,53 @@ class _Run:
             found[int(edge.Tag)] = edge
         return [self.tx.ref(e, "edge")["id"] for e in found.values()]
 
+    def _faces(self, op: dict, wanted: list[dict]) -> list[str]:
+        """The flat NX faces that hold the outline points FreeCAD's faces have."""
+        faces = []
+        for r in self.bodies[op["body"]]:
+            for face in self.tx.resolve(r, "body").GetFaces():
+                frame = readback.face_frame(self.tx, face)
+                if frame is not None and frame["type"] == readback.PLANE:
+                    faces.append((face, frame["dir"]))
+        found = []
+        for want in wanted:
+            for face, direction in faces:
+                if geom.parallel(direction, want["normal"], 1e-6) and all(
+                        curve.point_distance(self.tx, face, p)[0] <= NEAR_EDGE
+                        for p in want["points"]):  # fmt: skip
+                    found.append(self.tx.ref(face, "face")["id"])
+                    break
+            else:
+                fail("NX_NOT_FOUND", "a face of FreeCAD's is not on the NX body")
+        return list(dict.fromkeys(found))
+
+    def one_body(self, op: dict) -> str:
+        bodies = self.bodies[op["body"]]
+        if len(bodies) != 1:
+            fail("NX_UNSUPPORTED_OPTION", "it acts on a body of several pieces")
+        return bodies[0]
+
+    def _shell(self, op: dict) -> None:
+        self.keep(op, self.call("nx_create_shell", body=self.one_body(op),
+                                thickness=self.size(op, "size", op["size"]),
+                                remove_faces=self._faces(op, op["faces"]),
+                                outward=op["outward"]))  # fmt: skip
+
+    def _draft(self, op: dict) -> None:
+        self.one_body(op)
+        (neutral,) = self._faces(op, [op["neutral"]])
+        self.keep(op, self.call("nx_create_draft", faces=self._faces(op, op["faces"]),
+                                stationary_face=neutral, direction=op["direction"],
+                                angle=self.size(op, "angle", op["angle"], "angle")))  # fmt: skip
+
     def _blend(self, op: dict) -> None:
-        self.keep(op, self.call("nx_create_blend", edges=self._edges(op), radius=op["size"],
+        self.keep(op, self.call("nx_create_blend", edges=self._edges(op),
+                                radius=self.size(op, "size", op["size"]),
                                 chain=True))  # fmt: skip
 
     def _chamfer(self, op: dict) -> None:
-        self.keep(op, self.call("nx_create_chamfer", edges=self._edges(op), offset=op["size"],
+        self.keep(op, self.call("nx_create_chamfer", edges=self._edges(op),
+                                offset=self.size(op, "size", op["size"]),
                                 chain=True))  # fmt: skip
 
     def _repeated(self, op: dict, name: str, **arguments) -> None:
@@ -463,7 +624,11 @@ class _Run:
         self.keep(op, {**data, "bodies": [{"id": r} for r in self.bodies[op["body"]]]})
 
     def _pattern(self, op: dict) -> None:
-        self._repeated(op, "nx_create_pattern", layout=op["layout"], parameters=op["parameters"])
+        given = dict(op["parameters"])
+        for name in op.get("formulas", {}):
+            dim = "count" if name.startswith("count") else "angle" if name == "angle" else "length"
+            given[name] = self.size(op, name, given[name], dim)
+        self._repeated(op, "nx_create_pattern", layout=op["layout"], parameters=given)
 
     def _mirror(self, op: dict) -> None:
         plane = {"origin": op["origin"], "normal": op["normal"]}
