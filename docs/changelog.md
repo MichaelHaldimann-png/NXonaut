@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Two more one-call part recipes for `nx_run_journal`: `disc` (stepped disc, hub or brake
+  disc: sections, bore, bolt circles on any face) and `bracket` (L angle with holes in both
+  legs). Both use the one-call sketch: fully constrained, with named dimensions and broken
+  edges (0.5 mm chamfer unless `chamfer: 0`).
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
   instead of a geometry failure, and a relation NX refuses at once names the constraints the
