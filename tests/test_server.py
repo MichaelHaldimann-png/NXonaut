@@ -93,7 +93,7 @@ async def test_removed_profile_flags_have_no_effect(monkeypatch: pytest.MonkeyPa
         names = {tool.name for tool in (await client.list_tools()).tools}
 
     assert names <= {*gateways.NAMES, *design_rules.NAMES, *instances.NAMES, *catalogue.load()}
-    assert not {"nx_run_journal", "nx_record_start", "nx_record_stop"} & names
+    assert not {"nx_record_start", "nx_record_stop"} & names
 
 
 def test_server_defaults_to_the_home_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

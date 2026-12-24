@@ -18,6 +18,23 @@ live NX.
   needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
   executed. Acceptance:
   `parts_files/import_freecad*`.
+- `nx_export_freecad`: the work part as a native FreeCAD `.FCStd` file with its feature
+  tree, no STEP in between. Sketches keep their constraints, driving dimensions and own
+  dimension names; extrudes, revolves, holes, blends, symmetric chamfers, linear and circular
+  patterns, feature mirrors and booleans stay editable. NXonaut writes the file itself. An
+  installed FreeCAD (found on its own, or named by `NXONAUT_FREECAD`) is then run without a
+  window to find the edges of blends and chamfers, to add bodies NX built with features
+  FreeCAD has no form of here (sweeps, lofts, shells, drafts) as exact geometry, and to
+  compare every body with NX's; a body that differs gets NX's exact one beside it. Without
+  FreeCAD those are left out and listed. Formulas (their values come over), threads, colours
+  and components are not carried over. Files written this way were opened and computed in
+  FreeCAD 0.21, 1.0 and 26.3; reading from a real NX part is untested. Acceptance:
+  `parts_files/export_freecad*`.
+- `nx_convert_files`: converts CAD files, or a whole folder with its subfolders, to one
+  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence), STL
+  and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG and .prt (STL and DXF/DWG
+  sources only become .prt). Originals are never changed or overwritten, an output that
+  exists is skipped, and a file that fails is listed with its error while the others go on.
 - Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
   without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
   folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
@@ -49,6 +66,20 @@ live NX.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
+- `nx_create_cable`: routes a round cable between two connectors (points and the direction
+  the cable leaves them), around way points and straight through clips. Straight runs with
+  bends of one radius, so the smallest bend the cable allows is kept; when there is no room
+  it says where and which radius would fit. Gives the cut length and every
+  solid of the assembly the cable touches, runs through or passes nearer than `clearance`.
+  Plain modelling, no NX Routing licence. Listed once its acceptance scenario
+  (`modeling/cable`) has run on live NX.
+
+**Fixed**
+- `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no
+  `os.__file__`. The script tools (`nx_run_journal`, `nx_save_snippet`) have now passed on
+  live NX 2512 and are offered; turn scripts off with `NXONAUT_ALLOW_SCRIPTS=0`.
+- An NX build counts as tested only once most tools have run on it. Until then it keeps the
+  undo self-test and the read-only mode, also for the few tools already tested there.
 
 ## 1.4.0 (2026-12-21)
 

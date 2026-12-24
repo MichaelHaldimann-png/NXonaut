@@ -20,7 +20,8 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
 - `kit/`: shared NX know-how, one module per subject (architecture.md 1.4): analysis_objects,
   args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, curve,
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan and freecad_sketch
-  (FreeCAD files, NX-free), features, files, geom, kinematics, licenses, massprops, measure,
+  (FreeCAD files, NX-free), freecad_read, freecad_constraints and freecad_write (NX to
+  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, kinematics, licenses, massprops, measure,
   mesh, model, parts, pose, positioning, readback, records, result, scripting, select,
   selftest, sketch, snapshots, surface, switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,
