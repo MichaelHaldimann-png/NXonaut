@@ -399,3 +399,28 @@ def test_a_script_lists_the_sketches_it_left_loose():
     loose = ok.data["loose_sketches"]
     assert len(loose) == 1 and loose[0]["sketch"]["kind"] == "sketch", loose
     assert any("not fully constrained" in w["message"] for w in ok.warnings)
+
+
+def test_a_sketch_of_a_part_nx_does_not_display_is_never_activated_by_the_check():
+    """NX 2512 died (access violation in Sketch.Activate) checking the second part's
+    sketches while the first part was displayed."""
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.domains.session import scripts
+    from tests.unit.sketch.fakes import sketch_nx
+
+    class Sketch(NS):
+        def Activate(self, *_a):
+            raise AssertionError("activated")
+
+    nx = sketch_nx()
+    part, warnings = NS(Tag=901, Sketches=[Sketch(Tag=902)]), []
+    nx.session.Parts.Work = part  # Display stays the first part
+    tx = NS(
+        services=NS(session=nx.session),
+        session=nx.session,
+        warn=lambda code, text: warnings.append((code, text)),
+    )
+    assert scripts._loose_sketches(tx, part, set()) == []
+    assert len(warnings) == 1 and "nx_check_sketch" in warnings[0][1], warnings
+    assert scripts._loose_sketches(tx, part, {902}) == [] and len(warnings) == 1
