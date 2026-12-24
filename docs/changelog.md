@@ -14,6 +14,7 @@
 - **Buttons in the NXonaut tab.** Finish Part, Create Drawing, Check Part, Explode, Check Clashes, Export STEP and PDF and more. They run in NX, without Claude and without tokens.
 - **STEP to native features.** Turned and milled parts are rebuilt with sketches, pockets, holes, slots, keyways, chamfers and fillets, pocket floors included, and checked against the original.
 - **Screws, washers and nuts** picked from the hole, placed and constrained.
+- **Rolling bearings** chosen from the shaft or bore: 138 deep groove, needle and drawn cup sizes, with recommended fits. Outside dimensions follow the standards, the inside is simplified.
 - **Cables** between two connectors, with bend radius, cut length and collision check.
 - **Realistic materials and studio pictures**, several views in one call.
 - **Convert CAD files in batches**, whole folders at once.
@@ -21,7 +22,7 @@
 
 ### Tested in real NX
 
-**Passed in NX 2512:** whole assemblies, exploded views, screws and nuts, cables, keyways and grooves, one-call drawings with surfaces, tolerances and self-check, sections through a point, STEP to features, materials and studio pictures, file conversion (without FreeCAD files), scripts for whole parts, view fitting.
+**Passed in NX 2512:** whole assemblies, exploded views, screws and nuts, bearings, cables, keyways and grooves, one-call drawings with surfaces, tolerances and self-check, sections through a point, STEP to features, materials and studio pictures, file conversion (without FreeCAD files), scripts for whole parts, view fitting.
 
 **Available, but without a complete check in real NX:** the buttons in the NXonaut tab, and sharing work between several NX windows.
 

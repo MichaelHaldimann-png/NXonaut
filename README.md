@@ -109,7 +109,7 @@ panel, and only uses files in the workspace folder.
 | ✅ Just shipped | 🛠️ In progress |
 | :-- | :-- |
 | **Whole parts, assemblies and drawings in one step** | FEM with Simcenter/Nastran |
-| Keyways and grooves, screws and nuts, cables | FreeCAD to NX and back, with the feature tree |
+| Keyways and grooves, screws and nuts, bearings, cables | FreeCAD to NX and back, with the feature tree |
 | Exploded views by themselves | Part variants from parameters |
 | STEP to native NX features | |
 | Converting CAD files in batches | |
