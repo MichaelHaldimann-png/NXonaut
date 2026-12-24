@@ -1,0 +1,165 @@
+{
+ "covers": {
+  "nx_check_drawing": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "seat",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "diameter": 20,
+    "height": 30
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     30,
+     0,
+     0
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "diameter": 35,
+    "height": 45,
+    "combine": {
+     "operation": "unite",
+     "targets": [
+      "$seat.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     75,
+     0,
+     0
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "diameter": 25,
+    "height": 35,
+    "combine": {
+     "operation": "unite",
+     "targets": [
+      "$seat.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_create_part_drawing",
+   "setup": true,
+   "save": "drawn",
+   "args": {
+    "tolerances": [
+     {
+      "diameter": 20,
+      "fit": "k6"
+     },
+     {
+      "diameter": 25,
+      "fit": "g6"
+     }
+    ]
+   },
+   "intent": "Acceptance: a shaft drawn for the check of the finished sheet"
+  },
+  {
+   "call": "nx_check_drawing",
+   "args": {
+    "sheet": "$drawn.data.sheet.id"
+   },
+   "expect": {
+    "mutation_outcome": "not_applicable",
+    "data.faults": {
+     "count": 0
+    },
+    "data.fixes": {
+     "count": 0
+    },
+    "data.missing": {
+     "count": 0
+    }
+   }
+  },
+  {
+   "call": "nx_edit_annotation",
+   "setup": true,
+   "args": {
+    "annotation": "$drawn.data.dimensions.2.id",
+    "position": [
+     60,
+     60
+    ]
+   }
+  },
+  {
+   "call": "nx_check_drawing",
+   "save": "bad",
+   "args": {},
+   "expect": {
+    "data.fixes": {
+     "count": 1
+    },
+    "data.fixes.0.annotation": "$drawn.data.dimensions.2.id"
+   }
+  },
+  {
+   "call": "nx_edit_annotation",
+   "setup": true,
+   "args": {
+    "annotation": "$bad.data.fixes.0.annotation",
+    "position": "$bad.data.fixes.0.position"
+   }
+  },
+  {
+   "call": "nx_check_drawing",
+   "args": {},
+   "expect": {
+    "data.faults": {
+     "count": 0
+    },
+    "data.missing": {
+     "count": 0
+    }
+   }
+  }
+ ]
+}

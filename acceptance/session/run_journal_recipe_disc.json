@@ -1,0 +1,52 @@
+{
+ "covers": {
+  "nx_run_journal": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: built-in recipe disc",
+   "args": {
+    "snippet": "disc",
+    "args": {
+     "sections": [
+      [
+       200,
+       8
+      ],
+      [
+       80,
+       20
+      ]
+     ],
+     "bore": 40,
+     "bolt_circles": [
+      {
+       "count": 5,
+       "pitch": 60,
+       "thread": "M8",
+       "at": 28
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 10,
+    "data.result.fully_constrained": true,
+    "data.result.free_curves": 0
+   }
+  }
+ ]
+}

@@ -11,7 +11,7 @@ offset it has in the exploded view:
    it sits on; then the next. A group (a shaft with its bearings) is taken apart in itself.
    The held part, or else the largest, stays.
 3. In the reverse order, the order of assembly, each one is put back at its offset: it goes
-   with the part it sits on and on along its own way until it stands clear of everything
+   with the part it sits on, unless that went the other way, and on along its own way until it stands clear of everything
    already there.
 
 Parts no direction frees (geometry that overlaps) move away from the middle and are named in
@@ -417,6 +417,9 @@ def _put_back(parting: _Parting, keys, held, units, spread: float) -> Plan:
             aside = geom.norm(geom.cross(geom.sub(_centre(shapes[other].box), own), unit.way))
             if firm and (firm > best[0] or (firm == best[0] and -aside > best[1] + parting.tol)):
                 seat, best = out.offsets[other], (firm, -aside)
+        # What went the other way does not take it along: it would pass through its neighbours.
+        back = min(0.0, geom.dot(seat, unit.way))
+        seat = geom.sub(seat, geom.scale(unit.way, back))
         whole = _join(boxes)
         length = _width(whole, unit.way)
         gap = spread * (0.03 * parting.size + 0.2 * min(length, 0.3 * parting.size))

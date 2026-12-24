@@ -19,7 +19,7 @@ def bar(x, z=0.0, up=1):
 def hinge(a, xa, b, xb):
     """Two bars on one pin, the underside of ``a`` on the top (z 5) of ``b``."""
     (axis_a, face_a), (axis_b, face_b) = bar(xa, 0, -1), bar(xb, 5, 1)
-    return [Link(a, b, "align_lock", (axis_a,), (axis_b,)),
+    return [Link(a, b, "align", (axis_a,), (axis_b,)),
             Link(a, b, "touch", (face_a,), (face_b,))]  # fmt: skip
 
 

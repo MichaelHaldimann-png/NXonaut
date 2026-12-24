@@ -120,6 +120,31 @@ def test_a_group_leaves_together_and_is_then_taken_apart():
     assert plan.offsets["a"] != plan.offsets["b"]
 
 
+def test_both_ends_of_a_shaft_leave_to_their_own_side():
+    """A stepped shaft goes out to +x with one collar; the other collar and its cap stay off
+    its way and leave to -x."""
+    way = (1.0, 0.0, 0.0)
+
+    def tube(x0, x1, r, hole=False):
+        return Face("cylinder", (x0, 0, 0), way, (x0, -r, -r, x1, r, r), r, hole)
+
+    def end(x, r, sign):
+        return Face("plane", (x, 0, 0), (sign, 0.0, 0.0), (x, -r, -r, x, r, r))
+
+    body = shape("body", *block((-30, -40, -40), (30, 40, 40)), tube(-30, 30, 20, True))
+    shaft = shape("shaft", tube(-29, 40, 8), end(-29, 8, -1.0), end(40, 8, 1.0),
+                  tube(-15, 15, 14), end(-15, 14, -1.0), end(15, 14, 1.0))  # fmt: skip
+    left = shape("left", tube(-25, -15, 20), tube(-25, -15, 8, True),
+                 end(-25, 20, -1.0), end(-15, 20, 1.0))  # fmt: skip
+    cap = shape("cap", tube(-35, -30, 30), end(-35, 30, -1.0), end(-30, 30, 1.0),
+                tube(-30, -25, 20), end(-25, 20, 1.0))  # fmt: skip
+    shapes = [body, shaft, left, cap]
+    plan = spread.plan(shapes, "body")
+    x = {k: plan.offsets[k][0] for k in plan.offsets}
+    assert x["shaft"] > 0 > x["left"] > x["cap"] and not plan.loose, x
+    assert apart(shapes, plan.offsets)
+
+
 def test_locked_parts_are_named_and_still_moved():
     """A ball in a closed box has no way out."""
     walls = [Face(f.kind, f.point, tuple(-v for v in f.way), f.box)

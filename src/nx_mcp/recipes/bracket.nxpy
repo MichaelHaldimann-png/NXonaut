@@ -1,0 +1,57 @@
+# name: bracket
+# description: L bracket or angle in one call: fully constrained L profile on XY, named legs and thickness, extruded, holes in both legs, chamfers
+# args: {"a": "leg along x", "b": "leg along y", "thickness": "t", "width": "z", "holes": "{diameter|thread, per_leg, inset}", "chamfer": "mm, 0.5"}
+# NXonaut built-in recipe (nx_run_journal snippet 'bracket'); built from NXonaut's own tools.
+a, b, t, w = (float(ARGS[k]) for k in ("a", "b", "thickness", "width"))
+if min(a, b, t, w) <= 0 or t >= min(a, b):
+    raise ValueError("a, b, thickness and width must be positive, thickness below both legs")
+chamfer = float(ARGS.get("chamfer", 0.5))
+prefix = ARGS.get("prefix", "bracket_")
+
+# "$0" bottom, "$1" leg tip x=a, "$2" top of the x leg, "$3" inner face of the y leg,
+# "$4" leg tip y=b, "$5" back face x=0.
+made = nx.create_sketch(
+    placement={"principal": "xy"}, finish=True,
+    curves=[{"type": "polyline", "closed": True,
+             "points": [[0, 0], [a, 0], [a, t], [t, t], [t, b], [0, b]]}],
+    constraints=[{"type": "fixed", "points": [{"curve": "$0", "point": "start"}]}]
+    + [{"type": "horizontal" if i % 2 == 0 else "vertical", "curves": [f"${i}"]}
+       for i in range(6)],
+    dimensions=[
+        {"kind": "length", "first": "$0", "value": a, "name": f"{prefix}A"},
+        {"kind": "length", "first": "$5", "value": b, "name": f"{prefix}B"},
+        {"kind": "perpendicular_distance", "first": "$0", "second": {"curve": "$2", "point": "start"},
+         "value": t, "name": f"{prefix}T"},
+        {"kind": "perpendicular_distance", "first": "$5", "second": {"curve": "$3", "point": "start"},
+         "value": f"{prefix}T", "name": f"{prefix}T2"},
+    ])
+extruded = nx.create_extrude(sketch=made["sketch"], end=w)
+result.update(sketch=made["sketch"], fully_constrained=made.get("fully_constrained"),
+              free_curves=made.get("free_curves"), extrude=extruded,
+              expressions=[f"{prefix}A", f"{prefix}B", f"{prefix}T", f"{prefix}T2"])
+
+holes = ARGS.get("holes")
+if holes:
+    per_leg = int(holes.get("per_leg", 1))
+    inset = float(holes.get("inset", (min(a, b) - t) / 2))
+    if per_leg < 1 or not 0 < inset < min(a, b) - t:
+        raise ValueError("holes: per_leg >= 1 and inset inside both legs")
+    zs = [w * (k + 1) / (per_leg + 1) for k in range(per_leg)]
+    spec = {"depth": "through_all"}
+    if holes.get("thread"):
+        spec.update(form="threaded", thread={"size": holes["thread"]})
+    else:
+        spec["diameter"] = float(holes["diameter"])
+    result["holes"] = [
+        nx.create_hole(face_normal="-y", positions=[[a - inset, 0, z] for z in zs], **spec),
+        nx.create_hole(face_normal="-x", positions=[[0, b - inset, z] for z in zs], **spec),
+    ]
+
+if chamfer > 0:  # break the outer corner and the leg tips (NXonaut standard)
+    edges = []
+    for ex, ey in ((0, 0), (a, 0), (a, t), (t, b), (0, b)):
+        found = nx.find_geometry(kind="edge", geometry_type="line", parallel="z",
+                                 near=[ex, ey, w / 2], limit=1)
+        edges += [row["id"] for row in found["items"]]
+    if edges:
+        result["chamfer"] = nx.create_chamfer(edges=edges, offset=chamfer)

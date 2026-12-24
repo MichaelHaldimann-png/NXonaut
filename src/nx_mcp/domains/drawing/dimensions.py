@@ -348,6 +348,7 @@ def nx_create_drawing_dimension(
     direction: Literal["horizontal", "vertical"] = "horizontal",
     margin: Annotated[SheetLength, Doc("Sets/ordinate: gap from the view border")] | None = None,
     hole: FeatureRef | None = None,
+    short: Annotated[bool, Doc("hole_callout: M6, not M6 x 1.0 -6H")] = False,
 ) -> DimensionData:
     """Create an associative dimension on edges in a drawing view, checked against the model.
     Linear: an edge's length or first to second (a full circle counts at its centre),
@@ -378,6 +379,8 @@ def nx_create_drawing_dimension(
         drawn, drawn_on = view_of(tx, view)
         on_sheet_point(drawn_on, origin, "/origin")  # the sheet-bounds gate
     drawing.freshen(tx, [drawn])  # a view that lags the model shows old edges
+    if short and kind != "hole_callout":
+        fail("NX_INVALID_ARGUMENT", "short applies to hole_callout", field="/short")
     if kind == "hole_callout":
         if (hole is None) == (first is None):
             both = hole is not None
@@ -388,7 +391,7 @@ def nx_create_drawing_dimension(
             fail("NX_INVALID_ARGUMENT", "A hole callout takes one hole", field="/second")
         from nx_mcp.domains.drawing import hole_callouts
 
-        return hole_callouts.create_callout(tx, view, hole, first, origin)
+        return hole_callouts.create_callout(tx, view, hole, first, origin, short)
     if kind in SETS:
         if margin is not None and origin is not None:
             fail("NX_INVALID_ARGUMENT", "Give origin or margin, not both", field="/margin")

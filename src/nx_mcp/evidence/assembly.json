@@ -14,10 +14,10 @@
     "v2512": {
       "checks": 26,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T10:32:26Z",
+      "recorded": "2026-12-24T13:41:50Z",
       "scenario": "acceptance/assembly/create_assembly.json",
       "scenario_sha256": "0635d9fb400d0643c4f5c8f1ef8ce10bf0246d26ec7a827169df7a13fcea3329",
-      "source_sha256": "a83dfc8bf22519e091bb7a7a1ee09c5139c70da1b129b1b3d3ed614898eb1454",
+      "source_sha256": "3acbc2321865d7392e32a11e8002a0e9bcb13b76d1abea807fafcab7c8ff226e",
       "variants": []
     }
   },
@@ -135,6 +135,15 @@
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "7b3ffe27d6ad4ed71923db3617d9818bd8dff45c654ba82de50d1f1d893d2f76",
       "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "322e5a9466aa8bf20935ec0ac8336864dd8c3bd921e93fb8980500884cc84a32",
+      "variants": []
     }
   },
   "nx_create_explosion_trace": {
@@ -142,6 +151,15 @@
       "checks": 184,
       "nx_build": "2406.9160",
       "recorded": "2026-10-19T11:45:39Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "625e504fc84abb0535d86088590a84f519bd43ab57adfe3de8a8cb2257ad3b79",
+      "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
       "scenario": "acceptance/assembly/explosions.json",
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "625e504fc84abb0535d86088590a84f519bd43ab57adfe3de8a8cb2257ad3b79",
@@ -304,6 +322,15 @@
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "7b3ffe27d6ad4ed71923db3617d9818bd8dff45c654ba82de50d1f1d893d2f76",
       "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "322e5a9466aa8bf20935ec0ac8336864dd8c3bd921e93fb8980500884cc84a32",
+      "variants": []
     }
   },
   "nx_edit_explosion_trace": {
@@ -311,6 +338,15 @@
       "checks": 184,
       "nx_build": "2406.9160",
       "recorded": "2026-10-19T11:45:39Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "625e504fc84abb0535d86088590a84f519bd43ab57adfe3de8a8cb2257ad3b79",
+      "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
       "scenario": "acceptance/assembly/explosions.json",
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "625e504fc84abb0535d86088590a84f519bd43ab57adfe3de8a8cb2257ad3b79",
@@ -326,6 +362,15 @@
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "397931100db15971fe24c329167b19911583682a115cb94e034bf7263e8f19b6",
       "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "1510b93e266f3d4b9ea911d5bd21ce01087413acdd2acad0a2da59562f705e39",
+      "variants": []
     }
   },
   "nx_get_explosion": {
@@ -336,6 +381,15 @@
       "scenario": "acceptance/assembly/explosions.json",
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "7b3ffe27d6ad4ed71923db3617d9818bd8dff45c654ba82de50d1f1d893d2f76",
+      "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "322e5a9466aa8bf20935ec0ac8336864dd8c3bd921e93fb8980500884cc84a32",
       "variants": []
     }
   },
@@ -449,6 +503,15 @@
       "scenario": "acceptance/assembly/explosions.json",
       "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
       "source_sha256": "7b3ffe27d6ad4ed71923db3617d9818bd8dff45c654ba82de50d1f1d893d2f76",
+      "variants": []
+    },
+    "v2512": {
+      "checks": 184,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T13:38:10Z",
+      "scenario": "acceptance/assembly/explosions.json",
+      "scenario_sha256": "3ede233a9af27222111d9d7a77d4269839499e4f6f13f85547614629fb06830c",
+      "source_sha256": "322e5a9466aa8bf20935ec0ac8336864dd8c3bd921e93fb8980500884cc84a32",
       "variants": []
     }
   },

@@ -638,6 +638,8 @@ def _refuse(tx, jobs, bad, planned) -> None:
         )
     if any(job.type == "concentric" for job in jobs):
         hint += "; " + constraints.CONCENTRIC_HINT
+    if any(job.type == "align_lock" for job in jobs):
+        hint += "; align_lock also locks the turn about the axis: use align for a hinge"
     fail("NX_CONSTRAINT_UNSATISFIED",
          f"{len(bad)} of {len(jobs)} constraints did not solve; nothing was kept",
          field=f"/constraints/{bad[0].index}" if bad[0].index >= 0 else None,
@@ -682,11 +684,11 @@ def nx_create_assembly(
     constraints: Annotated[list[Rule], Items(0, MAX_CONSTRAINTS)],
 ) -> AssemblyData:
     """Add saved parts to the work assembly and constrain them in one call and one solve.
-    a and b: COVER/-z, geometry in the part's own coordinates, no lookups: +z (outermost face
-    that way), +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints
-    set the poses: touch and distance make faces look at each other, align the same way. An
-    empty assembly's first component is fixed. Call again to add more; what is there stays
-    unless it is an a."""
+    a and b: COVER/-z, geometry in the part's coordinates: +z (outermost face that way),
+    +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints set the
+    poses: touch, distance: faces look at each other; align: the same way. Hinge: align axes
+    + touch; align_lock also locks the turn. An empty assembly's first part is fixed. Call
+    again to add; what is there stays unless it is an a."""
     return _assemble(tx, components, constraints)
 
 
