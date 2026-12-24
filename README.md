@@ -15,6 +15,11 @@
 
 <p align="center">Developed and maintained by <a href="https://github.com/MichaelHaldimann-png"><b>Michael Haldimann</b></a></p>
 
+<p align="center">
+  <img src="docs/assets/readme/demo-brake-disc.webp" width="720" alt="Animation: a motorcycle brake disc grows feature by feature with its NX feature tree and fully constrained sketches; changing the outer diameter from 320 to 300 mm moves the ring and all 96 holes" />
+  <br /><sub>One prompt, a native NX part: 7 fully constrained sketches, 35 named dimensions. Change one value and the part follows.</sub>
+</p>
+
 ## Install in 5 steps
 
 <p align="center">

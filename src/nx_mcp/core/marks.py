@@ -198,7 +198,12 @@ def _modified(parts: dict) -> dict:
 
 def _saved(seen: Watch, now: dict, spec, tx) -> bool:
     """Whether the call saved a part: a part that was modified no longer is, the call
-    declared a native save (``tx.non_undoable``) or its tool saves."""
+    declared a native save (``tx.non_undoable``) or its tool saves. A view call (a
+    capture, a camera) never saves: when NX drops the marks and clears a modified flag
+    during one (a failed capture, seen live on NX 2512), that is NX's own doing
+    (``marks_dropped``), so the part's undo still reaches back by deletion."""
+    if getattr(spec, "effect", None) == "view":
+        return False
     after = _modified(now)
     if any(was and after.get(tag) is False for tag, was in seen.modified.items()):
         return True

@@ -158,3 +158,15 @@ def test_set_expression_says_deg_for_nx_degree_sign_and_keeps_units_deg():
     assert ok.data["units"] == "deg" and ok.data["formula"] == "45"
     bad = run(nx, "nx_set_expression", name="ang", formula="40", units="mm")
     assert bad.error["field"] == "/units" and "exists in deg" in bad.error["message"], bad
+
+
+def test_set_expression_takes_value_as_nx_create_sketch_dimensions_does():
+    """Live 2026-12-24: a script passed value (the sketch-dimension name) and was refused."""
+    nx = modeling_nx()
+    expression(nx, "ang", 30.0, NS(Name="Degrees", Abbreviation="°"))
+    ok = run(nx, "nx_set_expression", name="ang", value="45")
+    assert ok.ok and ok.data["formula"] == "45", ok
+    both = run(nx, "nx_set_expression", name="ang", formula="40", value="45")
+    assert both.error["field"] == "/value", both
+    none = run(nx, "nx_set_expression", name="ang")
+    assert none.error["field"] == "/formula", none

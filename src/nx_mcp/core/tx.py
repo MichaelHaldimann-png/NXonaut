@@ -837,8 +837,11 @@ class Tx:
             yield mark  # the scratch mark, e.g. for model.update(tx, mark)
         finally:
             try:
-                services.undo_to(mark)
-                services.delete_mark(mark)
+                # NX can drop the mark itself when a native call fails (seen after a
+                # failed capture): an undo to a missing mark is then skipped, never sent
+                if _mark_alive(services, mark):
+                    services.undo_to(mark)
+                    services.delete_mark(mark)
                 after = services.snapshot(part) if part is not None else {}
             except Exception as error:
                 raise NXError(
@@ -952,3 +955,11 @@ class Tx:
             if loaded is not None:  # parts the call loaded count as the agent's (host)
                 with contextlib.suppress(Exception):
                     services.track(loaded)
+
+
+def _mark_alive(services, mark) -> bool:
+    """Whether NX still has ``mark``; unknown counts as present."""
+    try:
+        return bool(services.mark_exists(mark))
+    except Exception:
+        return True
