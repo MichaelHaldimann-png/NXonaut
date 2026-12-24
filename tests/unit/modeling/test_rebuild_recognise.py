@@ -419,3 +419,35 @@ def test_chamfer_on_a_bottom_edge_comes_back_sharp_and_listed():
     (bevel_row,) = shape["chamfers"]
     assert bevel_row["corner"] == [20.0, 0.0, 0.0]
     assert math.isclose(bevel_row["offset"], 1) and math.isclose(bevel_row["offset2"], 1)
+
+
+def test_rebuild_hands_the_blend_direction_to_the_edge_search(monkeypatch):
+    """Live NX 2512: without "along" every edge through the corner was blended (3 not 1)."""
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.domains.modeling import rebuild
+
+    got = {}
+
+    def fake_blends(tx, made, blends, tol):
+        got["blends"] = blends
+        return 1, None
+
+    monkeypatch.setattr(rebuild, "_add_blends", fake_blends)
+    monkeypatch.setattr(rebuild.measure, "volume", lambda tx, body: 10.0)
+    sketch = {"tool": "nx_create_sketch", "data": {"sketch": {"id": "s"}}}
+    feature = {"tool": "nx_create_extrude",
+               "data": {"feature": {"id": "f"}, "bodies": [{"id": "b"}], "volume": 10.0}}  # fmt: skip
+    tx = NS(children=[], ref=lambda obj, kind=None: {"id": "o"})
+    shape = {"kind": "prismatic", "tol": 1e-6, "features": [],
+             "blends": [{"radius": 4, "corner": [40, 60, 0], "along": [0, 0, 1], "face": 3}]}  # fmt: skip
+    monkeypatch.setattr(
+        rebuild.recognize, "plan", lambda s, n=None: [{"tool": "x", "arguments": {}}]
+    )
+
+    def run(tool, args, mode=None, prior=None):
+        tx.children.extend([sketch, feature])
+
+    tx.run = run
+    rebuild._rebuild(tx, object(), shape, None, "add")
+    assert got["blends"][0]["along"] == [0, 0, 1]
