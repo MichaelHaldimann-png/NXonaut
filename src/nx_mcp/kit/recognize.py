@@ -639,7 +639,7 @@ def _prismatic_along(faces, d, sign, tol):
         raise Unsupported("The extrusion direction is no principal axis", range(len(faces)))
     name, x0, y0, n = plane
     e = geom.scale(n, sign)  # the build direction: from the base up
-    holes, hole_faces, _edges = _cross_holes(faces, n, tol)
+    holes, hole_faces, hole_edges = _cross_holes(faces, n, tol)
     stacks, stack_faces, axes = _hole_stacks(faces, n, e, tol)
     bevels, swaps, chamfers = _edge_chamfers(faces, n, x0, y0, tol)
     bad, down, up = [], {}, {}
@@ -670,7 +670,7 @@ def _prismatic_along(faces, d, sign, tol):
         raise Unsupported("The part has no height along the direction", [], 1)
     try:
         shape = _milled(faces, plane, e, sign, down, up, low, top, holes + stacks, axes,
-                        swaps, tol)  # fmt: skip
+                        swaps, tol, hole_edges)  # fmt: skip
         shape["chamfers"] = chamfers
         return shape
     except Unsupported as error:
@@ -678,14 +678,18 @@ def _prismatic_along(faces, d, sign, tol):
         raise
 
 
-def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None):
+def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None, skip=()):
     """``(loops, circles)`` of the planar faces ``members`` [(level, index)] in sketch
     coordinates: their edges chained into sharp polygons and full circles (the circles of
-    stepped holes on ``axes`` left out: their revolved cut removes them)."""
+    stepped holes on ``axes`` left out: their revolved cut removes them). Edges ``skip``
+    (where a cross hole cuts the face in two) are left out and the gaps they leave in
+    straight sides closed again."""
     centres = [[geom.dot(a, x0), geom.dot(a, y0)] for a in axes]
     segs, circles = [], []
     for _, i in members:
         for edge in faces[i]["edges"]:
+            if edge.get("tag") is not None and edge.get("tag") in skip:
+                continue
             two = [[geom.dot(edge[k], x0), geom.dot(edge[k], y0)] for k in ("start", "end")]
             if edge.get("kind") == "line":
                 segs.append({"kind": "line", "a": two[0], "b": two[1], "face": i,
@@ -699,6 +703,8 @@ def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None):
                              "radius": float(edge["radius"]), "face": i})  # fmt: skip
             else:
                 raise Unsupported("An end face has a spline or other edge", [i])
+    if skip:
+        segs = _bridge(segs, tol)
     first = len(blends)
     loops = [_sharpen(loop, tol, blends, where) for loop in _loops(segs, tol)] if segs else []
     for b in blends[first:]:  # the fillet's sharp edge runs along the extrude direction
@@ -709,7 +715,41 @@ def _region(faces, members, x0, y0, tol, blends, where, axes=(), swaps=None):
     return [_first(pts, lambda p: (p[0], p[1])) for pts in loops], circles
 
 
-def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol):
+def _bridge(segs, tol):
+    """Close the gaps a cross hole leaves: two open ends on one straight side (each the end
+    of a line along the gap) get the line between them."""
+    count: dict = {}
+    for s in segs:
+        for k in ("a", "b"):
+            key = _key(s[k], tol)
+            count[key] = count.get(key, 0) + 1
+    ends = [(s, k) for s in segs for k in ("a", "b")
+            if s["kind"] == "line" and count[_key(s[k], tol)] == 1]  # fmt: skip
+    used: set = set()
+    out = list(segs)
+    for i, (s, k) in enumerate(ends):
+        if i in used:
+            continue
+        p, q = s[k], s["b" if k == "a" else "a"]
+        d = [p[0] - q[0], p[1] - q[1]]
+        length = math.hypot(*d)
+        best, gap = None, math.inf
+        for j, (t, m) in enumerate(ends):
+            if j == i or j in used:
+                continue
+            r = t[m]
+            v = [r[0] - p[0], r[1] - p[1]]
+            ahead = (v[0] * d[0] + v[1] * d[1]) / length
+            if ahead > tol and abs(v[0] * d[1] - v[1] * d[0]) / length <= tol * 10 and ahead < gap:
+                best, gap = j, ahead
+        if best is not None:
+            used.update((i, best))
+            out.append({"kind": "line", "a": p, "b": ends[best][0][ends[best][1]],
+                        "face": s["face"], "line": None})  # fmt: skip
+    return out
+
+
+def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol, skip=()):
     name, x0, y0, n = plane
     blends: list = []
 
@@ -724,7 +764,7 @@ def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol):
 
     def cut(members, level, start, length):
         origin, where = at(level)
-        loops, circles = _region(faces, members, x0, y0, tol, blends, where, axes, swaps)
+        loops, circles = _region(faces, members, x0, y0, tol, blends, where, axes, swaps, skip)
         return {"op": "cut", "plane": name, "origin": at(start)[0], "x_axis": x0,
                 "direction": e, "length": length, "loops": loops, "circles": circles}  # fmt: skip
 
@@ -736,7 +776,7 @@ def _milled(faces, plane, e, sign, down, up, low, top, extra, axes, swaps, tol):
               if m[0][0] < top - tol * 10]  # fmt: skip
     base = next(m for m in down.values() if abs(m[0][0] - low) <= tol * 10)
     origin, where = at(low)
-    loops, circles = _region(faces, base, x0, y0, tol, blends, where, axes, swaps)
+    loops, circles = _region(faces, base, x0, y0, tol, blends, where, axes, swaps, skip)
     probes = [p for c in ceilings for p in (c["loops"][0] if c["loops"] else
               [c["circles"][0]["center"]])]  # fmt: skip
     outer = [pts for pts in loops if not any(pts is not o and _inside(pts[0], o, tol, edge=False) and
