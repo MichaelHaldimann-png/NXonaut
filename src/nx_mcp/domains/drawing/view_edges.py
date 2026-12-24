@@ -13,15 +13,15 @@ from __future__ import annotations
 import contextlib
 import json
 import math
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.tx import Tx
-from nx_mcp.core.types import Doc, Offset, PageLimit
+from nx_mcp.core.types import Doc, FaceRef, Items, Offset, PageLimit
 from nx_mcp.domains.drawing import side_diameter
 from nx_mcp.domains.drawing import style as view_style
-from nx_mcp.domains.drawing.common import DETAIL, ViewArg, attribute, view_of
-from nx_mcp.kit import drawing, features, result
+from nx_mcp.domains.drawing.common import DETAIL, ViewArg, attribute, outline_of, view_of
+from nx_mcp.kit import drawing, facts, features, geom, result, select
 
 
 class EdgeRow(result.Row, total=False):
@@ -41,8 +41,19 @@ class EdgeRow(result.Row, total=False):
     threaded: Annotated[bool, Doc("Rim of a threaded hole: use kind hole_callout")]
 
 
+class FaceInView(TypedDict, total=False):
+    id: str
+    seen: Annotated[
+        str, Doc("outline (cylinder from the side), edge_on, open, circle (bore face on), hidden")
+    ]
+    lines: Annotated[list[list[list[float]]], Doc("Sheet segments a leader may end on")]
+    out: Annotated[list[list[float]], Doc("Per segment: the direction out of the material")]
+    diameter: float
+
+
 class _Stale(TypedDict, total=False):
     stale: Annotated[bool, Doc("The view may show an older model: nx_update_annotations")]
+    faces: list[FaceInView]
 
 
 class ViewEdgesData(_Stale):
@@ -185,6 +196,54 @@ def shown_edges(tx, shown, sheet, *, hidden=False):
     return rows
 
 
+def _way(tx, view, direction) -> list[float]:
+    """A model direction as a unit direction on the sheet."""
+    x_axis, y_axis = drawing.axes(view, tx)[:2]
+    x, y = geom.dot(direction, x_axis), geom.dot(direction, y_axis)
+    size = math.hypot(x, y) or 1.0
+    return [x / size, y / size]
+
+
+def face_in_view(tx, view, face, shown: set[int]) -> dict:
+    """How ``view`` shows a model face and where a leader may end on it. ``shown``: tags of
+    the edges the view draws."""
+    out: dict[str, Any] = {"id": tx.ref(face, "face")["id"]}
+    code, _point, direction = select.face_data(tx, face)
+    toward = drawing.axes(view, tx)[2]
+    if code == select.FACE_CYLINDER:
+        out["diameter"] = 2 * float(tx.uf.Modeling.AskFaceData(face.Tag)[4])
+        if abs(geom.dot(geom.unit(direction), toward)) >= 1 - drawing.EDGE_ON_TOL:
+            return {**out, "seen": "circle"}
+    if not any(int(e.Tag) in shown for e in face.GetEdges()):
+        return {**out, "seen": "hidden"}
+    outlines = outline_of(tx, view, face)
+    if outlines:
+        lines = [[drawing.to_sheet(tx, view, p) for p in pair] for pair in outlines]
+        a, b = ([(p[i] + q[i]) / 2 for i in (0, 1)] for p, q in lines)
+        size = math.dist(a, b) or 1.0
+        way = [(a[i] - b[i]) / size for i in (0, 1)]
+        return {**out, "seen": "outline", "lines": lines, "out": [way, [-way[0], -way[1]]]}
+    point = facts.face_point(tx, face)
+    at = drawing.to_sheet(tx, view, point)
+    if code == select.FACE_PLANE and abs(geom.dot(geom.unit(direction), toward)) <= (
+        drawing.EDGE_ON_TOL
+    ):
+        normal = _outward(tx, face, point, direction)
+        return {**out, "seen": "edge_on", "lines": [[at, at]], "out": [_way(tx, view, normal)]}
+    if drawing.seen(tx, view, face) == "hidden":
+        return {**out, "seen": "hidden"}
+    return {**out, "seen": "open", "lines": [[at, at]]}
+
+
+def _outward(tx, face, point, direction) -> list[float]:
+    """The normal of a planar face that points out of its body."""
+    modeling = tx.uf.Modeling
+    with contextlib.suppress(Exception):  # NX cannot evaluate it: AskFaceData's direction
+        uv, _on = modeling.AskFaceParm(face.Tag, [float(v) for v in point])
+        return [float(v) for v in modeling.AskFaceProps(face.Tag, uv)[5]]
+    return direction
+
+
 @tool(
     effect="read",
     label="List view edges",
@@ -210,6 +269,8 @@ def nx_list_view_edges(
     hidden: Annotated[
         bool, Doc("Also list edges behind material, flagged hidden: true (same order)")
     ] = False,
+    faces: Annotated[list[FaceRef], Items(1, 30), Doc("Also tell how the view shows these faces")]
+    | None = None,
     offset: Offset = 0,
     limit: PageLimit = 50,
 ) -> ViewEdgesData:
@@ -219,10 +280,12 @@ def nx_list_view_edges(
     a circle seen edge-on is a line (diameter: a shaft step). Pick dimension and centerline edges here:
     nx_find_geometry does not search drawing views."""
     shown, sheet = view_of(tx, view)
+    wanted = select.faces(tx, faces) if faces else []
     lagging = drawing.stale_note(tx, [shown])
+    drawn = shown_edges(tx, shown, sheet, hidden=hidden)
     rows = [
         (edge, found)
-        for edge, found in shown_edges(tx, shown, sheet, hidden=hidden)
+        for edge, found in drawn
         if (geometry_type == "any" or found["type"] == geometry_type)
         and (orientation == "any" or found.get("orientation") == orientation)
     ]
@@ -236,6 +299,9 @@ def nx_list_view_edges(
         "items": items,  # type: ignore[typeddict-item]  # a row plus the edge facts
         "page": page,
     }
+    if wanted:
+        tags = {int(edge.Tag) for edge, _found in drawn}
+        out["faces"] = [face_in_view(tx, shown, f, tags) for f in wanted]  # type: ignore[misc]
     if lagging:
         out["stale"] = True
     return out

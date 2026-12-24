@@ -21,6 +21,7 @@ TITLE_WIDTH, TITLE_HEIGHT = view_plan.TITLE_BLOCK_MM
 TITLE_COLUMNS = (25.0, 65.0, 30.0, 60.0)
 TITLE_ROW = 7.0
 TITLE_ROWS = 5
+FINISH_HIGH = 14.0
 MARK_HALF, MARK_HIGH = 4.5, 7.0  # NX's centring arrow: 3.5 mm to each side, 6 mm in
 CELL_CHAR, CELL_PAD = 2.1, 3.0  # a table cell's text per character, and beside it
 VIEW_MARGIN = 14.0  # a view border stands out of its geometry
@@ -215,15 +216,21 @@ def neighbours(views: list[dict]) -> dict[str, list[str]]:
     return out
 
 
-def free_areas(size: Sequence[float]) -> list[list[float]]:
+def finish_box(size: Sequence[float]) -> list[float]:
+    """The room of the general surface symbol, right above the title block."""
+    x0, _y0, x1, y1 = title_box(size)
+    return [x0 + (x1 - FRAME - x0) / 3, y1, x1 - FRAME, y1 + FINISH_HIGH]
+
+
+def free_areas(size: Sequence[float], finish: bool = False) -> list[list[float]]:
     """Where views may stand on a sheet with the title block of :func:`title_rows`: above
     it over the full width, or beside it over the full height. Clear of the frame's
-    centring marks."""
+    centring marks. ``finish``: a general surface symbol stands above the title block."""
     width, height = size
     left, low, right, high = (BINDING + INSIDE, FRAME + INSIDE, width - FRAME - INSIDE,
                               height - FRAME - INSIDE)  # fmt: skip
     return [
-        [left, FRAME + TITLE_ROWS * TITLE_ROW + INSIDE, right, high],
+        [left, FRAME + TITLE_ROWS * TITLE_ROW + INSIDE + finish * FINISH_HIGH, right, high],
         [left, low, width - FRAME - TITLE_WIDTH - INSIDE, high],
     ]
 

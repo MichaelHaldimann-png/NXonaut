@@ -1,0 +1,303 @@
+{
+ "covers": {
+  "nx_create_drawing_symbol": [
+   "surface_finish"
+  ],
+  "nx_create_gdt": [
+   "view_datum_feature",
+   "view_fcf"
+  ]
+ },
+ "fixture": "fixtures/drawing_block_mm.prt",
+ "part": null,
+ "steps": [
+  {
+   "call": "nx_open_part",
+   "setup": true,
+   "save": "part",
+   "args": {
+    "path": "$fixture"
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "h1",
+   "args": {
+    "kind": "edge",
+    "geometry_type": "circle",
+    "near": [
+     25,
+     25,
+     20
+    ],
+    "limit": 1,
+    "radius": 8
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "h2",
+   "args": {
+    "kind": "edge",
+    "geometry_type": "circle",
+    "near": [
+     60,
+     25,
+     20
+    ],
+    "limit": 1,
+    "radius": 5
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "ch",
+   "args": {
+    "kind": "edge",
+    "geometry_type": "line",
+    "near": [
+     75,
+     45,
+     20
+    ],
+    "limit": 1
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "back",
+   "args": {
+    "kind": "edge",
+    "geometry_type": "line",
+    "near": [
+     35,
+     50,
+     20
+    ],
+    "limit": 1
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "front",
+   "args": {
+    "kind": "edge",
+    "geometry_type": "line",
+    "near": [
+     40,
+     0,
+     20
+    ],
+    "limit": 1
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "left",
+   "args": {
+    "kind": "edge",
+    "geometry_type": "line",
+    "near": [
+     0,
+     25,
+     20
+    ],
+    "limit": 1
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "cyl",
+   "args": {
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "near": [
+     25,
+     25,
+     10
+    ],
+    "limit": 1,
+    "radius": 8
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top_face",
+   "args": {
+    "kind": "face",
+    "geometry_type": "plane",
+    "near": [
+     40,
+     10,
+     20
+    ],
+    "limit": 1,
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "call": "nx_create_drawing_sheet",
+   "setup": true,
+   "save": "sh",
+   "args": {
+    "name": "SHT1",
+    "size": "a3",
+    "projection": "first_angle"
+   }
+  },
+  {
+   "call": "nx_create_drawing_view",
+   "setup": true,
+   "save": "top",
+   "args": {
+    "type": "base",
+    "sheet": "$sh.data.sheet.id",
+    "orientation": "top",
+    "position": [
+     120,
+     200
+    ]
+   }
+  },
+  {
+   "call": "nx_create_drawing_view",
+   "setup": true,
+   "save": "fv",
+   "args": {
+    "type": "projected",
+    "parent": "$top.data.view.id",
+    "direction": "bottom",
+    "spacing": 20
+   }
+  },
+  {
+   "call": "nx_create_drawing_symbol",
+   "args": {
+    "view": "$top.data.view.id",
+    "origin": [
+     330,
+     60
+    ],
+    "symbol": "surface_finish",
+    "roughness_ra": "3,2"
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.text": [
+     "Ra 3,2"
+    ],
+    "data.origin": {
+     "close": [
+      330,
+      60
+     ],
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_create_drawing_symbol",
+   "args": {
+    "view": "$top.data.view.id",
+    "object": "$back.data.items.0.id",
+    "origin": [
+     100,
+     280
+    ],
+    "symbol": "surface_finish",
+    "roughness_ra": 0.8,
+    "process": "ground"
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.text": [
+     "Ra 0.8",
+     "ground"
+    ]
+   }
+  },
+  {
+   "call": "nx_create_gdt",
+   "save": "dA",
+   "args": {
+    "view": "$top.data.view.id",
+    "kind": "view_datum_feature",
+    "object": "$front.data.items.0.id",
+    "origin": [
+     120,
+     140
+    ],
+    "letter": "A"
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.letter": "A"
+   }
+  },
+  {
+   "call": "nx_create_gdt",
+   "save": "dB",
+   "args": {
+    "view": "$top.data.view.id",
+    "kind": "view_datum_feature",
+    "object": "$back.data.items.0.id",
+    "origin": [
+     240,
+     280
+    ],
+    "letter": "B"
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.letter": "B"
+   }
+  },
+  {
+   "call": "nx_create_gdt",
+   "args": {
+    "view": "$top.data.view.id",
+    "kind": "view_fcf",
+    "object": "$back.data.items.0.id",
+    "origin": [
+     360,
+     20
+    ],
+    "frame": {
+     "characteristic": "parallelism",
+     "tolerance": 0.02,
+     "datums": [
+      "$dA.data.annotation.id",
+      "$dB.data.annotation.id"
+     ],
+     "common_datum": true
+    }
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.frame.datums": [
+     "A-B"
+    ]
+   }
+  },
+  {
+   "call": "nx_close_part",
+   "setup": true,
+   "args": {
+    "part": "$part.data.part.id",
+    "save": false
+   }
+  }
+ ]
+}

@@ -91,6 +91,8 @@ class ViewPlan:
     pitches: list[list[str]] = field(default_factory=list)  # hole edges on a pitch circle
     axes: list[list[str]] = field(default_factory=list)  # end edges and faces of a shaft
     left_out: int = 0
+    moved: tuple[float, float] = (0.0, 0.0)  # with its view, since the edges were read
+    mark_room: float = 0.0  # height of its symbols and tolerance frames (``marks.py``)
 
     def side(self, name: str) -> list[Line]:
         return [line for line in self.lines if line.side == name]
@@ -396,6 +398,8 @@ def rooms(plan: ViewPlan) -> dict[str, float]:
                for c in plan.ordinates):  # fmt: skip
             need += ROW
         out[side] = max(need, RADIAL_ROOM) if plan.radials and not offsets else need
+    if plan.mark_room:
+        out["bottom" if plan.side("top") or not plan.side("bottom") else "top"] += plan.mark_room
     return out
 
 
@@ -437,6 +441,7 @@ def arrange(plans: Sequence[ViewPlan], areas: Sequence[Box]) -> tuple[list[float
 
 def shift(plan: ViewPlan, dx: float, dy: float) -> None:
     """Move the plan with its view."""
+    plan.moved = (plan.moved[0] + dx, plan.moved[1] + dy)
     plan.box = [plan.box[0] + dx, plan.box[1] + dy, plan.box[2] + dx, plan.box[3] + dy]
     for line in plan.lines:
         d = dx if line.side in ("top", "bottom") else dy

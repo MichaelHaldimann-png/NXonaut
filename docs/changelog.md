@@ -5,6 +5,17 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Drawings a workshop can make the part from: `nx_create_part_drawing` takes the functional
+  surfaces along (`surfaces`): roughness Ra with the process (ground, honed), datum letters,
+  and form and position tolerances, also to a common datum A-B; `general_roughness` puts the
+  surface of everything else above the title block. Symbols stand at free places beside the
+  view with their arrows on the surface; what has no place or no datum is named, nothing is
+  guessed. Acceptance: `drawing/part_drawing_surfaces`, `drawing/surface_symbols`.
+- Leaders to a shaft's face or a hole end on the drawn outline nearest to the text instead of
+  in the middle of the part; datum symbols end in the filled triangle of ISO 5459.
+  `nx_create_drawing_symbol` takes `process` and places a general symbol without a leader,
+  `nx_create_gdt` takes `common_datum`, and `nx_list_view_edges` tells how a view shows given
+  `faces`.
 - Every drawing is checked at the end, as NX really drew it: `nx_create_part_drawing` and the
   drawing buttons read the text positions back, centre dimension texts on their lines, move
   texts that lie over a line, another text, the part, the frame or a table, add sizes nobody

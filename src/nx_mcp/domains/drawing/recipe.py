@@ -17,6 +17,7 @@ from typing import Any
 
 from nx_mcp.core.errors import NXError
 from nx_mcp.domains.drawing import layout as plan
+from nx_mcp.domains.drawing import marks as symbols
 from nx_mcp.domains.drawing import placing
 from nx_mcp.kit import layers
 
@@ -41,8 +42,8 @@ Recipe = Generator[Step, Any, None]
 @dataclass(kw_only=True)
 class Report:
     """What a recipe works on and what it did. ``inputs``: ``assembly`` (no dimensions),
-    ``units`` (part units), ``tolerances`` (rows of nx_create_part_drawing) and
-    ``general_tolerance``."""
+    ``units`` (part units), ``tolerances`` and ``surfaces`` (rows of
+    nx_create_part_drawing), ``general_tolerance`` and ``general_roughness``."""
 
     part_name: str  # file name without .prt
     root: Path
@@ -50,7 +51,8 @@ class Report:
     lines: list[str] = field(default_factory=list)
     problems: int = 0
     dimensions: list[dict] = field(default_factory=list)  # id, kind, value, tolerance
-    notes: list[str] = field(default_factory=list)  # ids of the notes it made
+    notes: list[str] = field(default_factory=list)  # ids of the notes and symbols it made
+    marks: list[dict] = field(default_factory=list)  # id, kind, surface
     taken: list[list[float]] = field(default_factory=list)  # sheet rectangles in use
     checked: bool = False  # the finished sheet was looked at
 
@@ -207,11 +209,14 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         )
         for v in todo
     ]  # fmt: skip
+    wanted = yield from _wanted_marks(run, plans, edges)
     if own:
-        views = yield from _arrange(run, sheet, views, plans)
+        views = yield from _arrange(run, sheet, views, plans, wanted)
     size = sheet["details"]["size"]
     planned = {p.view for p in plans}
     run.taken = [plan.title_box(size), *(p.box for p in plans)]
+    if run.inputs.get("general_roughness"):
+        run.taken.append(plan.finish_box(size))
     run.taken += [v["details"]["bounds"] for v in views if v["id"] not in planned]
     run.taken += [d["details"]["bounds"] for d in dims if d["details"].get("bounds")]
     refused: list[str] = []
@@ -226,12 +231,147 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         run.problem(f"Left out: {counted(left_out, 'position or diameter', 'positions or diameters')}"
                     ", too many for one view")  # fmt: skip
     yield from _tolerances(run)
+    yield from _place_marks(run, wanted, plans, edges, size)
 
 
-def _arrange(run: Report, sheet, views, plans) -> Generator[Step, Any, list[dict]]:
+def _comma(run: Report) -> bool:
+    """Whether the sheet writes decimals with a comma."""
+    return run.inputs.get("units") != "in" and _rules(run.root) != "us"
+
+
+def _wanted_marks(run: Report, plans, edges) -> Generator[Step, Any, list[symbols.Mark]]:
+    """The symbols of the wanted surfaces, with the room they need added to the plans."""
+    surfaces = run.inputs.get("surfaces") or []
+    if not surfaces:
+        return []
+    refs = list(dict.fromkeys(s["face"] for s in surfaces if "face" in s))
+    faces: dict[str, dict[str, dict]] = {}
+    for p in plans if refs else []:
+        asked = {"view": p.view, "faces": refs, "limit": 1}
+        data = yield Step("nx_list_view_edges", asked, "Finding the surfaces")
+        faces[p.view] = dict(zip(refs, data.get("faces") or [], strict=False))
+    marks, problems = symbols.plan(surfaces, plans, edges, faces, _comma(run))
+    for text in problems:
+        run.problem(text)
+    for p in plans:
+        p.mark_room = symbols.room(marks, p)
+    return marks
+
+
+def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
+    """Datum letters, surface symbols and tolerance frames, each at a free place."""
+    if not wanted:
+        return
+    title = "Adding surface symbols and tolerance frames"
+    inside = [plan.BINDING + 2, plan.FRAME + 2, size[0] - plan.FRAME - 2, size[1] - plan.FRAME - 2]
+    views = {p.view: p for p in plans}
+    used: dict[str, list[symbols.Placed]] = {}
+    datums: dict[str, str] = {}
+    before = len(run.marks)
+    for mark in wanted:
+        what = f"{symbols.name(run.inputs['surfaces'][mark.surface])}: {mark.kind}"
+        call = dict(mark.call)
+        if mark.kind == "frame":
+            asked = _frame(call["frame"], datums)
+            if asked is None:
+                run.problem(f"{what} left out, its datum is missing")
+                continue
+            call["frame"] = asked
+        moved = views[mark.view]
+        drawn = [(e["start"], e["end"]) for e in edges[mark.view] if e["type"] == "line"]
+        placed = symbols.place(mark, moved.box, [_moved(s, moved) for s in drawn], run.taken,
+                               used.get(mark.view, []), inside)  # fmt: skip
+        if placed is None:
+            run.problem(f"{what} left out, there is no room for it: take a larger sheet")
+            continue
+        origin = [round(placed.box[0], 3), round((placed.box[1] + placed.box[3]) / 2, 3)]
+        call.update(object=placed.target.ref, origin=origin)
+        try:
+            made = yield Step(mark.tool, call, title)
+        except NXError as error:
+            run.problem(f"{what}: NX refused it: {error.message}")
+            continue
+        used.setdefault(mark.view, []).append(placed)
+        ref = (made.get("annotation") or {}).get("id")
+        if ref is None:
+            continue
+        if mark.kind == "datum":
+            datums[mark.call["letter"]] = ref
+        run.notes.append(ref)
+        run.marks.append({"id": ref, "kind": mark.kind,
+                          "surface": symbols.name(run.inputs["surfaces"][mark.surface])})  # fmt: skip
+        yield from _settle(ref, origin, made.get("box"), placed.box, title)
+    run.taken += [p.box for rows in used.values() for p in rows]
+    run.say("Functional surfaces: "
+            + counted(len(run.marks) - before, "symbol or frame", "symbols and frames"))  # fmt: skip
+
+
+def _moved(segment, view_plan) -> tuple[list[float], list[float]]:
+    """A drawn edge read before the view was moved, where it stands now."""
+    dx, dy = view_plan.moved
+    a, b = segment
+    return [a[0] + dx, a[1] + dy], [b[0] + dx, b[1] + dy]
+
+
+def _settle(ref: str, origin, got, wanted, title: str) -> Recipe:
+    """Move a symbol so its box as NX drew it stands in the middle of the planned one:
+    what a symbol's origin means differs from kind to kind."""
+    if not got:
+        return
+    off = [(wanted[i] + wanted[i + 2] - got[i] - got[i + 2]) / 2 for i in (0, 1)]
+    if max(map(abs, off)) > 0.5:
+        spot = [round(o + d, 3) for o, d in zip(origin, off, strict=True)]
+        asked = {"annotation": ref, "position": spot}
+        yield Step("nx_edit_annotation", asked, title, optional=True)
+
+
+def _frame(frame: dict, datums: dict[str, str]) -> dict | None:
+    """The ``frame`` of nx_create_gdt: datum letters become the symbols' refs."""
+    letters = symbols.used_letters(frame)
+    if any(x not in datums for x in letters):
+        return None
+    out = {k: v for k, v in frame.items() if k != "datums"}
+    if letters:
+        out["datums"] = [datums[x] for x in letters]
+    if any("-" in d for d in frame.get("datums") or []):
+        out["common_datum"] = True
+    return out
+
+
+def _general_finish(run: Report, sheet: dict) -> Recipe:
+    """The surface of everything without a symbol of its own, above the title block, with
+    the other values in brackets (ISO 21920-1)."""
+    ra = run.inputs.get("general_roughness")
+    if not ra:
+        return
+    views = yield from _on(sheet, "drawing_view")
+    comma = _comma(run)
+    others = sorted({s["ra"] for s in run.inputs.get("surfaces") or [] if s.get("ra")} - {ra})
+    x0, y0, _x1, _y1 = plan.finish_box(sheet["details"]["size"])
+    asked = {"view": views[0]["id"], "symbol": "surface_finish",
+             "roughness_ra": symbols.finish_text(ra, comma)}  # fmt: skip
+    place = [round(x0 + 6, 3), round(y0 + 6, 3)]
+    made = yield Step("nx_create_drawing_symbol", {**asked, "origin": place},
+                      "Adding the general surface", optional=True)  # fmt: skip
+    if made is None:
+        run.problem("NX refused the general surface symbol")
+        return
+    ids = [(made.get("annotation") or {}).get("id")]
+    if others:
+        text = "(" + "  ".join(f"Ra {symbols.finish_text(v, comma)}" for v in others) + ")"
+        beside = [round(place[0] + 24, 3), place[1]]
+        note = yield Step("nx_create_note", {"text": [text], "origin": beside},
+                          "Adding the general surface", optional=True)  # fmt: skip
+        ids.append(((note or {}).get("annotation") or {}).get("id"))
+    run.notes += [i for i in ids if i]
+    run.say(f"General surface Ra {symbols.finish_text(ra, comma)} above the title block")
+
+
+def _arrange(run: Report, sheet, views, plans, wanted=()) -> Generator[Step, Any, list[dict]]:
     """Move the views so they and their dimensions stand in the middle of the free sheet;
     the views as they are then."""
-    areas = plan.free_areas(sheet["details"]["size"])
+    general = bool(run.inputs.get("general_roughness"))
+    areas = plan.free_areas(sheet["details"]["size"], general)
     (dx, dy), fits = placing.arrange(plans, areas)
     if not fits:
         run.problem("The sheet is tight for the views and their dimensions: check for overlaps, "
@@ -252,6 +392,7 @@ def _arrange(run: Report, sheet, views, plans) -> Generator[Step, Any, list[dict
     for p in plans:
         a, b = old[p.view], moved[p.view]
         placing.shift(p, b[0] - a[0], b[1] - a[1])
+        symbols.shift(wanted, p.view, b[0] - a[0], b[1] - a[1])
     return now
 
 
@@ -363,7 +504,7 @@ def _tolerances(run: Report) -> Recipe:
                 "surfaces (bearing seats, mating bores) still need theirs")  # fmt: skip
         return
     aside = []  # deviations with no room at the dimension: listed on the sheet
-    comma = run.inputs.get("units") != "in" and _rules(run.root) != "us"
+    comma = _comma(run)
     for want in wanted:
         name = plan.tolerance_name(want)
         rows, why = plan.toleranced(run.dimensions, want)
@@ -579,6 +720,7 @@ def drawn(run: Report) -> Generator[Step, Any, dict]:
     yield from _picture(run, sheet, layout)
     sheets = yield from listed("drawing_sheet")
     yield from fill_title_block(run, sheet, sheets, layout["projection"])
+    yield from _general_finish(run, sheet)
     yield from check(run, sheet, own=True)
     return sheet
 

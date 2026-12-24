@@ -76,13 +76,17 @@ FULL_MEAN_PER_TOOL = 1_265
 # raised so a rule an agent needs never has to be cut to fit): largest 1,193 plain and
 # 2,421 union on 2026-10-13.
 DEFINITION_CAP, UNION_CAP = 1_600, 3_000
+# A tool that does a whole job in one call takes the inputs of the 20-40 calls it replaces:
+# 2,358 on 2026-12-24 (fits, surfaces, datums and tolerance frames of a drawing).
+WHOLE_JOB = {"nx_create_part_drawing": 2_500}
 # Drift: the 75th percentile per kind (a median over all tools moved with the share of
 # unions, not with verbose writing). 2026-10-13: plain 866 (121 tools), union 1,657.5 (55
 # tools), after the cuts (884 and 1,721 before); caps about 12% above. After the two
 # 2026-10-13 build rounds (explicit descriptions for 90 new tools): plain 965 (174 tools),
 # union 1,711 (87 tools); the plain cap follows at about 9% above. 2026-12-24: 1,050.75 with
-# nx_create_assembly, one tool more above the percentile.
-PLAIN_P75, UNION_P75 = 1_060, 1_860
+# nx_create_assembly, one tool more above the percentile; 1,067 once nx_list_view_edges
+# also tells how a view shows given faces.
+PLAIN_P75, UNION_P75 = 1_070, 1_860
 
 # -- Per discovery call ------------------------------------------------------------------
 # nx_find_tools over FIND_QUERIES: each row and the fixed part (wrapper, call_with,
@@ -350,7 +354,8 @@ def test_each_definition_fits_and_the_kinds_do_not_drift():
     for spec in catalogue.load().values():
         size = own_definition(spec)
         union = is_union(spec)
-        assert size <= (UNION_CAP if union else DEFINITION_CAP), (spec.name, size)
+        cap = WHOLE_JOB.get(spec.name, UNION_CAP if union else DEFINITION_CAP)
+        assert size <= cap, (spec.name, size)
         sizes["union" if union else "plain"].append(size)
     for kind, cap in (("plain", PLAIN_P75), ("union", UNION_P75)):
         values = sizes[kind]

@@ -230,3 +230,21 @@ def test_a_pmi_datum_license_refusal_is_not_remembered_for_the_whole_variant(mon
     finally:
         evidence.forget_licenses()
     assert nx.live_builders == 0
+
+
+def test_a_common_datum_stands_in_one_compartment():
+    nx = gdt_nx()
+    refs = [
+        run(nx, "nx_create_gdt", kind="view_datum_feature", letter=letter,
+            **view_args(nx, nx.front, [60, y])).data["annotation"]["id"]
+        for letter, y in (("A", 40), ("B", 20))
+    ]  # fmt: skip
+    frame = {"characteristic": "circular_runout", "tolerance": 0.02, "datums": refs,
+             "common_datum": True}  # fmt: skip
+    ok = run(nx, "nx_create_gdt", kind="view_fcf", frame=frame,
+             **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
+    assert ok.ok, ok
+    assert ok.data["frame"]["datums"] == ["A-B"]
+    bad = run(nx, "nx_create_gdt", kind="view_fcf", frame={**frame, "datums": refs[:1]},
+              **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
+    assert bad.error["field"] == "/frame/datums" and bad.mutation_outcome == "not_started"

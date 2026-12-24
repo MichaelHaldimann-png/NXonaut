@@ -124,6 +124,7 @@ class FrameSpec(_Frame, total=False):
     ]
     material: Modifier
     zone: Literal["diameter", "spherical_diameter", "square"]
+    common_datum: Annotated[bool, Doc("The first two datums form one common datum, A-B")]
     datum_material: Annotated[list[Literal["none", "mmc", "lmc", "rfs"]], Items(1, 3)]
     projected_height: Length
     tangent_plane: bool
@@ -185,6 +186,7 @@ class GdtData(TypedDict, total=False):
     letter: str
     target: dict
     bounds: list[float]
+    box: Annotated[list[float], Doc("bounds without the leader")]
 
 
 def _is(tx, obj, name):
@@ -208,6 +210,10 @@ def check_frame(frame, field="/frame"):
              field=f"{field}/material")  # fmt: skip
     if datums:
         args.distinct(f"{field}/datums", datums, "datums")
+    if frame.get("common_datum"):
+        if len(datums) < 2:
+            fail("NX_INVALID_ARGUMENT", "A common datum takes two datums", field=f"{field}/datums")
+        datums = datums[1:]  # the two stand in one compartment
     material = frame.get("datum_material")
     if material is not None and len(material) != len(datums):
         fail("NX_INVALID_ARGUMENT", "Give one datum_material per datum",
@@ -223,6 +229,13 @@ def _letters(tx, refs):
             fail("NX_WRONG_KIND", "datums must be datum feature symbols",
                  field=f"/frame/datums/{i}")  # fmt: skip
         letters.append(_pmi_letter(tx, obj, f"/frame/datums/{i}"))
+    return letters
+
+
+def _compartments(frame, letters):
+    """The datum compartments of a frame: a common datum joins the first two letters."""
+    if frame.get("common_datum"):
+        return ["-".join(letters[:2]), *letters[2:]]
     return letters
 
 
@@ -454,7 +467,7 @@ def _create(tx, annotations, kind, letter, frame, targets, position):
             b.Letter = letter
             obj = _commit(tx, b, targets, position)
     else:
-        letters = _letters(tx, frame.get("datums") or [])
+        letters = _compartments(frame, _letters(tx, frame.get("datums") or []))
         factory = annotations.CreatePmiFeatureControlFrameBuilder
         with builders.build(tx, factory, None) as b:
             _configure_frame(tx, b, frame, letters)
@@ -572,6 +585,7 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
         drawing.check_on_sheet(sheet, origin, "/origin")
         obj = geometry(tx, obj_ref, ("edge", "face"), "/object")
         letters = _drafting_letters(tx, frame.get("datums") or []) if frame else []
+        letters = _compartments(frame or {}, letters)
     annotations = tx.part.Annotations
     if kind == "view_fcf":
         factory, what = annotations.CreateDraftingFeatureControlFrameBuilder, "frame"
@@ -587,7 +601,8 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
                 b.Letter = letter
             else:
                 _configure_target(tx, b, letter, target)
-            anchor = add_leader(tx, b.Leader, obj, view, origin)
+            head = "FilledDatum" if kind == "view_datum_feature" else "FilledArrow"
+            anchor = add_leader(tx, b.Leader, obj, view, origin, head)
             origin = origin if origin is not None else default_origin(sh, anchor, view)
             set_origin(tx, b.Origin, sh, origin)
             made = commit(b, what)
