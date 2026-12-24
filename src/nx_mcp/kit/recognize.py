@@ -28,7 +28,7 @@ Two shapes are recognised, the ones most imported parts are made of:
 Fillets (a torus in a profile, an arc between two lines of a cap) and chamfers between a
 cap and a wall come back as sharp corners and are listed (``blends``, ``chamfers``) for
 ``nx_create_blend`` / ``nx_create_chamfer`` after the rebuild. A half circle between two
-parallel lines of a cap (a slot end) stays an arc in the sketch, tangent to both lines. A
+parallel lines of a cap (a slot end) stays an arc in the sketch, its ends joined to them. A
 chamfer on a corner or freeform is refused with the faces that do not fit. Each sketch is fully constrained: the first vertex fixed, lines along the sketch
 axes horizontal or vertical, and one driving dimension from the fixed vertex for every
 other x and y position (circles: their centre and diameter).
@@ -904,7 +904,8 @@ def _constrain(shape, tol, step=0):
                 lines.append((row + j, base + j, base + (j + 1) % n))
             row += n
             continue
-        # a loop with slot ends: one line or arc per side, joined and the arcs tangent
+        # a loop with slot ends: one line or arc per side, ends joined. No tangent: NX 2512
+        # already takes the arc as defined (a tangent opens a modal "Update Sketch" dialog)
         ends = []  # per side: (point name at vertex j, point name at vertex j + 1)
         for j in range(n):
             a, b, arc = pts[j], pts[(j + 1) % n], found[j]
@@ -933,9 +934,6 @@ def _constrain(shape, tol, step=0):
             cons.append({"type": "coincident", "points": [
                 {"curve": f"${step}.data.curves.{row + j}", "point": ends[j][1]},
                 {"curve": f"${step}.data.curves.{row + k}", "point": ends[k][0]}]})  # fmt: skip
-            if found[j] is not None:
-                cons.append({"type": "tangent", "curves": [
-                    f"${step}.data.curves.{row + (j - 1) % n}", f"${step}.data.curves.{row + j}"]})  # fmt: skip
         row += n
     centres = []
     for c in shape["circles"]:

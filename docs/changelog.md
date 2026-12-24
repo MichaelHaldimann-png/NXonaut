@@ -6,7 +6,7 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 
 **Added**
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
-  any sketch axis) stay arcs in the fully constrained sketch, tangent to the slot's sides.
+  any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
   reads the file in Python and NX only builds the features, without importing the file
   first (NX's STEP translator took 17 to 21 s for a small part). Each rebuild is checked
