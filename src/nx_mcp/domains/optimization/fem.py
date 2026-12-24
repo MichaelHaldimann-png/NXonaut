@@ -5,12 +5,12 @@ body with tetrahedra, puts the supports and loads on the faces given, solves wit
 Nastran and reads peak von Mises stress and displacement back. The engineer's part is
 only read: the FEM refers to it (no idealized part), so nothing in it changes.
 
-NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; LIVE PROBE PENDING for every
-point marked "unverified"):
+NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; confirmed on live NX 2512 on
+2026-12-24 unless marked "unverified"):
 
 - Files: ``Parts.FileNew`` with NX's CAE templates ``FemNxNastran{Metric,English}.fem``
   (application ``CaeFemTemplate``) and ``SimNxNastran{Metric,English}.sim``
-  (``SimTemplate``, unverified), loaded without display (``MakeDisplayedPart`` false, like
+  (``CaeSimTemplate``), loaded without display (``MakeDisplayedPart`` false, like
   every NXonaut load: kit/parts.py), then shown with ``parts.activate`` (undo marks kept).
   The NX 2512 BFH install ships both templates in ``SIMULATION/templates``.
 - FEM: ``FemPart.NewFemCreationOptions``: ``SetCadData(master, "")`` with
@@ -26,23 +26,32 @@ point marked "unverified"):
 - Faces: CAE faces of the polygon body from ``SmartSelectionMgr.CreateRelatedFaceMethod``
   (seeds: the CAE body), each mapped back with ``CAEFace.GetUgfaces()``. In the SIM the
   FEM is an occurrence (``Simulation.Femodel``): a CAE face is found there with
-  ``FEModelOccurrence.Find(<face journal identifier>)`` (unverified; NX journals record
-  ``"CAEFace FEModelOccurrence[n]|CAEFace[m]"``, tried second).
+  ``Femodel.GetComponent().FindOccurrence(cae_face)`` (``Find`` by journal name finds
+  nothing on 2512; kept as a fallback).
 - Conditions: ``CreateBcBuilderFor{Constraint,Load}Descriptor(name, label)``;
   ``TargetSetManager.SetTargetSetMembers(0, CaeSetGroupFilterType.GeomFace, [SetObject])``;
   values through the builder's ``PropertyTable`` (``FieldManager``
   ``CreateScalarFieldWrapperWithExpression``; a direction is ``SetVectorPropertyValue``).
   Descriptor and property names are not in the stubs: each has a short list of candidates
   (``DESCRIPTORS``, ``PROPERTIES``) tried in order; the one NX took is returned
-  (``conditions``) so the live probe can pin it down.
-- Solve: ``SimSolveManager.SolveChainOfSolutions([solution], Solve,
-  CompleteCheckAndOutputErrors, Foreground)`` (solved, failed, skipped). It blocks NX for
-  the whole run.
+  (``conditions``). NX 2512 takes fixedConstraint, fixedTranslationConstraint,
+  magnitudeDirectionForce ("TotalForce", "Local Axis"); it refused every pressure and
+  gravity name tried, so those loads are refused before NX until a name is known
+  (``READY``).
+- Output: a "Structural Output Requests" modelling object on the solution's "Output
+  Requests" (without it Nastran solves but writes no results). Never ``CreateStep``: it
+  opens a modal dialog about an optional load group.
+- Solve: ``SimSolveManager.GetSimSolveManager(session).SolveChainOfSolutions([solution],
+  Solve, CompleteCheckAndOutputErrors, Foreground)`` (solved, failed, skipped); NX's own
+  session object (``host/cae_session``: ``session.raw``). It blocks NX for the whole run.
 - Results: ``Session.ResultManager.CreateSolutionResult(solution)``; the first load case's
   first iteration lists its result types (``GetResultTypes``); ``ResultParameters`` with
   ``SetGenericResultType``, component VonMises / Magnitude and a unit (MPa, mm), then
-  ``CreateResultAccess(...).AskMinMaxLocation()`` (location, min, max, ..., max index):
-  a nodal maximum names a node (``AskNodeCoordinates``). As in NX's CAE samples.
+  ``CreateResultAccess(...).AskMinMaxLocation()`` (location, min, max, min id, max id,
+  min sub id, max sub id): a nodal maximum's id is a node index, an element-nodal one's sub
+  id; an element maximum is placed at its nodes' centre (``AskElementNodes``,
+  ``AskNodeCoordinates``). Nastran writes stresses at element centres (``CENTER``), so
+  the peak is a little below a hand value at a sharp root (27 vs 30 MPa on the test bar).
 """
 
 from __future__ import annotations
@@ -87,12 +96,13 @@ DESCRIPTORS = {
     "pressure": ("2DPressureLoad", "PressureLoad", "Pressure", "pressure"),
     "gravity": ("gravity", "Gravity", "gravityLoad"),
 }
+READY = frozenset({"fixed", "pinned", "force"})  # names NX 2512 takes (module notes)
 # Property names: the candidates first, then any listed property whose name holds a key
 # word (``BasePropertyTable.GetPropertyCount`` / ``GetPropertyNameByIndex``).
 PROPERTIES = {
-    "magnitude": (("Magnitude", "magnitude"), ("magnitude", "force", "acceleration")),
+    "magnitude": (("TotalForce", "Magnitude", "magnitude"), ("magnitude", "force", "acceleration")),
     "pressure": (("Pressure", "pressure", "Magnitude"), ("pressure", "magnitude")),
-    "direction": (("Direction", "direction"), ("direction", "vector")),
+    "direction": (("Local Axis", "Direction", "direction"), ("axis", "direction", "vector")),
     "size": ((SIZE_PROPERTY,), ("overall edge size", "element size", "edge size")),
 }
 UNIT_NAMES = {  # NX unit names (kit/units, optimization/common)
@@ -181,6 +191,11 @@ def _check_loads(tx, loads):
     for i, load in enumerate(loads):
         field = f"/loads/{i}"
         kind = load["kind"]
+        if kind not in READY:
+            fail("NX_UNSUPPORTED_OPTION",
+                 f"{kind} loads are not available yet (NX's name for them is not known); "
+                 "use a force on the faces", field=field + "/kind",
+                 hint='e.g. {"kind": "force", "magnitude": 100, "faces": [...]}')  # fmt: skip
         if kind == "gravity" and load.get("faces"):
             fail("NX_INVALID_ARGUMENT", "gravity acts on the whole body: no faces",
                  field=field + "/faces")  # fmt: skip
@@ -333,9 +348,9 @@ def _counts(fem) -> tuple[int | None, int | None]:
     model = fem.BaseFEModel
     nodes = elements = None
     with contextlib.suppress(Exception):
-        nodes = int(model.FenodeLabelMap.GetNumNodes())
+        nodes = int(model.FenodeLabelMap.NumNodes)
     with contextlib.suppress(Exception):
-        elements = int(model.FeelementLabelMap.GetNumElements())
+        elements = int(model.FeelementLabelMap.NumElements)
     return nodes, elements
 
 
@@ -356,6 +371,10 @@ def _cae_faces(fem, cae_body) -> dict[int, object]:
 
 def _in_sim(occurrence, cae_face):
     """The SIM's occurrence of a FEM's CAE face (module notes)."""
+    with contextlib.suppress(Exception):
+        found = occurrence.GetComponent().FindOccurrence(cae_face)
+        if found is not None:
+            return found
     name = str(cae_face.JournalIdentifier)
     tried = [name, f"CAEFace {occurrence.JournalIdentifier}|{name}"]
     for key in tried:
@@ -480,7 +499,8 @@ def _condition(tx, sim, simulation, occurrence, kind, label, cae_faces, magnitud
 def _solve(tx, solution) -> None:
     cae = _cae(tx)
     options = cae.SimSolution
-    solved, failed, _skipped = cae.SimSolveManager.SolveChainOfSolutions(
+    manager = cae.SimSolveManager.GetSimSolveManager(getattr(tx.session, "raw", tx.session))
+    solved, failed, _skipped = manager.SolveChainOfSolutions(
         [solution],
         options.SolveOption.Solve,
         options.SetupCheckOption.CompleteCheckAndOutputErrors,
@@ -514,12 +534,18 @@ def _peak(tx, sim, result, quantity, component, unit_name):
     with contextlib.suppress(Exception):
         parameters.SetUnit(_unit_named(sim, unit_name))
     access = manager.CreateResultAccess(result, parameters)
-    location, _low, high, *indices = access.AskMinMaxLocation()
+    location, _low, high, _min_id, max_id, _min_sub, max_sub = access.AskMinMaxLocation()
     where = None
     with contextlib.suppress(Exception):
-        if location == cae.Result.Location.Nodal:
-            point = result.AskNodeCoordinates([int(indices[-1])])[0]
-            where = [float(point.X), float(point.Y), float(point.Z)]
+        kinds = cae.Result.Location
+        if location == kinds.Nodal:
+            nodes = [int(max_id)]
+        elif location == kinds.ElementNodal:
+            nodes = [int(max_sub)]
+        else:  # an element value: its nodes' centre
+            nodes = [int(n) for n in result.AskElementNodes(int(max_id))]
+        points = list(result.AskNodeCoordinates(nodes))
+        where = [sum(float(getattr(p, a)) for p in points) / len(points) for a in "XYZ"]
     return float(high), where
 
 
@@ -641,7 +667,7 @@ def nx_run_fem_analysis(
             return out
 
         _save(tx, fem)
-        sim = _new_file(tx, sim_path, f"SimNxNastran{suffix}.sim", "SimTemplate", unit)
+        sim = _new_file(tx, sim_path, f"SimNxNastran{suffix}.sim", "CaeSimTemplate", unit)
         made.append(sim)
         parts.activate(tx, sim)
         with native():
@@ -650,6 +676,10 @@ def nx_run_fem_analysis(
             solution = simulation.CreateSolution(
                 *SOLVER, SOLUTION, "Solution 1", cae.SimSimulation.AxisymAbstractionType.NotSet
             )
+            requests = sim.ModelingObjectPropertyTables.CreateModelingObjectPropertyTable(
+                "Structural Output Requests", " - ".join(SOLVER), SOLVER[0],
+                "Structural Output Requests1", 1)  # fmt: skip
+            solution.PropertyTable.SetNamedPropertyTablePropertyValue("Output Requests", requests)
             occurrence = simulation.Femodel
         for i, (support, faces) in enumerate(zip(supports, held, strict=True)):
             label = f"{support['kind'].capitalize()}({i + 1})"
