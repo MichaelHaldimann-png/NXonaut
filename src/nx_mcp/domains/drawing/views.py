@@ -122,7 +122,7 @@ NEEDS = {
     "detail": "center: a model point [x, y, z] and radius (part units); position: sheet point",
     "flat_pattern": "flat_pattern: the Flat Pattern feature ref",
     "section": "cut: an edge ref (nx_find_geometry) the section line passes through at "
-    "cut_point (start, end or center of an arc); arrow_direction: the sheet direction the "
+    "cut_point (start, end or center of an arc), or center: that model point; arrow_direction: the sheet direction the "
     "arrows point, e.g. [0, 1] (step_direction defaults to it turned 90 deg clockwise); "
     "position: the sheet point. half: + bend {edge}; stepped: cuts [{edge}, {edge}]; "
     "revolved: rotation {edge} + 2 cuts",
@@ -376,10 +376,11 @@ def _summary(a, say):
     variants="type",
     # The fields that set each derived view apart (a short list: nx_get_tool_schemas shows
     # it); the tool refuses a call missing any other field it needs, naming them all. A
-    # section lists its arrow and position too, so one refusal names all three.
+    # section lists its arrow and position too; its cut is an edge or a center point, so
+    # the tool asks for that one.
     required_by={
-        "section": ("cut", "arrow_direction", "position"),
-        "half_section": ("cut", "arrow_direction", "position"),
+        "section": ("arrow_direction", "position"),
+        "half_section": ("arrow_direction", "position"),
         "stepped_section": ("cuts",),
         "revolved_section": ("cuts",),
         "detail": ("center",),
@@ -412,7 +413,7 @@ def nx_create_drawing_view(
         "revolved_section",
         "break_out",
     ],
-    sheet: Annotated[SheetArg, Doc("Sheet ref or name; default the open sheet")] | None = None,
+    sheet: Annotated[SheetArg, Doc("Sheet ref or name; default: open sheet")] | None = None,
     parent: ViewArg | None = None,
     orientation: Annotated[
         Literal["top", "front", "back", "right", "left", "bottom", "isometric"],
@@ -429,7 +430,7 @@ def nx_create_drawing_view(
     | None = None,
     spacing: Annotated[float, Range(gt=0), Doc("Projected: border gap, sheet units")] | None = None,
     hinge: Annotated[EdgeRef, Doc("Auxiliary: straight edge")] | None = None,
-    cut: Annotated[EdgeRef, Doc("section/half_section: cut edge")] | None = None,
+    cut: Annotated[EdgeRef, Doc("section, half_section: cut edge")] | None = None,
     cut_point: Literal["start", "end", "center"] = "start",
     bend: Annotated[EdgePoint, Doc("half_section: bend point")] | None = None,
     rotation: Annotated[EdgePoint, Doc("revolved_section: rotation point")] | None = None,
@@ -440,7 +441,7 @@ def nx_create_drawing_view(
     axis: Literal["x", "y"] = "x",
     breaks: Annotated[list[Band], Items(1, 4), Doc("Broken: sheet [start, end]")] | None = None,
     gap: Annotated[float, Range(gt=0), Doc("Broken: sheet units")] | None = None,
-    center: Annotated[Point3, Doc("detail/break_out: model point")] | None = None,
+    center: Annotated[Point3, Doc("detail/break_out/section point")] | None = None,
     radius: Annotated[float, Range(gt=0), Doc("detail/break_out: part units")] | None = None,
     depth: Annotated[float, Range(gt=0), Doc("Break_out: part units")] | None = None,
     flat_pattern: FeatureRef | None = None,
@@ -519,6 +520,9 @@ def _section(tx, type_, a):
     step_direction, arrow_direction = a["step_direction"], a["arrow_direction"]
     if step_direction is None and arrow_direction is not None:
         step_direction = (arrow_direction[1], -arrow_direction[0])  # the arrow turned clockwise
+    if cut is None and a["center"] is not None and kind in ("simple", "half"):
+        with tx.checks():  # a cut through a model point: the edge with a centre or end there
+            cut, cut_point = kinds.edge_at(tx, a["center"], "/center")
     needed: dict[str, object] = {"cut": cut} if kind in ("simple", "half") else {}
     if kind == "half":
         needed["bend"] = bend
