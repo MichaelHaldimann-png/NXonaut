@@ -3728,7 +3728,7 @@ Roll the checkpoint's part back to it (id or label), undoing its agent operation
 
 **Run batch** · effect `model` · NX 2406: tested; 43 checks in `acceptance/session/run_batch.json`
 
-Run 1-100 calls under one undo mark; a failure undoes all. Batchable: sketch tools, datums, common features (extrude, revolve, hole, blend, chamfer, tube, sweep, pattern, mirror, boolean), splines, materials, components, their patterns and assembly constraints, drawing annotations, nx_set_name, nx_delete_objects; a refusal lists them all. "$0.data.sketch" names step 0's result. A sketch takes at most 500 curves.
+Run 1-100 calls under one undo mark; a failure undoes all. Batchable: sketch tools, datums, common features (extrude, revolve, hole, blend, chamfer, tube, sweep, pattern, mirror, boolean), splines, materials, components, their patterns and assembly constraints, drawing annotations, nx_set_name, nx_delete_objects, and NX reads (find, list, measure). "$0.data.sketch" names step 0's result. A sketch takes at most 500 curves.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

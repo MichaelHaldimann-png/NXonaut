@@ -1,0 +1,125 @@
+{
+ "covers": {
+  "nx_run_journal": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: built-in recipe shaft",
+   "args": {
+    "snippet": "shaft",
+    "args": {
+     "sections": [
+      [
+       20,
+       30
+      ],
+      [
+       30,
+       50
+      ],
+      [
+       16,
+       20
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 6,
+    "data.result.fully_constrained": true,
+    "data.result.free_curves": 0
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: built-in recipe plate",
+   "args": {
+    "snippet": "plate",
+    "args": {
+     "length": 100,
+     "width": 60,
+     "thickness": 8,
+     "holes": {
+      "thread": "M6",
+      "grid": {
+       "rows": 2,
+       "cols": 3,
+       "pitch_x": 30,
+       "pitch_y": 40,
+       "x0": 20,
+       "y0": 10
+      }
+     }
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 7,
+    "data.result.fully_constrained": true,
+    "data.result.free_curves": 0
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: built-in recipe flange",
+   "args": {
+    "snippet": "flange",
+    "args": {
+     "outer": 120,
+     "bore": 40,
+     "thickness": 12,
+     "bolts": {
+      "count": 6,
+      "pitch": 90,
+      "diameter": 9
+     }
+    }
+   },
+   "expect": {
+    "ok": true,
+    "mutation_outcome": "committed",
+    "data.tool_calls": 7,
+    "data.result.fully_constrained": true,
+    "data.result.free_curves": 0
+   }
+  },
+  {
+   "call": "nx_run_journal",
+   "intent": "Acceptance: a recipe refuses equal neighbour diameters",
+   "args": {
+    "snippet": "shaft",
+    "args": {
+     "sections": [
+      [
+       20,
+       10
+      ],
+      [
+       20,
+       5
+      ]
+     ]
+    }
+   },
+   "expect": {
+    "ok": false,
+    "mutation_outcome": "rolled_back",
+    "error.code": "NX_SCRIPT_FAILED"
+   }
+  }
+ ]
+}

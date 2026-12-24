@@ -97,7 +97,8 @@ def _source(tx: Tx, code, path, snippet) -> tuple[str, str, str]:
             details={"snippets": names[:30]},
         )
     _info, text = found
-    return text, f"snippet:{snippet}", str(scripting.snippet_path(root, snippet))
+    own = scripting.snippet_path(root, snippet)
+    return text, f"snippet:{snippet}", str(own if own.is_file() else scripting.recipe_path(snippet))
 
 
 def _ref_ids(value):
