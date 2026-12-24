@@ -3,7 +3,9 @@
 ``src/nx_mcp/evidence/<domain>.json`` maps tool -> build key (``v2406``) -> the
 variants that passed machine-checked acceptance scenarios, with the full NX build
 they ran on (``nx_build``, e.g. ``2406.9160``). Only the acceptance runner writes
-these files (``record``). Gating goes by the build key; a key present means tested.
+these files (``record``). Gating goes by the build key; a key present means that tool is
+tested there. The build itself counts as tested only with evidence for most tools
+(``known_build``).
 
 What is offered (``offered``, ``variants_for``, ``visible``): a tool or variant with
 evidence on the connected build; else one with evidence on any other build, marked
@@ -77,8 +79,12 @@ def for_tool(name: str) -> dict:
 
 
 def known_build(build: str | None) -> bool:
-    """Whether ``build`` (a key) is tested: some tool has evidence there."""
-    return bool(build) and any(build in builds for builds in load().values())
+    """Whether ``build`` (a key) is tested as a whole: at least half of the tools with
+    evidence anywhere have it there. A build's first few scenarios say nothing about the
+    rest, so it keeps the protections of an untested one (undo self-test, read-only
+    mode, unverified warnings) until then."""
+    tested = [builds for builds in load().values() if builds]
+    return bool(build) and 0 < len(tested) <= 2 * sum(build in builds for builds in tested)
 
 
 def build_label(nx_build: str | None) -> str:
@@ -126,9 +132,8 @@ def tested_on(spec, variant: str | None = None) -> list[str]:
 
 
 def offered(spec, build: str | None, variant: str | None = None, *, read_only=False) -> bool:
-    """Tested on ``build``, or tested on another build and allowed here (module notes)."""
-    if available(spec, build, variant):
-        return True
+    """Tested on some build and allowed on this one (module notes). A read-only build
+    refuses its own tested tools too: they rely on the undo that failed there."""
     if not tested_on(spec, variant):
         return False
     return spec.effect in READ_EFFECTS or not restricted(build, read_only)
