@@ -1385,15 +1385,23 @@ def _dimensions_at_once(tx, sk, items, later, made, fixed, touched, before) -> l
         if i in later:
             _resolve_value(tx, item, i)
         try:
-            pending.append((dim, item, i, curves, *_create_dimension(tx, dim, item, i)))
+            try:
+                pending.append((dim, item, i, curves, *_create_dimension(tx, dim, item, i)))
+            except NXError as error:
+                _as_conflict(error, field)
         except NXError as error:
             _explain(tx, sk, error, curves, before, field, item)
             raise
+    driven = [p for p in pending if p[-1]]
     try:
-        ksketch.solve(tx, sk, [p[5] for p in pending if p[-1]], check=False)
+        try:
+            ksketch.solve(tx, sk, [p[5] for p in driven], check=False)
+        except NXError as error:  # an update NX could not do: the last value is the culprit
+            _as_conflict(error, f"/dimensions/{(driven or pending)[-1][2]}")
     except NXError as error:  # name the item whose expression NX did not reach
         name = error.details.get("expression")
         hit = next((p for p in pending if p[5] is not None and p[5].Name == name), None)
+        hit = hit or next((p for p in pending if error.field == f"/dimensions/{p[2]}"), None)
         if hit is not None:
             _explain(tx, sk, error, hit[3], before, f"/dimensions/{hit[2]}", hit[1])
         raise
@@ -1439,6 +1447,22 @@ def _note_turn(tx, before: float, after: float, field: str) -> None:
             f"{abs(after - before):.4g} deg: the angle is between the lines' start->end "
             f"directions; if the shape flipped, ask for {180 - after:.4g} instead",
         )
+
+
+def _as_conflict(error: NXError, field: str) -> None:
+    """A dimension NX could not build or update on curves that exist already contradicts
+    the sketch's constraints (live NX 2512: a second length on a dimensioned line fails
+    the build): ``NX_SKETCH_OVERCONSTRAINED``, so the conflict is explained."""
+    if error.code not in ("NX_BUILD_FAILED", "NX_UPDATE_FAILED"):
+        raise error
+    fail(
+        "NX_SKETCH_OVERCONSTRAINED",
+        f"NX could not solve the sketch with this dimension: {error.message}",
+        field=error.field or field,
+        hint="Delete the dimension or constraint that already sets this size (nx_get_sketch "
+        "lists them), or make the new dimension a reference",
+        nx_code=error.nx_code,
+    )
 
 
 def _create_dimension(tx, dim, item, i) -> tuple:

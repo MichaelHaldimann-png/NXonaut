@@ -190,6 +190,32 @@ def test_dimensions_of_one_call_solve_the_sketch_once():
     assert sk.updates.count("LocalUpdate") == 1, sk.updates
 
 
+def test_a_refused_relation_names_what_already_holds_the_curve():
+    """Live NX 2512: horizontal on a vertical line is refused at once; the message names
+    the vertical constraint that is in the way."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (0, 0, 0), (0, 10, 0))
+    assert _constrain(nx, sk, {"type": "vertical", "curves": [nx.cref(line)]}).ok
+    sk.refuse = NXException(1, "Unable to create the constraint")
+    bad = _constrain(nx, sk, {"type": "horizontal", "curves": [nx.cref(line)]})
+    assert bad.error["code"] == "NX_SKETCH_OVERCONSTRAINED", bad.error
+    assert "vertical" in bad.error["message"], bad.error
+
+
+def test_a_dimension_nx_cannot_build_is_solver_failed():
+    """Live NX 2512: a second length on a dimensioned line fails NX's build; that is a
+    conflict with the sketch (solver_failed), not a geometry failure."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (0, 0, 0), (10, 0, 0))
+    sk.refuse = NXException(1, "Unable to build the dimension")
+    bad = _dimension(nx, sk, {"kind": "length", "first": nx.cref(line), "value": 30})
+    assert bad.error["code"] == "NX_SKETCH_OVERCONSTRAINED", bad.error
+    assert bad.error["category"] == "solver_failed" and bad.error["nx_code"] == 1
+    assert bad.mutation_outcome == "rolled_back"
+
+
 def test_dimensions_drive_and_return_expressions():
     nx = sketch_nx()
     sk = nx.sketch(active=True)

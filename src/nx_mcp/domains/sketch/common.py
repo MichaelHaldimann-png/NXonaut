@@ -478,11 +478,26 @@ def explain_conflict(tx, sk, error, curves=None, before=None, field=None, refere
             f"(nx_edit_sketch_curves {{type: delete, object: {found[0]!r}}}), or {other}"
         )
     else:
+        held = _held_by(tx, sk, curves, before)
+        if held:  # NX refused at once: name what already holds the curves
+            error.message += f" (the curves already carry: {', '.join(held)})"
+            error.details["existing_constraints"] = held
         error.hint = (
             "The curves are already held by their constraints (nx_get_sketch lists them): "
             f"delete one of those first, or {other}"
         )
     return error
+
+
+def _held_by(tx, sk, curves, before) -> list[str]:
+    """Sorted types of the constraints on ``curves`` that existed ``before`` (best effort)."""
+    types: set[str] = set()
+    with contextlib.suppress(Exception):
+        for curve in curves or ():
+            for c in ksketch.attached(tx, sk, curve):
+                if before is None or int(c.Tag) in before:
+                    types.add(str(ksketch.constraint_type(tx, c)))
+    return sorted(types)
 
 
 def _label(tx, ref) -> dict:
