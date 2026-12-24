@@ -4,9 +4,9 @@
   "part": "new",
   "steps": [
     {"call": "nx_open_part", "setup": true, "args": {"path": "$fixture"}},
-    {"call": "nx_export_model", "setup": true, "args": {"path": "$run/cv/pf_cv_a.x_t"}},
+    {"call": "nx_export_model", "setup": true, "args": {"path": "$run/cvd/pf_cv_a.x_t"}},
     {"call": "nx_create_part", "setup": true, "args": {"path": "$part"}},
-    {"call": "nx_convert_files", "args": {"to": "dxf", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "dxf", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
-    {"call": "nx_convert_files", "args": {"to": "dwg", "files": ["$run/cv/pf_cv_a.x_t"], "out_folder": "$run/cv_out"}, "expect": {"mutation_outcome": "committed", "data.to": "dwg", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}}
+    {"call": "nx_convert_files", "args": {"to": "dxf", "files": ["$run/cvd/pf_cv_a.x_t"], "out_folder": "$run/cvd_out"}, "expect": {"mutation_outcome": "committed", "data.to": "dxf", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}},
+    {"call": "nx_convert_files", "args": {"to": "dwg", "files": ["$run/cvd/pf_cv_a.x_t"], "out_folder": "$run/cvd_out"}, "expect": {"mutation_outcome": "committed", "data.to": "dwg", "data.counts.converted": 1, "data.counts.failed": 0, "data.converted.0.bodies": 1}}
   ]
 }

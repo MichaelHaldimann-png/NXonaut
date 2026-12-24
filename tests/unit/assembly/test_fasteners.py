@@ -188,7 +188,7 @@ def test_one_hole_through_two_plates_is_bolted(world):
     assert titles and any("nx_save_part" in w["message"] for w in ok.warnings)
     constraints = list(nx.assembly.positioner.Constraints)
     assert ok.data["constraints"] == len(constraints) == 8
-    assert nx.assembly.positioner.applied == 1  # one solve for all of them
+    assert nx.assembly.positioner.applied == 4  # one solve per part
     pairs = [tuple(r.GetMovableObject().Name for r in c.refs) for c in constraints]
     assert pairs[:4] == [("ISO7089_M8", "TOP"), ("ISO7089_M8", "TOP"),
                          ("ISO4762_M8X35", "TOP"), ("ISO4762_M8X35", "ISO7089_M8")]  # fmt: skip
@@ -310,3 +310,27 @@ def test_new_parts_are_the_agents_while_the_call_still_runs(world, monkeypatch):
     assert ok.ok, ok
     assert seen == ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
     assert nx.session.Parts.Work is nx.asm
+
+
+def test_nx_may_turn_a_part_about_its_axis_but_not_tilt_it(world):
+    """Live NX 2512: align/lock turned washers by 90 degrees about the hole axis."""
+    nx = world.nx
+    top, _base = stack(world)
+    turn = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    tilt = [[1.0, 0.0, 0.0], [0.0, 0.8, -0.6], [0.0, 0.6, 0.8]]
+
+    def rotate(by):
+        def on_solve(_added):
+            for c in nx.assembly.components():
+                if c.Name.startswith("ISO7089"):
+                    c.r = [[sum(c.r[i][k] * by[k][j] for k in range(3)) for j in range(3)]
+                           for i in range(3)]  # fmt: skip
+
+        return on_solve
+
+    nx.assembly.on_solve = rotate(tilt)
+    bad = run(nx, "nx_create_fasteners", holes=[world.ref(top)])
+    assert not bad.ok and bad.mutation_outcome == "rolled_back"
+    nx.assembly.on_solve = rotate(turn)
+    ok = run(nx, "nx_create_fasteners", holes=[world.ref(top)])
+    assert ok.ok, ok

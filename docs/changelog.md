@@ -2,8 +2,7 @@
 
 ## 1.5.0 (unreleased)
 
-Not yet run on live NX: new tools stay hidden until their acceptance scenarios have run on
-live NX.
+Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
 - `nx_create_assembly`: a whole assembly in one call, components and constraints together.
@@ -56,6 +55,7 @@ live NX.
   bodies without features need an installed FreeCAD to become a .FCStd. Originals are never
   changed or overwritten, an output that exists is skipped, and a file that fails is listed
   with its error while the others go on.
+  Run on live NX 2512, FreeCAD files apart.
 - Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
   without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
   folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
@@ -88,8 +88,8 @@ live NX.
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
   missing parts parametrically beside the assembly, places and constrains them.
   `equal_holes` fills a whole hole pattern; `insert: false` only shows the choice. Threads
-  are not modelled. Tested on the simulated NX only: hidden until its acceptance scenario
-  (`assembly/fasteners`) has run on live NX.
+  are not modelled. Acceptance: `assembly/fasteners`, run on
+  live NX 2512.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
@@ -98,10 +98,12 @@ live NX.
   bends of one radius, so the smallest bend the cable allows is kept; when there is no room
   it says where and which radius would fit. Gives the cut length and every
   solid of the assembly the cable touches, runs through or passes nearer than `clearance`.
-  Plain modelling, no NX Routing licence. Listed once its acceptance scenario
-  (`modeling/cable`) has run on live NX.
+  Plain modelling, no NX Routing licence. Acceptance: `modeling/cable`,
+  run on live NX 2512.
 
 **Fixed**
+- Undoing a call by deletion was refused in parts whose template carries NX's automatic mass
+  properties: NX replaces its own `MassProp*` expressions whenever a solid changes.
 - `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no
   `os.__file__`. The script tools (`nx_run_journal`, `nx_save_snippet`) have now passed on
   live NX 2512 and are offered; turn scripts off with `NXONAUT_ALLOW_SCRIPTS=0`.
