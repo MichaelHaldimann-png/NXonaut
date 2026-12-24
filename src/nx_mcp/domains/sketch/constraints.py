@@ -1395,20 +1395,25 @@ def nx_create_sketch_dimensions(
 # Seconds of cost budget per constraint or dimension on top of the light class.
 ITEM_SECONDS = 3.0
 
-TURN_NOTE_DEG = 45.0  # an angle dimension that turns a line this far likely flipped a shape
+TURN_LIMIT_DEG = 60.0  # an angle value this far from the drawn angle flips a shape
 
 
-def _note_turn(tx, before: float, after: float, field: str) -> None:
-    """Note an angle dimension that turned its line far from where it was drawn. The angle
-    is between the lines' start->end directions, so a line whose ends were swapped (by
-    connect, or drawn the other way) measures 180 - a: driving it to a turns the shape over
-    (seen live: 135 deg drawn, 45 asked)."""
-    if abs(after - before) > TURN_NOTE_DEG:
-        tx.warn(
-            "NX_NOTE",
-            f"{field}: the angle went from {before:.4g} to {after:.4g} deg, turning the line "
-            f"{abs(after - before):.4g} deg: the angle is between the lines' start->end "
-            f"directions; if the shape flipped, ask for {180 - after:.4g} instead",
+def _refuse_turn(drawn: float, asked: float, field: str) -> None:
+    """Refuse, before NX solves, an angle dimension whose value is far from the angle the
+    lines are drawn at. The angle is between the lines' start->end directions, so a line
+    drawn the other way (or swapped by connect) measures 180 - a, and driving it to a turns
+    the shape over (seen live: drawn 45, asked 135; no call complained and two features
+    later the build failed, 180 s lost)."""
+    if abs(asked - drawn) > TURN_LIMIT_DEG:
+        fail(
+            "NX_INVALID_ARGUMENT",
+            f"The lines are drawn at {drawn:.4g} deg; {asked:.4g} would turn one "
+            f"{abs(asked - drawn):.4g} deg and flip the shape",
+            field=field + "/value",
+            hint=f"If you mean the same corner ask for {180 - asked:.4g} deg (the angle is "
+            "measured between the lines' start->end directions); otherwise draw the lines "
+            "near the angle you want first",
+            details={"drawn": drawn, "asked": asked},
         )
 
 
@@ -1445,6 +1450,9 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
             f"A reference dimension measures {size:.6g}; it cannot drive {value:.6g}",
             field=field + "/value",
         )
+    if dim.kind == "angle" and value is not None and not reference:
+        with contextlib.suppress(TypeError, ValueError):  # a formula is checked once solved
+            _refuse_turn(size, float(value), field)
     constraint = dim.create()
     # NX 2406: a reference dimension has no expression; ComputedSize measures it.
     exp = getattr(constraint, "AssociatedExpression", None)
@@ -1476,8 +1484,6 @@ def _dimension(tx, sk, dim, item, i, made, fixed) -> DimensionRow:
             details={"requested": target, "measured": measured},
         )
     common.require_fixed_unmoved(tx, fixed, field)
-    if dim.kind == "angle" and value is not None and not reference:
-        _note_turn(tx, size, target, field)
     made.append((dim, target))
     row: DimensionRow = {
         "item": i,

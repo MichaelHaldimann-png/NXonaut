@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
+  before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,
+  asked 135; the shape flipped silently and the build failed two features later, 180 s lost).
+  It replaces the note added for this earlier.
 - Fewer failed first tries on live NX: sketch constraint and dimension calls get 3 s of time
   budget per item on top of the light 30 s (35 constraints took 45 s and were cancelled), and
   a slot takes `rotation` (degrees about its center), which agents kept asking for.

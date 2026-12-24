@@ -445,15 +445,16 @@ def test_the_geometry_is_checked_before_the_value():
     assert bad.error["code"] == "NX_WRONG_GEOMETRY", bad
 
 
-def test_an_angle_that_turns_a_line_far_is_noted():
-    """Live 2026-12-24: a line whose ends were swapped measured 135 deg; asking 45 turned
-    the shape over silently. The result now says so and names 180 - value."""
-    from types import SimpleNamespace as NS
-
-    from nx_mcp.domains.sketch import constraints
-
-    notes: list = []
-    tx = NS(warn=lambda code, message: notes.append(message))
-    constraints._note_turn(tx, 135.0, 45.0, "/dimensions/0")
-    constraints._note_turn(tx, 50.0, 45.0, "/dimensions/1")  # a small change: no note
-    assert len(notes) == 1 and "ask for 135" in notes[0] and "/dimensions/0" in notes[0]
+def test_an_angle_far_from_the_drawn_one_is_refused_before_nx():
+    """Live 2026-12-24: lines drawn at 45 deg, 135 asked; the shape flipped silently and
+    the build failed two features later (180 s lost). Now the call refuses at once."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    a = nx.line(sk, (0, 0, 0), (10, 0, 0))
+    b = nx.line(sk, (0, 0, 0), (10, 10, 0))
+    bad = _dimension(nx, sk, {"kind": "angle", "first": nx.cref(a), "second": nx.cref(b),
+                              "value": 135})  # fmt: skip
+    assert bad.error["code"] == "NX_INVALID_ARGUMENT", bad.error
+    assert bad.error["field"] == "/dimensions/0/value" and "ask for 45" in bad.error["hint"]
+    assert bad.error["details"]["drawn"] == pytest.approx(45)
+    assert bad.mutation_outcome in ("not_started", "rolled_back") and sk.constraints == []
