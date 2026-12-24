@@ -174,6 +174,12 @@ KNOWN_DIALOGS = (
         "Ask the engineer to answer it in NX; then call nx_activate_application",
     ),
     (
+        "Error handling failed",
+        "NX crashed (General Fault Exception) and shows its fault handler",
+        "NX cannot go on: ask the engineer to close this NX (its unsaved work is lost), "
+        "start it again and repeat the job; NX MCP never presses this box",
+    ),
+    (
         "Heartbeat Failure",
         "NX lost its connection to the license server",
         "Ask the engineer to check the network to the license server, close the dialog "
@@ -250,7 +256,16 @@ def press_ok(dialog: Dialog) -> bool:  # pragma: no cover - needs Windows
 
 # Known dialogs no engineer command opens (NX's own alerts): a call waiting for a busy
 # engineer is answered at once while one is open, instead of after the busy wait.
-ALERTS = ("Heartbeat Failure",)
+ALERTS = ("Heartbeat Failure", "Error handling failed")
+# NX's fault handler after a crash ("General Fault Exception", live NX 2512): reported
+# whatever its owner looks like (the watcher stayed silent and a call hung 3 minutes).
+CRASHES = ("Error handling failed",)
+
+
+def is_crash(title: str | None) -> bool:
+    """Whether ``title`` names NX's fault handler (:data:`CRASHES`)."""
+    text = " ".join(str(title or "").split()).casefold()
+    return any(text.startswith(name.casefold()) for name in CRASHES)
 
 
 def is_alert(title: str | None) -> bool:
@@ -364,6 +379,12 @@ def _windows(pid: int) -> list[Window]:  # pragma: no cover - needs Windows
         user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
         return owner.value
 
+    def title(hwnd) -> str:
+        """InternalGetWindowText sends no message (a crashed NX answers none)."""
+        buffer = ctypes.create_unicode_buffer(256)
+        user.InternalGetWindowText(hwnd, buffer, 256)
+        return buffer.value
+
     out: list[Window] = []
 
     def top(hwnd, _):
@@ -374,7 +395,7 @@ def _windows(pid: int) -> list[Window]:  # pragma: no cover - needs Windows
         style = user.GetWindowLongW(hwnd, GWL_STYLE) & 0xFFFFFFFF
         exstyle = user.GetWindowLongW(hwnd, GWL_EXSTYLE) & 0xFFFFFFFF
         out.append(Window(
-            int(hwnd), pid, DIALOG_CLASS, "", True, bool(user.IsWindowEnabled(hwnd)),
+            int(hwnd), pid, DIALOG_CLASS, title(hwnd), True, bool(user.IsWindowEnabled(hwnd)),
             int(owner), pid_of(owner) if owner else 0,
             owner_enabled=bool(owner and user.IsWindowEnabled(owner)),
             modal_frame=bool(style & DS_MODALFRAME or exstyle & WS_EX_DLGMODALFRAME),
@@ -450,13 +471,33 @@ def scan(
         listed = (windows or _windows)(pid)
         modal = [w for w in listed if is_modal(w, pid, disabled)]
         loose = [w for w in listed if _unowned(w, pid)]
+        seen = {w.hwnd for w in modal} | {w.hwnd for w in loose}
+        other = [w for w in listed if _shown(w, pid) and w.hwnd not in seen and is_crash(w.title)]
         read = texts if texts is not None else (_texts if windows is None else None)
         if read is not None:
             modal = [_with_texts(w, read) for w in modal]
             loose = [_with_texts(w, read) for w in loose]
-        return blocking(modal, pid, disabled) + _known_unowned(loose)
+            other = [_with_texts(w, read) for w in other]
+        return blocking(modal, pid, disabled) + _known_unowned(loose) + _crashes(other)
     except Exception:
         return []  # A diagnostic must never fail the call it watches.
+
+
+def _shown(w: Window, pid: int) -> bool:
+    return w.pid == pid and w.cls == DIALOG_CLASS and w.visible and w.enabled
+
+
+def _crashes(windows: Iterable[Window]) -> list[Dialog]:
+    """NX's fault handler (:data:`CRASHES`) whatever its owner and frame: after a
+    crash nothing in NX goes on, so it is reported (never pressed) even where the
+    owner rule sees a modeless box (live NX 2512: the watcher stayed silent)."""
+    found = []
+    for w in windows:
+        if not is_crash(w.title):
+            continue
+        buttons = tuple(b.replace("&", "") for b in w.buttons if b and b != "X")
+        found.append(Dialog(w.hwnd, w.title, "\n".join(t for t in w.texts if t), buttons))
+    return found
 
 
 def _unowned(w: Window, pid: int) -> bool:
@@ -604,6 +645,30 @@ def process_alive(pid: int | None) -> bool | None:
             if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
                 return None
             return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+def process_started(pid: int | None) -> float | None:
+    """When process ``pid`` started (Unix seconds); None: unknown or off Windows."""
+    if not pid or sys.platform != "win32":
+        return None
+    try:  # pragma: no cover - needs Windows
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        try:
+            times = [wintypes.FILETIME() for _ in range(4)]
+            if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+                return None
+            created = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+            return created / 1e7 - 11644473600.0  # FILETIME (1601, 100 ns) to Unix seconds
         finally:
             kernel.CloseHandle(handle)
     except Exception:

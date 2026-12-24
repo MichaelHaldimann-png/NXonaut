@@ -164,10 +164,14 @@ class GeometryRow(result.Row, total=False):
     radii: list[float]
 
 
-class FindData(TypedDict):
+class _FindData(TypedDict):
     items: list[GeometryRow]
     selector: str | None
     page: dict[str, Any]
+
+
+class FindData(_FindData, total=False):
+    available: Annotated[dict[str, Any], Doc("No match: what the owner has, by type")]
 
 
 # ---------------------------------------------------------------------------
@@ -713,7 +717,40 @@ def nx_find_geometry(
         # Without a persistent owner anchor the rule cannot be re-run on the same owner.
         selector = dict(rule, owner=anchor, owner_kind=owner_kind) if anchor else None
     text = json.dumps(selector, separators=(",", ":")) if selector else None
-    return {"items": items, "selector": text, "page": page}
+    data: FindData = {"items": items, "selector": text, "page": page}
+    if not ranked and kind != "body":
+        census = _census(tx, kind, owner_obj)
+        data["available"] = census
+        tx.warn("NX_NOTE", f"No {kind} matched; there are {census['count']} "
+                f"({', '.join(f'{k} {v}' for k, v in census['by_type'].items()) or 'none'}"
+                + (f"; radii {census['radii']}" if census.get("radii") else "")
+                + "): relax the filter or pick from these")  # fmt: skip
+    return data
+
+
+CENSUS_RADII = 8  # distinct radii named when nothing matched
+
+
+def _census(tx, kind, owner_obj) -> dict[str, Any]:
+    """What the owner has when a search matched nothing (seen live: an empty edge list
+    reached nx_create_blend and nothing said why): its faces or edges by type and up to
+    ``CENSUS_RADII`` distinct radii."""
+    by_type: dict[str, int] = {}
+    radii: set[float] = set()
+    found = _candidates(tx, kind, owner_obj)
+    for obj in found:
+        tx.checkpoint()
+        kind_of = _quick_type(tx, obj, kind)
+        by_type[kind_of] = by_type.get(kind_of, 0) + 1
+        if kind_of in ("circle", "cylinder") and len(radii) < CENSUS_RADII:
+            with contextlib.suppress(Exception):
+                r = _describe(tx, obj, kind).get("radius")
+                if r is not None:
+                    radii.add(round(float(r), 4))
+    out: dict[str, Any] = {"count": len(found), "by_type": dict(sorted(by_type.items()))}
+    if radii:
+        out["radii"] = sorted(radii)
+    return out
 
 
 # ---------------------------------------------------------------------------

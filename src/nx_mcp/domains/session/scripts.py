@@ -21,8 +21,10 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import sys
 import time
 import traceback
+import types
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
@@ -126,22 +128,70 @@ class ToolCalls:
     NX reads (nx.find_geometry, nx.measure_distance, ...) run; ``nx("nx_create_hole",
     ...)`` is the same call by full name."""
 
-    def __init__(self, tx: Tx) -> None:
+    def __init__(self, tx: Tx, filename: str = "") -> None:
         self._tx = tx
+        self._filename = filename
         self.calls = 0
+        self.log: list[dict] = []  # the calls so far: line, tool, what each made
 
     def __call__(self, tool: str, /, **arguments: Any) -> dict:
         name = tool if tool.startswith("nx_") else "nx_" + tool
-        with scripting.unguarded():  # NXonaut's own code: not the script's guard
-            child = self._tx.run(name, _ref_ids(arguments), mode="script")
+        row: dict[str, Any] = {"tool": name}
+        line = _script_line(self._filename)
+        if line:
+            row["line"] = line
+        self.log.append(row)
+        try:
+            with scripting.unguarded():  # NXonaut's own code: not the script's guard
+                child = self._tx.run(name, _ref_ids(arguments), mode="script")
+        except NXError as error:
+            row["error"] = {k: v for k, v in (("code", error.code), ("field", error.field),
+                                              ("hint", error.hint)) if v}  # fmt: skip
+            raise
         self.calls += 1
         data = child.get("data")
+        made = _made(data)
+        if made:
+            row["made"] = made
         return data if isinstance(data, dict) else {"value": data}
 
     def __getattr__(self, name: str):
         if name.startswith("_"):
             raise AttributeError(name)
         return lambda **arguments: self(name, **arguments)
+
+
+def _script_line(filename: str) -> int | None:
+    """The script line that is calling now (its innermost own frame)."""
+    if not filename:
+        return None
+    frame: types.FrameType | None = sys._getframe(1)
+    while frame is not None:
+        if frame.f_code.co_filename == filename:
+            return frame.f_lineno
+        frame = frame.f_back
+    return None
+
+
+MADE_KEYS = ("sketch", "feature", "features", "body", "component")
+
+
+def _made(data) -> dict:
+    """The ids a call's data names as made (sketch, feature, body, component)."""
+    out: dict = {}
+    if not isinstance(data, dict):
+        return out
+    for key in MADE_KEYS:
+        value = data.get(key)
+        if isinstance(value, dict) and value.get("id"):
+            out[key] = value["id"]
+        elif isinstance(value, str):
+            out[key] = value
+        elif isinstance(value, list):
+            ids = [v.get("id") for v in value if isinstance(v, dict) and v.get("id")]
+            if ids:
+                out[key] = ids[:5]
+    return out
 
 
 def _compile(code: str, filename: str):
@@ -222,7 +272,7 @@ def nx_run_journal(
         compiled = _compile(source, filename)
         session, work_part = tx.session, tx.part
     result: dict = {}
-    calls = ToolCalls(tx)
+    calls = ToolCalls(tx, filename)
     before = _sketch_tags(work_part)
     namespace: dict[str, Any] = {
         "__builtins__": scripting.script_builtins(),
@@ -268,6 +318,8 @@ def nx_run_journal(
     data, lossy = scripting.jsonable(final if isinstance(final, dict) else {"value": final})
     entry.update(seconds=seconds, stdout=stdout[-2000:], stderr=stderr[-2000:])
     failure = _failure(error, violations, filename, timeout, stdout, stderr)
+    if failure is not None and calls.log:
+        _name_the_step(failure, calls.log)
     if failure is not None:
         entry.update(
             outcome="rolled_back", error={"code": failure.code, "message": failure.message}
@@ -383,6 +435,24 @@ def _failure(error, violations, filename, timeout, stdout, stderr) -> NXError | 
             },
         )
     return None
+
+
+STEPS_SHOWN = 6
+
+
+def _name_the_step(failure: NXError, log: list[dict]) -> None:
+    """Name the nx call that failed and what the calls before it made (seen live: a
+    pattern failed on a parent two steps back and nothing said which)."""
+    failure.details["steps"] = log[-STEPS_SHOWN:]
+    last = log[-1]
+    if "error" in last:
+        where = f" at line {last['line']}" if last.get("line") else ""
+        made = [f"{r['tool'].removeprefix('nx_')} {', '.join(map(str, r['made'].values()))}"
+                for r in log[:-1] if r.get("made")][-3:]  # fmt: skip
+        failure.message += f". Failing call: {last['tool']}{where}" + (
+            f"; built just before it: {'; '.join(made)}" if made else ""
+        )
+        failure.hint = last["error"].get("hint") or failure.hint
 
 
 def _log(tx: Tx, root, entry: dict) -> None:

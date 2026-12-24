@@ -190,6 +190,10 @@ class NXServices(Services):
         self._retired: dict = {}
         # Registry handle -> (journal id, NX name) when registered (fast snapshots).
         self._names: dict[str, tuple[str, str]] = {}
+        # Body of each registered face and edge, read while it lives: the sweep after a
+        # feature never asks a consumed edge for its body (NX 2512 logs "Invalid
+        # operation on a suppressed edge" for each, and crashed in a later sketch).
+        self._bodies: dict[int, object] = {}
         folder = getattr(workspace, "state", None) or Path(workspace.root) / ".nx-mcp"
         state = Path(folder) / "refs.json"  # this NX instance's (nx_mcp.instances)
         live = Path(folder) / "refs-live.json"  # across a host reload
@@ -323,11 +327,15 @@ class NXServices(Services):
             name=str(raw_name or raw_jid or fallback),
             part_id=key,
         )
+        if kind in ("face", "edge"):
+            with contextlib.suppress(Exception):
+                self._bodies[int(obj.Tag)] = obj.GetBody()
         names = self._names
         names[reference.id] = (journal_id, display_name)
         if len(names) > 2 * len(self.objects._objects) + 20_000:  # forgotten handles
             kept = self.objects._objects.keys() | self._retired.keys()
             self._names = {h: v for h, v in names.items() if h in kept}
+            self._bodies = {}  # then read from the live object (GetBody)
         return {
             "id": reference.id, "kind": reference.kind, "name": reference.name,
             "part_id": reference.part_id, "session_id": self.session_id,
@@ -814,22 +822,40 @@ class NXServices(Services):
             """A face or edge lives while its body is one of the part's and still lists
             it: only the bodies that hold registered faces and edges are read, never every
             face of a large part."""
+            method = "GetFaces" if kind == "face" else "GetEdges"
+
+            def lists(body) -> bool | None:
+                """Whether ``body`` (alive in ``part``) lists ``tag``; None: body gone."""
+                body_tag = int(body.Tag)
+                bodies = known(part, "body")
+                if body_tag == 0 or (bodies is not None and body_tag not in bodies):
+                    return None
+                key = (body_tag, kind)
+                if key not in live:
+                    live[key] = {int(x.Tag) for x in getattr(body, method)()}
+                return tag in live[key]
+
+            held = self._bodies.get(tag)
+            if held is not None:  # never ask a possibly consumed edge for its body
+                found = None
+                with contextlib.suppress(Exception):
+                    found = lists(held)
+                if found is not None:
+                    return found  # its body lives: consumed unless it still lists it
+                key = (int(part.Tag), kind, "all")  # body gone: moved by a unite?
+                if key not in live:
+                    live[key] = {
+                        int(x.Tag)
+                        for b in getattr(part, "Bodies", ())
+                        for x in getattr(b, method)()
+                    }
+                return tag in live[key]
             get_body = getattr(value, "GetBody", None)
             if get_body is None:
                 tags = known(part, kind)
                 return tags is None or tag in tags
             body = get_body()  # raises for an object NX no longer has: dead
-            if body is None:
-                return False
-            body_tag = int(body.Tag)
-            bodies = known(part, "body")
-            if bodies is not None and body_tag not in bodies:
-                return False
-            key = (body_tag, kind)
-            if key not in live:
-                method = "GetFaces" if kind == "face" else "GetEdges"
-                live[key] = {int(x.Tag) for x in getattr(body, method)()}
-            return tag in live[key]
+            return body is not None and bool(lists(body))
 
         dead: set[str] = set()
         for handle, entry in list((self.objects._objects if entries is None else entries).items()):

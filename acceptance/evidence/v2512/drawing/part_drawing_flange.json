@@ -1,0 +1,69 @@
+{
+  "format": 2,
+  "scenario": "acceptance/drawing/part_drawing_flange.json",
+  "scenario_sha256": "67debece315210bf511910308ca5232c5ffddd25fe34e6bf0edf221b3b5e3c1f",
+  "domain": "drawing",
+  "covers": {
+    "nx_create_part_drawing": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_create_part_drawing": "f0f5154189add883692392f6941526071c75f5ad953d906fe4ad2db9de4e36ce"
+  },
+  "recorded": "2026-12-24T13:13:52Z",
+  "passed": true,
+  "checks": 8,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_find_geometry",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 4,
+      "call": "nx_create_hole",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 5,
+      "call": "nx_find_geometry",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 6,
+      "call": "nx_create_hole",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 7,
+      "call": "nx_create_part_drawing",
+      "setup": false,
+      "passed": true,
+      "checks": 8
+    }
+  ]
+}

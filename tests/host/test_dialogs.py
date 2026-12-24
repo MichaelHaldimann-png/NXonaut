@@ -599,3 +599,20 @@ def test_an_answered_dialog_is_named_in_the_result(tmp_path):
     (warning,) = result["warnings"]
     assert warning["code"] == "NX_DIALOG_ANSWERED"
     assert "Teil kann nicht gefunden werden" in warning["message"]
+
+
+def test_nx_fault_handler_is_reported_whatever_its_owner_and_never_pressed():
+    """Live NX 2512: after a General Fault Exception NX shows "Error handling failed"
+    with an owner that stays enabled; the watcher stayed silent while a call hung."""
+    crash = sheet_metal_warning(hwnd=9, title="Error handling failed", owner_enabled=True,
+                                modal_frame=False, active=False)  # fmt: skip
+
+    def texts(hwnd):
+        return "Error handling failed", ("General Fault Exception",), ("&OK",)
+
+    (found,) = dialogs.scan(PID, windows=lambda pid: [crash], texts=texts)
+    assert found.title == "Error handling failed" and "General Fault" in found.text
+    assert dialogs.is_alert(found.title) and dialogs.known(found.title)
+    assert not dialogs.closable(found, opened_by_agent=True)
+    plain = sheet_metal_warning(hwnd=9, owner_enabled=True, modal_frame=False, active=False)
+    assert dialogs.scan(PID, windows=lambda pid: [plain]) == []  # a modeless box stays quiet
