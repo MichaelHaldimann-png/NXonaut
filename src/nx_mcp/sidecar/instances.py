@@ -11,8 +11,24 @@ agents work in parallel only in different NX windows. Which instance a call goes
 5. a part the call names (``part``, or a ``.prt`` path) that an instance has loaded: that
    instance, so one part never lives in two NX sessions at once;
 6. the caller's own instance;
-7. else the least busy instance (no call running, fewest agents), which becomes the
-   caller's own: agents with their own MCP session spread over the NX windows.
+7. else the least busy instance (no call running, fewest agents) the engineer does not
+   work in, which becomes the caller's own: agents with their own MCP session spread
+   over the NX windows.
+
+The engineer works in an NX (:meth:`Router.engineers`) while their own parts are loaded
+there or they used it in the last ENGINEER_IDLE seconds: rule 7 takes it only when every
+NX is one, and parallel ``jobs`` never go there unless a job names it.
+
+``nx_instances jobs`` is the fast way to orchestrate: one call hands over independent
+jobs (a tool with its arguments, or ``steps`` run in order in one NX, such as whole
+parts with ``nx_run_batch`` or ``nx_run_journal``); every free NX takes the next job
+until all ran, and the answer lists each job's result. A job naming a part loaded in an
+NX, or ``instance``, runs there; an NX that jobs name is kept for them while other NX
+take the rest. ``after`` (earlier jobs' names or numbers) starts a job once those
+succeeded: one NX inserts and constrains each part in the assembly as soon as its part
+job (built, saved and closed in another NX) is done. With ``start`` in the same call, the
+new NX join in as soon as NXonaut runs in them. Fewer calls is the lever: most of a job's time was the
+agent between calls.
 
 Only rule 7 and ``nx_instances use`` set the caller's own instance: agents that share one
 MCP session (subagents, chats of one desktop app) share it too, so one of them sending a
@@ -23,11 +39,13 @@ yours), switches yours (``use``) and starts more NX (``start``): like a running 
 started (its program and NX environment, recorded at host start), else the NX
 installation found on this computer with NXonaut's startup folder. At most
 ``NXONAUT_MAX_INSTANCES`` (or ``max_nx_instances`` in ``<workspace>/.nxonaut/config.json``)
-instances, default 4: each needs an NX licence.
+instances, default 4: each needs an NX licence; and a new NX starts only while Windows
+reports NX_MEMORY_GB (``NXONAUT_NX_MEMORY_GB``, default 3.5 GB) of free memory for it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import os
@@ -58,14 +76,24 @@ START_MAX = 3  # per call
 WAIT_MAX = 120  # seconds
 POLL = 2.0
 FILES_SHOWN = 10
+ENGINEER_IDLE = 600.0  # seconds after the engineer's last activity that an NX stays theirs
+MEMORY_ENV = "NXONAUT_NX_MEMORY_GB"
+NX_MEMORY_GB = 3.5  # free memory one more NX needs (about 14 GB for four NX on 32 GB)
+JOBS_MAX = 50
+STEPS_MAX = 20
+JOB_KEYS = ("tool", "arguments", "steps", "instance", "name", "after")
+STEP_KEYS = ("tool", "arguments")
 PATH_KEYS = ("path", "file", "assembly", "target", "source", "parent")
 # An object reference names the NX session that made it (core/references.py).
 REF_SESSION = re.compile(r"\bobj_([0-9a-f]{32})_[0-9a-f]{8,}")
 
 DESCRIPTION = (
     "NX windows NXonaut works in: id, state, running call, parts; yours: where your calls "
-    "go. One NX runs one call at a time, so parallel agents use separate ones. use: switch "
-    'yours; start: open more NX (wait: s). One call elsewhere: "instance": "2" in its arguments.'
+    "go. One NX runs one call at a time. jobs: independent jobs ({tool, arguments} or "
+    "steps run in order, e.g. a whole part per nx_run_batch) run in parallel on the free "
+    "NX in this one call, never where the engineer works; after waits for jobs (one NX "
+    "assembles parts as they finish). use: switch yours; start: open more NX (wait: s). "
+    'One call elsewhere: "instance": "2" in its arguments.'
 )
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -73,6 +101,12 @@ SCHEMA: dict[str, Any] = {
         "use": {"type": "string"},
         "start": {"type": "integer", "minimum": 1, "maximum": START_MAX},
         "wait": {"type": "integer", "minimum": 0, "maximum": WAIT_MAX},
+        "jobs": {
+            "type": "array",
+            "maxItems": JOBS_MAX,
+            "items": {"type": "object"},
+            "description": '{tool, arguments} or {steps}; name, instance, after: [earlier job]; "$0.data.x" in a step = step 0\'s answer',
+        },
     },
     "additionalProperties": False,
 }
@@ -156,6 +190,7 @@ class Router:
         self.folder = folder  # the registry folder (tests); None: the user's
         self.pins: dict[str, str] = {}  # caller id -> its own instance
         self.running: dict[str, int] = {}  # instance -> calls in flight from here
+        self.locks: dict[str, asyncio.Lock] = {}  # instance -> one job at a time
 
     def live(self, *, starting: bool = False) -> list[dict]:
         if not self.enabled:
@@ -182,6 +217,18 @@ class Router:
             if isinstance(name, str) and name:
                 names.append(name)
         return names
+
+    def engineers(self, ids=None, *, now: float | None = None) -> set[str]:
+        """The instances the engineer works in (module notes)."""
+        now = time.time() if now is None else now
+        found = set()
+        for ident in ids if ids is not None else [r["instance"] for r in self.live()]:
+            beat = self.beat(ident)
+            seen = beat.get("engineer_active_at")
+            recent = isinstance(seen, (int, float)) and now - seen <= ENGINEER_IDLE
+            if (beat.get("engineer_parts") or 0) > 0 or beat.get("engineer_busy") or recent:
+                found.add(ident)
+        return found
 
     def load(self, instance: str) -> tuple[int, int]:
         busy = self.running.get(instance, 0) + (
@@ -223,7 +270,8 @@ class Router:
                 return pinned if pinned is not None and pinned in holders else holders[0]
         if pinned is not None and pinned in ids:
             return pinned
-        choice = min(ids, key=lambda i: (*self.load(i), int(i)))
+        free = [i for i in ids if i not in self.engineers(ids)] or ids
+        choice = min(free, key=lambda i: (*self.load(i), int(i)))
         return self._pin(caller, choice, pin)
 
     def _pin(self, caller: str, instance: str, pin: bool) -> str:
@@ -264,6 +312,7 @@ class Router:
                     else "idle"
                 ),  # fmt: skip
                 "yours": ident == mine,
+                "engineer": ident in self.engineers([ident]),
                 "agents": sum(1 for p in self.pins.values() if p == ident),
             }
             if beat.get("running_method"):
@@ -315,6 +364,131 @@ class Router:
             return result(failure(NAME, error, "not_started"))
         return result({"ok": True, "tool": NAME, "mutation_outcome": outcome, "data": data})
 
+    # -- parallel jobs ------------------------------------------------------------------
+
+    async def run_jobs(self, caller: str, jobs: list[dict], runner, *, rescan: float = POLL,
+                       start_wait: float = 240.0, clock=time.monotonic) -> list[dict]:  # fmt: skip
+        """Run ``jobs`` (from :func:`check_jobs`) in parallel, one at a time per NX (module
+        notes): a job starts once the jobs it waits for (``after``) succeeded, on its
+        named NX, or the NX that has its part, or any free NX. An NX a job names is kept
+        for such jobs while another free NX can take the rest (one NX makes the assembly,
+        the others its parts). ``runner(instance, tool, arguments)`` makes one call and
+        returns its envelope. Returns one row per job, in the given order."""
+        rows: list[dict | None] = [None] * len(jobs)
+        live = {r["instance"] for r in self.live()}
+        target: dict[int, str | None] = {}
+        for index, job in enumerate(jobs):
+            wanted = job.get("instance")
+            if wanted is not None and wanted not in live:
+                rows[index] = _job_row(index, job, wanted, error={
+                    "code": "NX_INVALID_ARGUMENT",
+                    "message": f"No NX instance {wanted} runs; running: "
+                    f"{', '.join(sorted(live, key=int)) or 'none'}",
+                })  # fmt: skip
+                continue
+            if wanted is None:
+                named = {_stem(h) for h in job["hints"]}
+                holders = [i for i in sorted(live, key=int)
+                           if named and named & {_stem(f) for f in self.files(i)}]  # fmt: skip
+                wanted = holders[0] if holders else None
+            target[index] = wanted
+        reserved = {t for t in target.values() if t is not None}
+        pending = [i for i in range(len(jobs)) if rows[i] is None]
+        running: dict[str, tuple[int, asyncio.Task]] = {}
+        deadline = clock() + start_wait
+
+        def ok(index: int) -> bool | None:
+            row = rows[index]
+            return None if row is None else bool(row.get("ok"))
+
+        while True:
+            for ident, (index, task) in list(running.items()):
+                if task.done():
+                    rows[index] = task.result()
+                    del running[ident]
+            for index in list(pending):  # a job whose prerequisite failed never runs
+                failed = [d for d in jobs[index]["after"] if ok(d) is False]
+                if failed:
+                    pending.remove(index)
+                    rows[index] = _job_row(index, jobs[index], target[index], error={
+                        "code": "NX_CANCELLED",
+                        "message": f"Not run: job {failed[0]} it waits for failed",
+                    })  # fmt: skip
+            ids = sorted((r["instance"] for r in self.live()), key=int)
+            free = [i for i in ids if i not in self.engineers(ids)]
+            open_free = [i for i in free if i not in reserved] or free
+            for ident in ids:
+                if ident in running:
+                    continue
+                for index in pending:
+                    if not all(ok(d) for d in jobs[index]["after"]):
+                        continue
+                    if target[index] == ident or (target[index] is None and ident in open_free):
+                        pending.remove(index)
+                        task = asyncio.create_task(
+                            self._run_job(ident, index, jobs[index], runner, clock)
+                        )
+                        running[ident] = (index, task)
+                        break
+            if not pending and not running:
+                break
+            if not running:
+                starting = len(self.live(starting=True)) > len(ids)
+                if not starting or clock() >= deadline:
+                    reason = (
+                        "every running NX is one the engineer works in"
+                        if ids and not free
+                        else "no NX with NXonaut runs"
+                        if not ids
+                        else "its NX is not running"
+                    )
+                    for index in pending:
+                        rows[index] = _job_row(index, jobs[index], target[index], error={
+                            "code": "NX_BRIDGE_UNAVAILABLE",
+                            "message": f"Not run: {reason}",
+                            "hint": "Start one with nx_instances start (or name an instance)",
+                        })  # fmt: skip
+                    break
+            tasks = [task for _index, task in running.values()]
+            await asyncio.wait(tasks or [asyncio.create_task(asyncio.sleep(rescan))],
+                               timeout=rescan, return_when=asyncio.FIRST_COMPLETED)  # fmt: skip
+        return [row for row in rows if row is not None]
+
+    async def _run_job(self, ident: str, index: int, job: dict, runner, clock) -> dict:
+        lock = self.locks.setdefault(ident, asyncio.Lock())
+        async with lock:  # one job at a time per NX from this server
+            self.enter(ident)
+            began, started_at = clock(), _utc()
+            steps: list[dict] = []
+            done: list[dict] = []  # earlier steps' envelopes, for "$N.data..." references
+            try:
+                for tool, arguments in job["steps"]:
+                    try:
+                        envelope = await runner(ident, tool, resolve_refs(arguments, done))
+                    except NXError as error:  # a "$N..." reference that names nothing
+                        envelope = {"ok": False, "error": error.as_dict()}
+                    except Exception as error:  # a sidecar fault: this job stops
+                        envelope = {"ok": False, "error": {"code": "NX_ERROR",
+                                    "message": f"{type(error).__name__}: {error}"}}  # fmt: skip
+                    done.append(envelope)
+                    steps.append({"tool": tool, **_essentials(envelope)})
+                    if not envelope.get("ok"):
+                        break
+            finally:
+                self.leave(ident)
+        row = _job_row(index, job, ident, seconds=round(clock() - began, 1))
+        row["started_at"], row["ended_at"] = started_at, _utc()  # timelines (demo, logs)
+        row["ok"] = (
+            bool(steps) and all(step["ok"] for step in steps) and (len(steps) == len(job["steps"]))
+        )
+        if len(job["steps"]) == 1:
+            row.update({k: v for k, v in steps[0].items() if k != "ok"})
+        else:
+            row["steps"] = steps
+            if len(steps) < len(job["steps"]):
+                row["skipped"] = len(job["steps"]) - len(steps)
+        return row
+
     # -- starting NX -------------------------------------------------------------------
 
     def start(self, count: int, wait: int, *, popen=None, clock=time.monotonic,
@@ -335,6 +509,17 @@ class Router:
                 field="/start",
                 hint=f"The engineer raises the limit with {MAX_ENV} or max_nx_instances in "
                 f"{CONFIG.as_posix()} (each NX needs a licence)",
+            )
+        need = memory_needed() * count
+        free = free_memory_gb()
+        if free is not None and free < need:
+            raise NXError(
+                "NX_TOO_MANY_OBJECTS",
+                f"Not enough free memory for {count} more NX: {free:.1f} GB free, about "
+                f"{need:.1f} GB needed. Nothing started.",
+                field="/start",
+                hint="Use the running NX (jobs wait for a free one), start fewer, or ask "
+                "the engineer to close programs",
             )
         command, env, cwd, how = launch_plan(self.root, before)
         popen = popen or subprocess.Popen
@@ -368,6 +553,179 @@ class Router:
                 "NXonaut runs in it"
             )
         return out
+
+
+def _utc() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _essentials(envelope: dict) -> dict:
+    """``ok`` and what a job row keeps of a call's envelope: data or error, warnings,
+    operation_id and the result_id of a compact result."""
+    out: dict[str, Any] = {"ok": bool(envelope.get("ok"))}
+    for key in ("operation_id", "mutation_outcome", "data", "error", "warnings", "result_id"):
+        if envelope.get(key) not in (None, [], {}):
+            out[key] = envelope[key]
+    return out
+
+
+def _job_row(index: int, job: dict, instance, *, seconds=None, error=None) -> dict:
+    row: dict[str, Any] = {"job": index}
+    if job.get("name"):
+        row["name"] = job["name"]
+    row["instance"] = instance
+    if seconds is not None:
+        row["seconds"] = seconds
+    if error is not None:
+        row.update({"ok": False, "error": error})
+    return row
+
+
+_REF = re.compile(r"^\$([0-9]+)((?:\.[A-Za-z0-9_]+)*)$")
+
+
+def _step_refs(value: Any):
+    """The step numbers ``"$N.data.x"`` strings in ``value`` name."""
+    if isinstance(value, str):
+        if match := _REF.match(value):
+            yield match.group(1)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _step_refs(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _step_refs(item)
+
+
+def resolve_refs(value: Any, done: list[dict]) -> Any:
+    """``value`` with each ``"$N.data.x.0"`` string replaced by that part of step N's
+    answer (as nx_run_batch does); NX_INVALID_ARGUMENT when the answer has no such part."""
+    if isinstance(value, dict):
+        return {key: resolve_refs(item, done) for key, item in value.items()}
+    if isinstance(value, list):
+        return [resolve_refs(item, done) for item in value]
+    match = _REF.match(value) if isinstance(value, str) else None
+    if match is None:
+        return value
+    found: Any = done[int(match.group(1))]
+    for key in match.group(2).split(".")[1:]:
+        if isinstance(found, list) and key.isdigit() and int(key) < len(found):
+            found = found[int(key)]
+        elif isinstance(found, dict) and key in found:
+            found = found[key]
+        else:
+            raise NXError("NX_INVALID_ARGUMENT", f"{value}: step {match.group(1)}'s answer has no {key}",
+                          hint="Name a field the earlier step returned, e.g. $0.data.part")  # fmt: skip
+    return found
+
+
+def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
+    """``jobs`` as ``[{steps: [(tool, arguments)], instance, name, hints}]``, or
+    NX_INVALID_ARGUMENT naming the first bad field. ``refused``: tools a job may not call
+    (the gateways and this tool)."""
+
+    def bad(message: str, field: str) -> NXError:
+        return NXError("NX_INVALID_ARGUMENT", f"{field}: {message}", field=field)
+
+    if not isinstance(jobs, list) or not 1 <= len(jobs) <= JOBS_MAX:
+        raise bad(f"a list of 1 to {JOBS_MAX} jobs", "/jobs")
+    out: list[dict] = []
+    for index, job in enumerate(jobs):
+        where = f"/jobs/{index}"
+        if not isinstance(job, dict):
+            raise bad("an object {tool, arguments} or {steps}", where)
+        extra = sorted(set(job) - set(JOB_KEYS))
+        if extra:
+            raise bad(f"unknown key {extra[0]!r} (keys: {', '.join(JOB_KEYS)})", where)
+        if ("steps" in job) == ("tool" in job):
+            raise bad("give either tool (with arguments) or steps", where)
+        raw = job["steps"] if "steps" in job else [{"tool": job["tool"],
+                                                    "arguments": job.get("arguments", {})}]  # fmt: skip
+        if not isinstance(raw, list) or not 1 <= len(raw) <= STEPS_MAX:
+            raise bad(f"a list of 1 to {STEPS_MAX} steps", f"{where}/steps")
+        steps, hints, explicit = [], [], job.get("instance")
+        for number, step in enumerate(raw):
+            at = f"{where}/steps/{number}" if "steps" in job else where
+            if not isinstance(step, dict) or set(step) - set(STEP_KEYS):
+                raise bad("an object {tool, arguments}", at)
+            tool, arguments = step.get("tool"), step.get("arguments", {})
+            if not isinstance(tool, str) or not tool:
+                raise bad("tool is required", f"{at}/tool")
+            if tool in refused:
+                raise bad(
+                    f"{tool} cannot run as a job; give the catalogue tool itself", f"{at}/tool"
+                )
+            if not isinstance(arguments, dict):
+                raise bad("an object", f"{at}/arguments")
+            for ref in _step_refs(arguments):
+                if int(ref) >= number:
+                    raise bad(
+                        f"${ref} names a step that has not run yet ($0 is the job's first)",
+                        f"{at}/arguments",
+                    )
+            arguments, inner, named = split(arguments)
+            explicit = explicit if explicit is not None else inner
+            hints += named
+            steps.append((tool, arguments))
+        instance = None
+        if explicit is not None:
+            instance = instances.normalize(explicit)
+            if instance is None:
+                raise bad(f"{explicit!r} names no NX instance", f"{where}/instance")
+        name = job.get("name")
+        if name is not None and (not isinstance(name, str) or len(name) > 60):
+            raise bad("a text of at most 60 characters", f"{where}/name")
+        after = job.get("after", [])
+        after = after if isinstance(after, list) else [after]
+        waits = []
+        for given in after:  # an earlier job's name or number: never a cycle
+            names = [i for i, earlier in enumerate(out) if earlier["name"] == given]
+            if isinstance(given, int) and not isinstance(given, bool) and 0 <= given < index:
+                waits.append(given)
+            elif names:
+                waits.append(names[0])
+            else:
+                raise bad(f"{given!r} names no earlier job (its name or number)", f"{where}/after")
+        out.append({"steps": steps, "instance": instance, "name": name, "hints": hints,
+                    "after": waits})  # fmt: skip
+    return out
+
+
+def memory_needed() -> float:
+    try:
+        return max(0.5, float(os.environ.get(MEMORY_ENV) or NX_MEMORY_GB))
+    except ValueError:
+        return NX_MEMORY_GB
+
+
+def free_memory_gb() -> float | None:
+    """Free physical memory in GB (Windows), else None (unknown: not checked)."""
+    if sys.platform != "win32":
+        return None
+    try:  # pragma: no cover - needs Windows
+        import ctypes
+
+        class Status(ctypes.Structure):
+            _fields_ = [
+                ("length", ctypes.c_ulong),
+                ("load", ctypes.c_ulong),
+                ("total", ctypes.c_ulonglong),
+                ("available", ctypes.c_ulonglong),
+                ("total_page", ctypes.c_ulonglong),
+                ("available_page", ctypes.c_ulonglong),
+                ("total_virtual", ctypes.c_ulonglong),
+                ("available_virtual", ctypes.c_ulonglong),
+                ("available_extended", ctypes.c_ulonglong),
+            ]
+
+        status = Status(length=ctypes.sizeof(Status))
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return status.available / 1024**3
+    except Exception:
+        return None
 
 
 def _ours(value: str | None) -> bool:

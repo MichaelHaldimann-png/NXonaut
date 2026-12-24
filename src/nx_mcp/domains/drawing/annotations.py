@@ -243,18 +243,18 @@ def nx_create_centerline(
         list[EdgeOrFace],
         Items(1, 50),
         Doc(
-            "center_mark: circular edges; axis: 1 cylindrical/conical face; between_edges: 2 "
-            "lines; bolt_circle: 3+ hole edges"
+            "center_mark: circles; axis: 1 cylinder/cone face; between_edges: 2 lines or "
+            "shaft end circles; bolt_circle: 3+ holes"
         ),
     ]
     | None = None,
 ) -> AnnotationData:
     """Create center marks, an axis line, a centerline between edges or a bolt circle. Kinds:
     center_mark on circular edges; axis on a cylindrical or conical face; between_edges on two
-    edges that look parallel; bolt_circle through 3+ hole edges on one circle (center, radius
-    read back); symmetrical (symmetry marks at its ends) on 1 face like axis or between the
-    centers of 2 circular edges; automatic (no objects) marks each hole seen along its axis
-    that has no mark. Circles must be seen along their axis."""
+    parallel edges or a shaft's end circles seen edge-on; bolt_circle through 3+ hole edges
+    (center, radius read back); symmetrical (marks at its ends) on 1 face like axis or
+    between the centers of 2 circles; automatic (no objects) marks each hole seen along its
+    axis that has no mark. Other circles: seen along their axis."""
     if kind == "automatic":
         if objects is not None:
             fail("NX_INVALID_ARGUMENT", "automatic finds the holes itself: omit objects",
@@ -488,18 +488,20 @@ def _centerline(tx, view_ref, kind, refs):
         else:
             targets = [geometry(tx, r, ("edge",), f"/objects/{i}") for i, r in enumerate(refs)]
             ends = []
-            for i, edge in enumerate(targets):
+            shaft = _shaft_ends(tx, view, targets) if kind == "between_edges" else None
+            for i, edge in enumerate(targets if shaft is None else []):
                 f = facts.edge(tx, edge)
                 if f["kind"] != "line":
                     fail("NX_WRONG_GEOMETRY", "between_edges needs two straight edges",
                          field=f"/objects/{i}")  # fmt: skip
                 ends.append([drawing.to_sheet(tx, view, f["start"]),
                              drawing.to_sheet(tx, view, f["end"])])  # fmt: skip
-            (a0, a1), (b0, b1) = ends
+            (a0, a1), (b0, b1) = ends if shaft is None else [shaft, shaft]
             da, db = [a1[0] - a0[0], a1[1] - a0[1]], [b1[0] - b0[0], b1[1] - b0[1]]
             la, lb = (da[0] ** 2 + da[1] ** 2) ** 0.5, (db[0] ** 2 + db[1] ** 2) ** 0.5
             cross = abs(da[0] * db[1] - da[1] * db[0])
-            if la == 0 or lb == 0 or cross > 1e-4 * la * lb or distance_to_line(b0, a0, da) < 1e-6:
+            apart = shaft is not None or (la > 0 and distance_to_line(b0, a0, da) >= 1e-6)
+            if la == 0 or lb == 0 or cross > 1e-4 * la * lb or not apart:
                 fail("NX_INVALID_ARGUMENT", "The edges must look parallel and distinct in the view",
                      field="/objects")  # fmt: skip
             line_point = [(a0[i] + a1[i] + b0[i] + b1[i]) / 4 for i in (0, 1)]
@@ -516,6 +518,13 @@ def _centerline(tx, view_ref, kind, refs):
             if kind == "axis":
                 face = targets[0]
                 b.Face.Add(face, view, tx.nx.Point3d(*facts.face_point(tx, face)))
+            elif shaft is not None:
+                b.Type = A.Centerline2dBuilder.Types.ByPoints
+                center = tx.nx.InferSnapType.SnapType.Center
+                empty = tx.nx.Point3d(0.0, 0.0, 0.0)
+                for end, edge in zip((b.Point1, b.Point2), targets, strict=True):
+                    at = tx.nx.Point3d(*facts.edge(tx, edge)["center"])
+                    end.SetValue(center, edge, view, at, None, None, empty)
             else:
                 b.Type = A.Centerline2dBuilder.Types.FromCurves
                 for side, edge in zip((b.Side1, b.Side2), targets, strict=True):
@@ -536,6 +545,25 @@ def _centerline(tx, view_ref, kind, refs):
             "sheet": tx.ref(sheet, "drawing_sheet"),
             "origin": position,
         }
+
+
+def _shaft_ends(tx, view, edges):
+    """The sheet points of two circle centres on one axis, both circles seen edge-on;
+    None for other edges."""
+    found = [facts.edge(tx, e) for e in edges]
+    toward = drawing.axes(view, tx)[2]
+    if any(
+        f["kind"] != "arc" or not f.get("closed") or f.get("normal") is None
+        or abs(geom.dot(f["normal"], toward)) > drawing.EDGE_ON_TOL
+        for f in found
+    ):  # fmt: skip
+        return None
+    span = geom.sub(found[1]["center"], found[0]["center"])
+    if geom.dist(span, [0.0] * 3) <= 1e-6 or not geom.parallel(
+        geom.unit(span), found[0]["normal"], 1e-6
+    ):
+        return None
+    return [drawing.to_sheet(tx, view, f["center"]) for f in found]
 
 
 def _symmetrical(tx, view_ref, refs):

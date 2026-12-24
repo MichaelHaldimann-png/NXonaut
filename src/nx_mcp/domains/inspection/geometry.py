@@ -68,6 +68,7 @@ from nx_mcp.core.types import (
 from nx_mcp.domains.inspection import common
 from nx_mcp.kit import args, bodies, curve, geom, measure, parts, result, select
 from nx_mcp.kit import facts as kfacts
+from nx_mcp.kit import features as kfeatures
 
 FACE_TYPES = {22: "plane", 16: "cylinder", 17: "cone", 18: "sphere", 19: "torus"}
 FACE_CONE = 17
@@ -891,22 +892,6 @@ def _face_features(body, cache) -> dict:
     return cache[key]
 
 
-def _feature_type(feature) -> str:
-    return str(getattr(feature, "FeatureType", "") or "")
-
-
-def _feature_name(feature) -> str:
-    try:
-        return str(feature.GetFeatureName())
-    except Exception:
-        return str(getattr(feature, "JournalIdentifier", "") or "")
-
-
-def _is_thread(feature) -> bool:
-    words = (_feature_type(feature) + " " + _feature_name(feature)).upper()
-    return "THREAD" in words
-
-
 def _hole_source(tx, group, cache) -> dict:
     """``feature`` (the first feature listing a bore face: an NX hole's package before
     its instance) and ``thread`` (a threaded hole or a thread feature on a bore face)."""
@@ -920,12 +905,12 @@ def _hole_source(tx, group, cache) -> dict:
             continue
         if listed and "feature" not in out:
             out["feature"] = tx.ref(listed[0], kind="feature")
-        threaded = next((f for f in listed if _is_thread(f)), None)
+        threaded = next((f for f in listed if kfeatures.is_thread(f)), None)
         if threaded is not None and "thread" not in out:
             out["thread"] = {
                 "feature": tx.ref(threaded, kind="feature"),
-                "type": _feature_type(threaded),
-                "name": _feature_name(threaded),
+                "type": kfeatures.type_of(threaded),
+                "name": kfeatures.name_of(threaded),
             }
     return out
 
