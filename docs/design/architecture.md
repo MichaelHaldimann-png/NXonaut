@@ -1310,7 +1310,7 @@ caps in the test, never the table:
 | Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,050, union 1,827.5 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,447.5 (max 1,791) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.5 |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.6 |
 | Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,650 | 13,531 (about 3.6K tokens) |
 
 <!-- END budget table -->

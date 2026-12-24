@@ -195,6 +195,7 @@ def _build(tx, shape: str, sizes: dict, base, x, y, z, combine):
     variants="shape",
     cost="heavy",
     previewable=True,
+    batchable=True,
     example={"shape": "block", "length": 40, "width": 20, "height": "thickness"},
 )
 def nx_create_primitive(
