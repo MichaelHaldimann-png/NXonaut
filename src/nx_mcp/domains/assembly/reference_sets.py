@@ -84,6 +84,7 @@ def _component_member(tx, component, obj, field):
     ),
     requires=("work_part", "no_active_sketch"),
     cost="light",
+    batchable=True,  # nx_run_batch steps, scripts and nx_create_fasteners (2026-12-23)
     invalidates="deleted",
     refresh_annotations=False,
     example={"name": "SOLID", "objects": ["b:3"]},

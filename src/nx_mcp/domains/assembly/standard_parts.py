@@ -117,6 +117,12 @@ def designation(standard: str, size: str, length: float | None) -> str:
     return f"{standard} - {size} - {GRADES[standard]}"
 
 
+def part_name(standard: str, size: str, length: float | None) -> str:
+    """The file name (without .prt) of a standard part: ``iso4762_m8x30``."""
+    text = f"{standard.replace('ISO ', 'iso')}_{size.lower()}"
+    return text + (f"x{length:g}".replace(".", "_") if length is not None else "")
+
+
 @tool(
     effect="read",
     label="Get standard part",
@@ -159,10 +165,7 @@ def nx_get_standard_part(
         "designation": designation(standard, size, length),
         "standard": standard,
         "size": size,
-        "part_name": standard.replace("ISO ", "iso").lower()
-        + "_"
-        + size.lower()
-        + (f"x{length:g}" if length is not None else ""),
+        "part_name": part_name(standard, size, length),
         "dimensions": dimensions(standard, size, length),
         "holes": holes(size),
         "recipe": RECIPES[standard],
