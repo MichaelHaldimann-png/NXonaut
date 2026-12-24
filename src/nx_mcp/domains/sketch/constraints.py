@@ -525,9 +525,11 @@ def _resolve_item(tx, sk, item, field):
     return objs
 
 
-def _not_created(tx, sk, kind, objs, field):
-    """NX made no constraint: say whether it exists already or which constraint on these
-    curves contradicts it, with every constraint on them in the details."""
+def _not_created(tx, sk, kind, objs, field) -> None:
+    """NX made no constraint. One that exists already, or that the geometry and the
+    constraints on these curves imply, is a note and the item is kept (live: a tangent the
+    slot's arcs held already rolled a whole script back); one that contradicts them fails,
+    naming the constraint. Every constraint on the curves is in the details."""
     curves = list(objs["curves"]) + [c for c, _ in objs["points"]]
     if "centerline" in objs:
         curves.append(objs["centerline"])
@@ -546,10 +548,15 @@ def _not_created(tx, sk, kind, objs, field):
     same = [e for e in existing if e["type"] == kind]
     opposite = {"horizontal": "vertical", "vertical": "horizontal"}.get(kind)
     against = [e for e in existing if e["type"] in (opposite, "fixed")] if opposite else []
-    if same:
-        message = f"{same[0]['curve']} already has a {kind} constraint ({same[0]['constraint']})"
-        hint = "Drop this item: the constraint exists already"
-    elif against:
+    if same or (not against and _holds(tx, sk, kind, objs)):
+        why = (
+            f"{same[0]['curve']} already has one ({same[0]['constraint']})"
+            if same
+            else "the geometry and the constraints on these curves imply it"
+        )
+        tx.warn("NX_NOTE", f"{field}: no {kind} constraint added: {why}; the item is kept")
+        return
+    if against:
         e = against[0]
         message = (
             f"NX created no {kind} constraint: {e['curve']} is constrained {e['type']} "
@@ -559,12 +566,6 @@ def _not_created(tx, sk, kind, objs, field):
             "Delete that constraint first (nx_edit_sketch_curves {type: delete, object: "
             f"{e['constraint']!r}}}), then add {kind}"
         )
-    elif _holds(tx, sk, kind, objs):
-        message = (
-            f"NX created no {kind} constraint: the geometry satisfies it already and the "
-            "constraints on these curves imply it (details.existing)"
-        )
-        hint = "Drop this item: the existing constraints hold it already"
     else:
         message = (
             f"NX created no {kind} constraint: it contradicts the constraints on these curves "
@@ -625,7 +626,7 @@ class AppliedConstraint(TypedDict, total=False):
     item: int
     type: str
     constraints: list[result.Row]
-    already_existed: Annotated[bool, Doc("The same constraint was there: nothing was added")]
+    already_existed: Annotated[bool, Doc("It was there or is implied: nothing was added")]
     residual: float
     drag_status: str
     at: Annotated[list[Point2], Doc("The points the item names, after the solve (sketch-local)")]
@@ -721,6 +722,7 @@ def nx_create_sketch_constraints(
             created = [c for c in ksketch.constraints(tx, sk) if int(c.Tag) not in known]
             if not created:
                 _not_created(tx, sk, kind, objs, field)
+                row["already_existed"] = True
             residual, tol = _residual(tx, sk, kind, objs)
             if not residual <= tol:
                 fail(
@@ -761,6 +763,7 @@ def nx_create_sketch_constraints(
         moved = common.report_moved(tx, sk, shapes, _named_ids(tx, applied))
         if moved:
             data["moved"] = moved
+            common.warn_free_moved(tx, sk, shapes, moved)
         undo.note(tx, sk, kept)
         return data
 
@@ -1369,6 +1372,7 @@ def nx_create_sketch_dimensions(
         moved = common.report_moved(tx, sk, shapes, {tx.ref(c, "curve")["id"] for c in touched})
         if moved:
             data["moved"] = moved
+            common.warn_free_moved(tx, sk, shapes, moved)
         undo.note(tx, sk, kept)
         return data
 

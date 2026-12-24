@@ -26,7 +26,17 @@ from typing import Annotated, Literal, TypedDict
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail, native
 from nx_mcp.core.tx import Tx
-from nx_mcp.core.types import CurveRef, Doc, Items, Point2, Range, RefTo, SketchRef, forbid_extra
+from nx_mcp.core.types import (
+    CurveRef,
+    Doc,
+    Items,
+    Point2,
+    Range,
+    RefTo,
+    SketchRef,
+    Text,
+    forbid_extra,
+)
 from nx_mcp.domains.sketch import common, undo
 from nx_mcp.domains.sketch.common import XY, CurveRow, Degrees, Size
 from nx_mcp.kit import builders, geom, measure, readback, result, units
@@ -106,8 +116,20 @@ class _Slot(TypedDict):
     height: Annotated[float, Range(gt=0), Doc("Width across; end radius is height/2")]
 
 
+SlotName = Annotated[str, Text(64, r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")]
+
+
+class SlotNames(TypedDict, total=False):
+    centers: SlotName
+    diameter: SlotName
+
+
 class SlotCurve(_Slot, total=False):
     rotation: Annotated[float, Range(ge=-3600, le=3600), Doc("Turns the slot about center, deg")]
+    names: Annotated[
+        SlotNames,
+        Doc("nx_create_sketch: tangent equal ends, dimensioned centers/diameter by these names"),
+    ]
 
 
 class _Polyline(TypedDict):
@@ -882,6 +904,12 @@ def nx_create_sketch_curves(
     sides, radius; slot center, width, height; rounded_rectangle center, width, height,
     radius. Items are not joined to each other unless connect."""
     plans = check_curves(curves)
+    for i, item in enumerate(curves):
+        if isinstance(item, dict) and item.get("names"):
+            fail("NX_INVALID_ARGUMENT", "A slot's names are taken by nx_create_sketch",
+                 field=f"/curves/{i}/names",
+                 hint="Draw it with nx_create_sketch(curves=[...]) to get the named "
+                      "dimensions, or drop names")  # fmt: skip
     for note in nearly_straight(plans):
         tx.warn("NX_NOTE", note)
     with tx.checks():  # a sketch NX would answer with its blocking large-sketch dialog
@@ -1315,3 +1343,35 @@ def nx_edit_sketch_curves(
             data["moved"] = moved
         undo.note(tx, sk, kept)
         return data
+
+
+def slot_items(curves, rows, ids) -> tuple[list[dict], list[dict]]:
+    """``(constraints, dimensions)`` that make each slot with ``names`` parametric: its
+    lines tangent to its ends, the ends equal, and named dimensions of the end diameter and
+    the distance between the end centers (live: a slot held by one fixed constraint was
+    "fully constrained" with no dimension at all). Its position and angle stay the caller's."""
+    constraints: list[dict] = []
+    dimensions: list[dict] = []
+    for i, item in enumerate(curves or []):
+        names = item.get("names") if isinstance(item, dict) else None
+        if not names or curve_type(item.get("type"), f"/curves/{i}/type") != "slot":
+            continue
+        own = [ids[k] for k, row in enumerate(rows) if row.get("item") == i]
+        if len(own) != 4:
+            continue
+        low, right, top, left = own  # bottom line, right end, top line, left end
+        for a, b in ((low, right), (top, right), (top, left), (low, left)):
+            constraints.append({"type": "tangent", "curves": [a, b]})
+        constraints.append({"type": "equal_radius", "curves": [right, left]})
+        width, height = float(item["width"]), float(item["height"])
+        if names.get("diameter"):
+            dimensions.append(
+                {"kind": "diameter", "first": right, "value": height, "name": names["diameter"]}
+            )
+        if names.get("centers"):
+            dimensions.append({
+                "kind": "distance", "first": {"curve": left, "point": "center"},
+                "second": {"curve": right, "point": "center"}, "value": width - height,
+                "name": names["centers"],
+            })  # fmt: skip
+    return constraints, dimensions

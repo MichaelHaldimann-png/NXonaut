@@ -558,3 +558,22 @@ def test_polyline_radii_that_do_not_fit_are_refused_and_near_straight_is_noted()
     assert bad.error["code"] == "NX_INVALID_ARGUMENT", bad
     flat = _curves(nx, sk, {"type": "polyline", "points": [[0, 0], [50, 0], [100, 0.5]]})
     assert flat.ok and any("nearly straight" in w["message"] for w in flat.warnings), flat
+
+
+def test_a_named_slot_is_tangent_equal_and_dimensioned_in_one_call():
+    """Live: a slot held by one fixed constraint was "fully constrained" with no driving
+    dimension; with names the slot gets tangent equal ends and two named dimensions."""
+    nx = sketch_nx()
+    slot = {"type": "slot", "center": [20, 10], "width": 30, "height": 8,
+            "names": {"centers": "slot_c", "diameter": "slot_d"}}  # fmt: skip
+    ok = run(nx, "nx_create_sketch", placement={"principal": "xy"}, curves=[slot],
+             constraints=[{"type": "horizontal", "curves": ["$0"]}])  # fmt: skip
+    assert ok.ok, ok
+    assert [c["type"] for c in ok.data["constraints"]] == ["horizontal"] + ["tangent"] * 4 + [
+        "equal_radius"
+    ]
+    dims = {d["expression"]["name"]: d["expression"]["value"] for d in ok.data["dimensions"]}
+    assert dims == {"slot_d": pytest.approx(8), "slot_c": pytest.approx(22)}, dims
+    sk = nx.sketch(active=True)
+    bad = _curves(nx, sk, slot)
+    assert bad.error["field"] == "/curves/0/names" and bad.mutation_outcome == "not_started"

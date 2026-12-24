@@ -440,13 +440,15 @@ def nx_create_sketch(
         data["curves"] = [r["curve"] for r in made["curves"]]
         data["loops"] = made["loops"]
         ids = [row["id"] for row in data["curves"]]
+        extra = sketch_curves.slot_items(curves, made["curves"], ids)
         try:
-            for tool_name, items, key in (
-                ("nx_create_sketch_constraints", constraints, "constraints"),
-                ("nx_create_sketch_dimensions", dimensions, "dimensions"),
+            for tool_name, items, key, more in (
+                ("nx_create_sketch_constraints", constraints, "constraints", extra[0]),
+                ("nx_create_sketch_dimensions", dimensions, "dimensions", extra[1]),
             ):
-                if items:
-                    args = {"sketch": data["sketch"]["id"], key: _curve_slots(items, ids, key)}
+                if items or more:
+                    own = _curve_slots(items, ids, key) if items else []
+                    args = {"sketch": data["sketch"]["id"], key: own + more}
                     try:
                         child = tx.run(tool_name, args, mode="batch")
                     except NXError as error:  # name this call's field, not a batch step's

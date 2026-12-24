@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import re
 import sys
 import time
 import traceback
@@ -116,6 +117,35 @@ def _ref_ids(value):
     if isinstance(value, (list, tuple)):
         return [_ref_ids(v) for v in value]
     return value
+
+
+_NX_CALL = re.compile(r"\bnx\.([a-z][a-z0-9_]*)\s*\(|\bnx\(\s*[\"'](nx_[a-z0-9_]+)[\"']")
+
+
+def _require_scriptable(source: str) -> None:
+    """Refuse, before NX runs anything, a script that calls ``nx.<tool>`` for a tool that
+    does not exist or cannot run in a script (live: nx_set_appearance was found only after
+    31 s of building, and the whole run rolled back)."""
+    from nx_mcp.core import catalogue, kernel
+
+    bad: dict[str, str] = {}
+    for m in _NX_CALL.finditer(source):
+        name = m.group(2) or "nx_" + m.group(1)
+        spec = catalogue.get(name)
+        if spec is None:
+            bad[name] = "unknown tool"
+        elif not kernel.scriptable(spec):
+            bad[name] = "not in scripts: call it after the script"
+    if bad:
+        fail(
+            "NX_UNSUPPORTED_OPTION",
+            "The script calls tools that cannot run in it: "
+            + ", ".join(f"{k} ({v})" for k, v in bad.items()),
+            field="/code",
+            hint="Scripts call batchable tools and NX reads (nx_find_tools: batchable); "
+            "make the other calls before or after nx_run_journal",
+            details={"tools": bad},
+        )
 
 
 class ToolCalls:
@@ -270,6 +300,7 @@ def nx_run_journal(
             )
         source, label, filename = _source(tx, code, path, snippet)
         compiled = _compile(source, filename)
+        _require_scriptable(source)
         session, work_part = tx.session, tx.part
     result: dict = {}
     calls = ToolCalls(tx, filename)
