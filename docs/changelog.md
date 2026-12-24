@@ -43,6 +43,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
   at once.
+- Reverse engineering of shafts with keyways and flats: the turned part is revolved, then
+  each keyway or flat is cut from its floor out past the shaft. Rounded top edges of milled
+  parts (a fillet between an end face and a wall) are rebuilt sharp and blended.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
@@ -182,6 +185,10 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - After an NX crash, a new NX no longer becomes "NX 2" because Windows gave the crashed
   NX's process number to another program: a process that started after the slot was taken
   does not hold it.
+- An NX crash box ("Error handling failed", General Fault Exception) is reported at once
+  instead of a call hanging for minutes; NX MCP never presses it.
+- After a feature consumed an edge or face, NX MCP no longer asks it for its body (NX
+  logged "Invalid operation on a suppressed edge" for each).
 - A fitted view or capture cut off models that fill their box unevenly (a tall gearbox behind
   a flat motor plate): NX's own fit was right and was then moved to the box's centre. The
   fit now stays where NX puts it. Acceptance: `display/camera_fit_uneven`.
