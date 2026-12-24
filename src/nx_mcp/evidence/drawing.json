@@ -191,11 +191,11 @@
   },
   "nx_create_part_drawing": {
     "v2512": {
-      "checks": 8,
+      "checks": 13,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T13:13:52Z",
-      "scenario": "acceptance/drawing/part_drawing_flange.json",
-      "scenario_sha256": "67debece315210bf511910308ca5232c5ffddd25fe34e6bf0edf221b3b5e3c1f",
+      "recorded": "2026-12-24T13:28:46Z",
+      "scenario": "acceptance/drawing/part_drawing_plate.json",
+      "scenario_sha256": "13468249358b09323a749e9461ae7e694e475b0290e42d73080fec2e1524905e",
       "source_sha256": "f0f5154189add883692392f6941526071c75f5ad953d906fe4ad2db9de4e36ce",
       "variants": []
     }
