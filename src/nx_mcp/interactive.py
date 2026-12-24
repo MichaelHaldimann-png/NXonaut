@@ -43,6 +43,9 @@ undo marks kept): an engineer action, never an agent's. A click on the selected 
 unselects it. The list refreshes after each
 call (``publish``).
 
+The task buttons of the NXonaut ribbon tab (``host/buttons.py``) run through the same
+ticks and ``execute``, one step per tick, before queued agent calls.
+
 An engineer change (``_check_engineer_change``) is a change of NX's undo marks or of the
 loaded parts between two agent calls; a display, work part or tab change alone (the
 engineer clicking a tab, "Show part") is not an edit and leaves the agents' undo
@@ -966,6 +969,8 @@ class InteractiveHost:
     grant_toggle_requested = False
     show_part_requested = None  # the part key whose tab the engineer asked to show
     change_log_requested = None  # "Change log": a part key, "" for the work part
+    button_run = None  # the pressed ribbon button's task (host/buttons.py)
+    button_asking = False  # a ribbon button's dialog is open: ticks do nothing meanwhile
     _parts_lines = ()  # "Parts in use": [(part key, line)] as last published
     current_summary = None
     current_part = None  # the running call's target file (two or more parts loaded)
@@ -2290,7 +2295,7 @@ class InteractiveHost:
                     envelope.setdefault("warnings", []).append(warning)
 
     def tick(self, *args):
-        if self.busy or self.stopped:
+        if self.busy or self.stopped or self.button_asking:
             return
         self.busy = True
         ran = False
@@ -2320,7 +2325,8 @@ class InteractiveHost:
                 self._open_change_log(key)
             self._apply_answer()
             self._let_bridge_run(ARRIVAL_BUDGET)
-            ran = self._schedule()
+            # The engineer's own button goes before the agents' calls (host/buttons.py).
+            ran = self._run_button() or self._schedule()
             if ran:
                 # Before the answer goes out: the agent's next health read must see
                 # NX released (Auto) and the mode as it is now.
@@ -2349,6 +2355,54 @@ class InteractiveHost:
                 # Another call may be queued: tick again as soon as NX dispatches.
                 self._rewake = False
                 self._wake()
+
+    # -- the NXonaut ribbon tab's task buttons (host/buttons.py) --------------------
+
+    def press_button(self, name):
+        """The engineer clicked a button of the NXonaut tab; the line its journal prints."""
+        from nx_mcp.host import buttons
+
+        text = buttons.press(self, name)
+        self._refresh_panel()
+        return text
+
+    def _run_button(self):
+        """The next step of a pressed button; True when a call ran."""
+        if self.button_run is None:
+            return False
+        from nx_mcp.host import buttons
+
+        return buttons.advance(self)
+
+    def button_may_run(self, method):
+        """Whether a button's step may start now: a read always, a changing one between the
+        engineer's own commands and after NX's follow-up work (as agents' calls)."""
+        if _read_only(method):
+            return True
+        return time.monotonic() >= self._heavy_until and not self.engineer_busy()
+
+    def run_button_call(self, method, params):
+        """One step of a button, with NX taken for this call only (``_run_light``). The
+        click was the engineer's answer: Ask me first shows no card for it."""
+        took = False
+        try:
+            took = self._take_light()
+            self._light = True
+            return self.execute(method, params)
+        finally:
+            self._light = False
+            if _heavy_change(method):
+                self._heavy_until = time.monotonic() + HEAVY_PAUSE_SECONDS
+            if took:
+                self._release_to_engineer()
+            self._engineer_had_nx = True
+
+    def toggle_panel(self):
+        """Show the hidden panel, or hide the shown one (the host keeps running)."""
+        window = ctypes.c_void_p(self.panel.hwnd)
+        shown = bool(self.user.IsWindowVisible(window))
+        self.user.ShowWindow(window, 0 if shown else 8)  # SW_HIDE, SW_SHOWNA
+        return "NXonaut panel hidden." if shown else "NXonaut panel shown."
 
     # -- scheduling ------------------------------------------------------------
 
