@@ -6,6 +6,10 @@ Not yet run on live NX: new tools stay hidden until their acceptance scenarios h
 live NX.
 
 **Added**
+- Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
+  threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
+  took 30 to 60 single calls before. Sketches are fully constrained with named expressions.
+  `nx_find_tools` lists them; a saved snippet of the same name replaces one.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,

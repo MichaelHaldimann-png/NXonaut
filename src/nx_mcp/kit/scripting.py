@@ -341,27 +341,41 @@ def snippet_path(root: str | Path, name: str) -> Path:
     return snippet_dir(root) / f"{name}.py"
 
 
+# Recipes shipped with NXonaut: whole parts in one nx_run_journal call (``snippet``), built
+# from NXonaut's own tools through ``nx``. A workspace snippet of the same name wins.
+RECIPES = Path(__file__).resolve().parent.parent / "recipes"
+RECIPE_SUFFIX = ".nxpy"
+
+
+def recipe_path(name: str) -> Path:
+    return RECIPES / f"{name}{RECIPE_SUFFIX}"
+
+
 def read_snippet(root: str | Path, name: str) -> tuple[dict, str] | None:
-    """``(header, code)`` of a saved snippet, or None when there is none."""
-    path = snippet_path(root, name)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    info = parse_header(text)
-    info.setdefault("name", name)
-    return info, text
+    """``(header, code)`` of a saved snippet, else of a built-in recipe, or None."""
+    for path in (snippet_path(root, name), recipe_path(name)):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        info = parse_header(text)
+        info.setdefault("name", name)
+        return info, text
+    return None
 
 
 def list_snippets(root: str | Path | None) -> list[dict]:
-    """``[{name, description, args}]`` of the saved snippets, by name."""
-    if root is None:
-        return []
-    folder = snippet_dir(root)
-    try:
-        paths = sorted(folder.glob("*.py"))
-    except OSError:
-        return []
+    """``[{name, description, args}]`` of the saved snippets, by name, then the built-in
+    recipes (``built_in: true``) no saved snippet replaces."""
+    paths: list[Path] = []
+    if root is not None:
+        try:
+            paths = sorted(snippet_dir(root).glob("*.py"))
+        except OSError:
+            paths = []
+    own = {p.stem for p in paths}
+    with contextlib.suppress(OSError):
+        paths += [p for p in sorted(RECIPES.glob("*" + RECIPE_SUFFIX)) if p.stem not in own]
     out = []
     for path in paths:
         if check_name(path.stem) is not None:
@@ -370,18 +384,20 @@ def list_snippets(root: str | Path | None) -> list[dict]:
             info = parse_header(path.read_text(encoding="utf-8")[:4000])
         except OSError:
             continue
-        out.append(
-            {
-                "name": path.stem,
-                "description": str(info.get("description") or "")[:200],
-                "args": info.get("args") or {},
-            }
-        )
+        row = {
+            "name": path.stem,
+            "description": str(info.get("description") or "")[:200],
+            "args": info.get("args") or {},
+        }
+        if path.suffix == RECIPE_SUFFIX:
+            row["built_in"] = True
+        out.append(row)
     return out
 
 
 def find_snippets(root: str | Path | None, query: str) -> list[dict]:
-    """Snippets whose name or description shares a word with ``query`` (all for '')."""
+    """Snippets whose name or description shares a word with ``query`` (all for ''); a
+    built-in recipe when the query names it and has no word its description lacks."""
     found = list_snippets(root)
     wanted = {w for w in re.split(r"[^a-z0-9]+", (query or "").casefold()) if len(w) > 1}
     if not wanted:
@@ -390,9 +406,19 @@ def find_snippets(root: str | Path | None, query: str) -> list[dict]:
     for row in found:
         text = f"{row['name']} {row['description']}".casefold()
         have = set(re.split(r"[^a-z0-9]+", text))
-        if wanted & have or any(w in text for w in wanted if len(w) > 3):
+        if row.get("built_in"):
+            # a built-in recipe only for a query that is all about it: "sheet metal flange"
+            # is a sheet-metal tool, not the flange recipe
+            if row["name"] in wanted and all(
+                w in text for w in wanted if len(w) > 3 and w not in RECIPE_FILLER
+            ):
+                hits.append(row)
+        elif wanted & have or any(w in text for w in wanted if len(w) > 3):
             hits.append(row)
     return hits
+
+
+RECIPE_FILLER = frozenset({"with", "from", "make", "build", "create", "part", "model", "new"})
 
 
 # ---------------------------------------------------------------------------
