@@ -25,6 +25,11 @@ live NX.
   Save All, Change Log, Show or Hide Panel. A button only adds: existing drawings,
   dimensions, filled title-block cells and the engineer's own explosions stay as they
   are. FEM Analysis stays refused until the FEM tool has passed its test on live NX.
+- `nx_create_part_variants`: several new parts from one parametric part and a list or CSV
+  table of expression values. Each variant is a copy of the saved file, updated, checked
+  and saved; the source part stays unchanged. The result compares size, volume and mass
+  with the source, also as a CSV file. A variant NX cannot build is listed with its error
+  and leaves no file. Acceptance: `parts_files/part_variants`.
 
 ## 1.4.0 (2026-12-21)
 
