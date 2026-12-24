@@ -388,7 +388,7 @@ def _named(tx, rows) -> list[str]:
     return [str(n) for n in names]
 
 
-def _add(tx, row, name, start, loaded: dict):
+def _insert(tx, row, name, start, loaded: dict):
     """One occurrence; a part used again is added from the loaded part, not its file."""
     path = str(row["path"])
     known = loaded.get(path.casefold())
@@ -431,10 +431,6 @@ class _Job:
     alignment: str = "infer"
     value: float | None = None
     made: Any = None
-
-
-def _key(component) -> int:
-    return int(component.Tag)
 
 
 def _split(text: str) -> tuple[str, list[str]]:
@@ -486,11 +482,11 @@ def _job(tx, index, rule, number, find, shapes: _Shapes) -> _Job:
         job.refs = [(moving, moving)]
         return job
     target = job.target = find(_split(rule["b"])[0], "/b")
-    if _key(target) == _key(moving):
+    if int(target.Tag) == int(moving.Tag):
         fail("NX_INVALID_ARGUMENT", "Use two different components", field="/b")
     if type_ == "bond":
         job.refs = [(moving, moving), (target, target)]
-        job.link = Link(_key(moving), _key(target), type_)
+        job.link = Link(int(moving.Tag), int(target.Tag), type_)
         return job
     found = []
     for name, text in _geometry_of(rule):
@@ -508,7 +504,7 @@ def _job(tx, index, rule, number, find, shapes: _Shapes) -> _Job:
     pairs = sorted(found, key=lambda row: row[0] == "a") if type_ == "center_1_2" else found
     job.refs = [row[1:3] for row in pairs]
     job.link = Link(
-        _key(moving), _key(target), type_,
+        int(moving.Tag), int(target.Tag), type_,
         tuple(row[3] for row in found if row[0] == "a"),
         tuple(row[3] for row in found if row[0] == "b"),
         rule.get("alignment") or "infer", number,
@@ -574,10 +570,10 @@ def _solve_all(tx, jobs, movers: list, order: list[int]) -> None:
     _solve(tx, rest, movers)
     if _unsolved(tx, rest):
         rank = {key: i for i, key in enumerate(order)}
-        by_tag = {_key(c): c for c in movers}
+        by_tag = {int(c.Tag): c for c in movers}
         groups: dict[int, list[_Job]] = {}
         for job in rest:
-            last = max((_key(job.moving), _key(job.target)), key=lambda k: rank.get(k, -1))
+            last = max((int(job.moving.Tag), int(job.target.Tag)), key=lambda k: rank.get(k, -1))
             groups.setdefault(last, []).append(job)
         for key in sorted(groups, key=lambda k: rank.get(k, -1)):
             _solve(tx, groups[key], [by_tag[key]] if key in by_tag else [])
@@ -716,13 +712,13 @@ def _assemble(tx, rows, rules) -> AssemblyData:
                 for name in ("a", "b"):
                     if rule.get(name) is not None:
                         _existing(tx, _split(rule[name])[0], known, names, "/" + name)
-    before = {_key(c): (c, structure.pose(c)) for c in there}
+    before = {int(c.Tag): (c, structure.pose(c)) for c in there}
     loaded: dict[str, Any] = {}
     made = []
     for i, row in enumerate(rows):
         tx.checkpoint(done=i, total=len(rows) + len(rules))
         with _at(f"/components/{i}"):
-            made.append(_add(tx, row, names[i], starts[i], loaded))
+            made.append(_insert(tx, row, names[i], starts[i], loaded))
     if made:
         model.update(tx)  # the occurrences show their faces
     known.update({name.casefold(): c for name, c in zip(names, made, strict=True)})
@@ -738,7 +734,7 @@ def _assemble(tx, rows, rules) -> AssemblyData:
     if made and not there and not any(job.type == "fix" for job in jobs):
         fixed = made[0]
         jobs.append(_Job(-1, "fix", fixed, refs=[(fixed, fixed)]))
-    live = {_key(c): c for c in (*there, *made)}
+    live = {int(c.Tag): c for c in (*there, *made)}
     movers, order, planned = _place(tx, jobs, live, before)
     _solve_all(tx, jobs, movers, order)
     if jobs:
@@ -771,8 +767,8 @@ def _existing(tx, wanted, known, coming, field_):
 def _place(tx, jobs, live, before):
     """Move the new components, and those there before that a constraint of this call names
     first (``a``), to the poses the constraints give; ``(movers, order, contradictions)``."""
-    held = {_key(job.moving) for job in jobs if job.type == "fix"}
-    named = {_key(job.moving) for job in jobs if job.type != "fix"}
+    held = {int(job.moving.Tag) for job in jobs if job.type == "fix"}
+    named = {int(job.moving.Tag) for job in jobs if job.type != "fix"}
     old_fixed, old_held = set(), set()
     for c in constraints.all_constraints(tx.part) if before else ():
         if c.Suppressed:
@@ -807,18 +803,18 @@ def _proved(tx, jobs, made, movers, live, before, fixed) -> AssemblyData:
         readback.expect(False, f"constraints[{job.index}]",
                         f"NX reports the {job.type} constraint solved, but its geometry is "
                         f"{length:.4g} and {math.degrees(angle):.3g} degrees off")  # fmt: skip
-    may = {_key(c) for c in movers}
+    may = {int(c.Tag) for c in movers}
     moved = [c for key, (c, was) in before.items() if not kpose.close(poses[key], was, 1e-6)]
     for c in moved:
-        readback.expect(_key(c) in may, "moved", f"The solver moved {c.Name}")
+        readback.expect(int(c.Tag) in may, "moved", f"The solver moved {c.Name}")
         tx.modified(tx.ref(c, "component"))
     gaps = [placing.gap(j.link, poses[j.link.a], poses[j.link.b])[0]
             for j in jobs if j.link is not None]  # fmt: skip
-    held = {_key(c) for job in jobs for c in (job.moving, job.target) if c is not None}
+    held = {int(c.Tag) for job in jobs for c in (job.moving, job.target) if c is not None}
     data: AssemblyData = {
         "components": [
             {"id": tx.ref(c, "component")["id"], "name": str(c.Name),
-             "translation": common.tidy(poses[_key(c)][0])}
+             "translation": common.tidy(poses[int(c.Tag)][0])}
             for c in made
         ],
         "constraints": [
@@ -830,7 +826,7 @@ def _proved(tx, jobs, made, movers, live, before, fixed) -> AssemblyData:
         data["fixed"] = str(fixed.Name)
     if moved:
         data["moved"] = [str(c.Name) for c in moved]
-    loose = [str(c.Name) for c in made if _key(c) not in held]
+    loose = [str(c.Name) for c in made if int(c.Tag) not in held]
     if loose:
         data["unconstrained"] = loose
     return data
