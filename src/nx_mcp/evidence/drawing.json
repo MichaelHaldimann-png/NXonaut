@@ -14,10 +14,10 @@
     "v2512": {
       "checks": 8,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T13:13:02Z",
+      "recorded": "2026-12-24T15:04:23Z",
       "scenario": "acceptance/drawing/check_drawing.json",
       "scenario_sha256": "fdeabc19e97f1c5fbda92fcd0e8bc7d6f6ce76123c34f057a3442d3d6723fc0c",
-      "source_sha256": "7685f1e2cd9fc138bb2ffa87124ee315bf6886b635913f740db438b8bb02a0bc",
+      "source_sha256": "b8c306990ed59168fd1c8e0a1524ad563dc66654783c68a05c8004b4af0945a7",
       "variants": []
     }
   },
@@ -109,6 +109,17 @@
         "surface_finish",
         "weld"
       ]
+    },
+    "v2512": {
+      "checks": 14,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T15:00:19Z",
+      "scenario": "acceptance/drawing/surface_symbols.json",
+      "scenario_sha256": "9b89dd7775d70cb92cbab59c4a3233ba67698ead8c743d88c2f98363cc53c8af",
+      "source_sha256": "05f21b90e5d03cb7a730296f1b117fc99e639c2c5d9d0ef1af5aa1e7b795bfa4",
+      "variants": [
+        "surface_finish"
+      ]
     }
   },
   "nx_create_drawing_table": {
@@ -176,6 +187,18 @@
         "view_datum_target",
         "view_fcf"
       ]
+    },
+    "v2512": {
+      "checks": 14,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T15:00:19Z",
+      "scenario": "acceptance/drawing/surface_symbols.json",
+      "scenario_sha256": "9b89dd7775d70cb92cbab59c4a3233ba67698ead8c743d88c2f98363cc53c8af",
+      "source_sha256": "b01d80603401f6cb329208d9fef1dd27584602655895d12cb1234b52bbeb1cb2",
+      "variants": [
+        "view_datum_feature",
+        "view_fcf"
+      ]
     }
   },
   "nx_create_hatch": {
@@ -202,12 +225,12 @@
   },
   "nx_create_part_drawing": {
     "v2512": {
-      "checks": 13,
+      "checks": 10,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T13:28:46Z",
-      "scenario": "acceptance/drawing/part_drawing_plate.json",
-      "scenario_sha256": "13468249358b09323a749e9461ae7e694e475b0290e42d73080fec2e1524905e",
-      "source_sha256": "f0f5154189add883692392f6941526071c75f5ad953d906fe4ad2db9de4e36ce",
+      "recorded": "2026-12-24T15:00:39Z",
+      "scenario": "acceptance/drawing/part_drawing_surfaces.json",
+      "scenario_sha256": "5b76cbd2d23dc44667f58161fccd560af68685dc60b9f06d0a56acd7dd77e9d5",
+      "source_sha256": "b0b9353b58256eccf138cd54552404d27a7ead4c880eb036e43bb026ccb1ba93",
       "variants": []
     }
   },

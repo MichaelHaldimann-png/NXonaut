@@ -99,6 +99,7 @@ class SymbolData(TypedDict, total=False):
     sheet: result.Row
     origin: Annotated[list[float], Doc("The symbol's origin on the sheet (sheet units)")]
     bounds: list[float]
+    box: Annotated[list[float], Doc("bounds without the leader")]
     text: list[str]
     leader: dict
     symbol: dict

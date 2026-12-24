@@ -61,10 +61,19 @@ from nx_mcp.kit import args, builders, curve, drawing, facts, geom, readback, re
 
 MAX_LINES = 50
 MAX_RA = 1000.0  # um
+# The field that stands above the bar, by the symbol's drafting standard (seen on NX 2512,
+# 2026-12-24, with every field filled); A1 shows the value in all of them, A2 in the old
+# ones only. JIS has no such field.
+PROCESS_FIELD = {
+    "Iso2021": "C", "Iso2002": "C", "Din2002": "C", "Eskd": "C", "Iso25178": "D",
+    "Iso": "B", "Din": "B", "Gb": "B", "Ansi": "B",
+}  # fmt: skip
+# The Modifier types draw the line that carries the texts; the plain ones (used until
+# 2026-12-24) store a value and show the bare triangle without it.
 FINISHES = {
-    "any": "Basic",
-    "required": "MaterialRemovalRequired",
-    "prohibited": "MaterialRemovalProhibited",
+    "any": "Modifier",
+    "required": "ModifierMaterialRemovalRequired",
+    "prohibited": "ModifierMaterialRemovalProhibited",
 }
 WELDS = {"fillet": "Fillet", "square_butt": "SquareButt", "v_butt": "VButt"}
 SIDES = {"arrow": ("arrow",), "other": ("other",), "both": ("arrow", "other")}
@@ -92,12 +101,14 @@ def note_lines(text, field="/text"):
 
 
 class AnnotationData(TypedDict, total=False):
+    standard: Annotated[str, Doc("Drafting standard of a surface symbol: what stands where")]
     annotation: result.Row
     annotations: list[result.Row]
     sheet: result.Row
     origin: list[float]
     origins: list[list[float]]
     bounds: list[float]
+    box: Annotated[list[float], Doc("bounds without the leader")]
     text: list[str]
     leader: dict
     symbol: dict
@@ -661,13 +672,13 @@ def _automatic(tx, view_ref):
     effect="model",
     label="Create drawing symbol",
     summary={
-        "surface_finish": "Surface finish Ra {roughness_ra} on {object}",
+        "surface_finish": "Surface finish Ra {roughness_ra}",
         "weld": "Weld symbol on {object}",
     },
     keywords=("surface finish", "roughness", "weld symbol", "fillet weld", "Ra"),
     requires=("work_part", "no_active_sketch"),
     variants="symbol",
-    required_by={"surface_finish": ("roughness_ra",), "weld": ("weld", "size")},
+    required_by={"surface_finish": ("roughness_ra",), "weld": ("object", "weld", "size")},
     cost="light",
     batchable=True,
     invalidates="deleted",
@@ -682,39 +693,54 @@ def nx_create_drawing_symbol(
     tx: Tx,
     *,
     view: ViewArg,
-    object: EdgeOrFace,  # noqa: A002
+    object: Annotated[  # noqa: A002
+        EdgeOrFace, Doc("Omitted: a general surface symbol at origin, no leader")
+    ]
+    | None = None,
     symbol: Literal["surface_finish", "weld"],
     origin: SheetPoint | None = None,
     roughness_ra: Annotated[
         float | Annotated[str, Text(24)],  # range checked by roughness()
-        Doc("Ra in um: 3.2 or '3.2 um'"),
+        Doc("Ra in um: 3.2 or '3.2 um'; '3,2' shows a comma"),
     ]
     | None = None,
     removal: Literal["any", "required", "prohibited"] = "required",
+    process: Annotated[str, Text(24), Doc("Surface: how it is made, such as ground")] | None = None,
+    standard: Annotated[
+        Literal["part", "iso_21920"], Doc("Surface: the part's drafting standard, or ISO 21920")
+    ] = "part",
+    leader_at: Annotated[SheetPoint, Doc("Surface: where on object the leader ends")] | None = None,
     weld: Literal["fillet", "square_butt", "v_butt"] | None = None,
     size: Annotated[float, Range(gt=0, le=1000)] | None = None,
     side: Literal["arrow", "other", "both"] = "arrow",
 ) -> AnnotationData:
-    """Place a surface-finish or weld symbol with a leader to an edge or face shown in a view.
+    """Place a surface-finish or weld symbol with a leader to an edge or face shown in a view
+    (a shaft's face: on its outline).
     origin defaults to beside the leader."""
+    comma = isinstance(roughness_ra, str) and "," in roughness_ra
     if symbol == "weld":
-        args.need(weld=weld, size=size)
+        args.need(object=object, weld=weld, size=size)
+        if process is not None:
+            fail("NX_INVALID_ARGUMENT", "process belongs to surface_finish", field="/process")
     else:
         args.need(roughness_ra=roughness_ra)
         roughness_ra = roughness(roughness_ra)
+        if object is None and origin is None:
+            fail("NX_INVALID_ARGUMENT", "A symbol without an object needs an origin",
+                 field="/origin")  # fmt: skip
     with tx.checks():
         shown, sheet = drawing.view(tx, view)
         on_sheet_point(sheet, origin, "/origin")
-        obj = geometry(tx, object, ("edge", "face"), "/object")
+        obj = geometry(tx, object, ("edge", "face"), "/object") if object is not None else None
     if symbol == "weld":
         return _weld(tx, shown, sheet, obj, origin, {"type": weld, "size": size, "side": side})
-    return _finish(
-        tx, shown, sheet, obj, origin, {"roughness_ra": roughness_ra, "removal": removal}
-    )
+    spec = {"roughness_ra": roughness_ra, "removal": removal, "process": process, "comma": comma,
+            "standard": standard, "leader_at": leader_at}  # fmt: skip
+    return _finish(tx, shown, sheet, obj, origin, spec)
 
 
 _RA = re.compile(
-    r"^\s*(?:ra\s*=?\s*)?(\d+(?:\.\d*)?|\.\d+)\s*(?:um|\u00b5m|\u03bcm|microns?|micrometers?|"
+    r"^\s*(?:ra\s*=?\s*)?(\d+(?:[.,]\d*)?|\.\d+)\s*(?:um|\u00b5m|\u03bcm|microns?|micrometers?|"
     r"micrometres?)?\s*$",
     re.IGNORECASE,
 )
@@ -727,11 +753,23 @@ def roughness(value, field="/roughness_ra"):
         if match is None:
             fail("NX_INVALID_ARGUMENT", f"roughness_ra {value!r} is not an Ra in micrometres",
                  field=field, hint="Send a number in um, such as 3.2 or '3.2 um'")  # fmt: skip
-        value = float(match.group(1))
+        value = float(match.group(1).replace(",", "."))
     if not 0 < float(value) <= MAX_RA:
         fail("NX_INVALID_ARGUMENT", f"roughness_ra must be > 0 and <= {MAX_RA:g} um",
              field=field)  # fmt: skip
     return float(value)
+
+
+def _finish_standard(tx, b, wanted) -> str:
+    """The drafting standard of a surface symbol, by its NX name; ``wanted`` ``iso_21920``
+    sets that one (its bar over the triangle means a profile value) where NX has it."""
+    names = getattr(tx.nx.Annotations, "SurfaceFinishStandard", None)
+    style = b.Style.SymbolStyle
+    newest = getattr(names, "Iso2021", None)
+    if wanted == "iso_21920" and newest is not None:
+        style.DraftingSurfaceFinishStandard = newest
+    known = [*PROCESS_FIELD, "Jis", "Asme2018"]
+    return result.enum_name(style.DraftingSurfaceFinishStandard, names, known)
 
 
 def _finish(tx, view, sheet, obj, origin, spec):
@@ -739,13 +777,25 @@ def _finish(tx, view, sheet, obj, origin, spec):
     kinds = A.BaseSurfaceFinishSymbolBuilder.SymbolType
     native = FINISHES[spec.get("removal", "required")]
     text = "Ra " + number_text(spec["roughness_ra"])
+    if spec.get("comma"):
+        text = text.replace(".", ",")
+    process = spec.get("process") or ""
     collection = tx.part.Annotations.DraftingSurfaceFinishSymbol
     factory = collection.CreateDraftingSurfaceFinishSymbolBuilder
     with drawing.on_sheet(tx, sheet) as sh:
         with builders.build(tx, factory, A.DraftingSurfaceFinishSymbol.Null) as b:
             b.Finish = getattr(kinds, native)
-            b.A2 = text
-            anchor = add_leader(tx, b.Leader, obj, view, origin)
+            standard = _finish_standard(tx, b, spec.get("standard"))
+            b.A1 = text
+            field = PROCESS_FIELD.get(standard, "B")
+            if process:
+                setattr(b, field, process)
+                if standard == "Jis":
+                    tx.warn("NX_NOTE", "A JIS surface symbol does not draw the process: add a note")
+            anchor = None
+            if obj is not None:
+                at = spec.get("leader_at")
+                anchor = add_leader(tx, b.Leader, obj, view, origin, at=at, foot=True)
             origin = origin if origin is not None else default_origin(sh, anchor, view)
             set_origin(tx, b.Origin, sh, origin)
             symbol = commit(b, "surface finish symbol")
@@ -753,22 +803,27 @@ def _finish(tx, view, sheet, obj, origin, spec):
         with builders.build(tx, factory, symbol) as reader:
             stored = {
                 "finish": result.enum_name(reader.Finish, kinds, list(FINISHES.values())),
-                "text": str(reader.A2),
+                "text": str(reader.A1),
+                "process": str(getattr(reader, field) or "") if process else "",
             }
-            check_leader(reader, obj, view)
-        readback.expect(stored == {"finish": native, "text": text}, "symbol", **stored)
+            if obj is not None:
+                check_leader(reader, obj, view)
+        readback.expect(stored == {"finish": native, "text": text, "process": process},
+                        "symbol", **stored)  # fmt: skip
         out: AnnotationData = {
             "annotation": tx.ref(symbol, "annotation"),
             "sheet": tx.ref(sheet, "drawing_sheet"),
             "origin": verify_origin(sh, symbol, origin),
-            "text": [text],
-            "leader": leader_row(tx, obj, view, anchor),
+            "text": [text, process] if process else [text],
             "symbol": {
                 "type": "surface_finish",
                 "roughness_ra": float(spec["roughness_ra"]),
                 "removal": next(k for k, v in FINISHES.items() if v == stored["finish"]),
             },
+            "standard": standard,
         }
+        if obj is not None:
+            out["leader"] = leader_row(tx, obj, view, anchor)
         return report_bounds(tx, out, symbol, sh, "symbol")
 
 
