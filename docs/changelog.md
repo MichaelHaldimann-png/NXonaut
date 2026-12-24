@@ -5,6 +5,8 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Reverse engineering builds each sketch in one `nx_create_sketch` call (curves,
+  constraints, dimensions and finish) instead of four.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
