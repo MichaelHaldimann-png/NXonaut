@@ -236,6 +236,16 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         _simplified(run)
     yield from _tolerances(run)
     yield from _place_marks(run, wanted, plans, edges, size)
+    if own:
+        # Where fillets run out stays a dense web of lines: off, once nothing reads them.
+        webs = [v for v, rows in edges.items() if any(e.get("tangent") for e in rows)]
+        if webs:
+            yield Step(
+                "nx_set_view_settings",
+                {"views": webs, "settings": {"smooth_edges": False}},
+                "Hiding smooth edges",
+                optional=True,
+            )
 
 
 def _simplified(run: Report) -> None:

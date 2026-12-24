@@ -186,16 +186,17 @@ def edge_ends(tx, edge, toward, walls: dict[int, bool]) -> str:
     return "tangent" if drawing.smooth(tx, edge) else "sloped"
 
 
-def shown_edges(tx, shown, sheet, *, hidden=False):
+def shown_edges(tx, shown, sheet, *, hidden=False, smooth=False):
     """``(edge, facts)`` of the model edges ``shown`` draws (sheet units), clipped to a
     detail boundary; lines seen end-on left out. ``hidden`` also keeps edges behind
-    material (flagged)."""
+    material (flagged), ``smooth`` the smooth edges the view has switched off (``off``)."""
     sh = drawing.Sheet(tx, sheet)
     settings = view_style.read_style(tx, shown)
+    draws_smooth = bool(settings.get("smooth_edges", True))
     found = drawing.visible_edges(
         tx,
         shown,
-        smooth_edges=bool(settings.get("smooth_edges", True)),
+        smooth_edges=smooth or draws_smooth,
         # A section view removes the material in front of its cut: a ray toward the viewer
         # would meet it, so only NX's drafting tells there.
         hidden_removal=bool(settings.get("hidden_lines", True)) and not cut_away(shown),
@@ -222,6 +223,8 @@ def shown_edges(tx, shown, sheet, *, hidden=False):
         ends = edge_ends(tx, edge, toward, walls)
         if ends:
             facts[ends] = True
+            if ends == "tangent" and not draws_smooth:
+                facts["off"] = True
         if facts.get("edge_on"):
             turned = side_diameter.cylinder(tx, edge)
             if turned is not None:

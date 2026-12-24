@@ -153,7 +153,7 @@ class Sheet:
             tag = int(view.Tag)
             self.views[tag] = view
             self.scales[tag] = drawing.scale(tx, view) / self.sh.scale
-            self.flat[tag] = shown_edges(tx, view, sheet)
+            self.flat[tag] = shown_edges(tx, view, sheet, smooth=True)
             before = len(self.page.views)
             self._edges([row for _edge, row in self.flat[tag]])
             self.outlines += [(view, list(box)) for box in self.page.views[before:]]
@@ -214,9 +214,9 @@ class Sheet:
                 if math.dist(row["start"], row["end"]) <= 1e-6:
                     self.page.circles.append((c, r))
                     points = [[c[0] - r, c[1] - r], [c[0] + r, c[1] + r]]
-                else:
+                elif not row.get("off"):
                     self.page.edges.append((row["start"], row["end"]))
-            elif row["type"] == "line":
+            elif row["type"] == "line" and not row.get("off"):
                 self.page.edges.append((row["start"], row["end"]))
             xs += [p[0] for p in points]
             ys += [p[1] for p in points]

@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 MANY = 15  # sizes of one view
 NEAR = 0.01  # of the view's extent: positions closer than this (and than 1 mm) are one
 SAME = 1e-3
+OUTER = 10.0  # sheet mm: a view's border stands about 7 mm out of what it shows
+REST = 0.1  # of the view: a shorter line between two roundings is what they left over
 
 
 @dataclass
@@ -45,13 +47,37 @@ def _places(rows: Sequence[dict], axis: int) -> set[float]:
             if closed(e) or e["type"] == "line" and e.get("orientation") == across}  # fmt: skip
 
 
-def choose(edges: Sequence[dict]) -> Worth:
-    """The rows of nx_list_view_edges to dimension."""
+def _outer(edge: dict, bounds: Sequence[float] | None) -> bool:
+    """Whether a straight edge ends the view: it then gives an overall size."""
+    if bounds is None or edge.get("orientation") not in ("vertical", "horizontal"):
+        return True
+    i = 0 if edge["orientation"] == "vertical" else 1
+    slack = min(OUTER, (bounds[i + 2] - bounds[i]) / 4)
+    return edge["center"][i] <= bounds[i] + slack or edge["center"][i] >= bounds[i + 2] - slack
+
+
+def _rest(edge: dict, round_: Sequence[dict], reach: float) -> bool:
+    """A short line whose two ends run into roundings (a pocket's end between its radii)."""
+    if edge["type"] != "line" or edge.get("length", reach) > REST * reach:
+        return False
+    return all(
+        any(math.dist(edge[k], r[n]) <= SAME for r in round_ for n in ("start", "end"))
+        for k in ("start", "end")
+    )
+
+
+def choose(edges: Sequence[dict], bounds: Sequence[float] | None = None) -> Worth:
+    """The rows of nx_list_view_edges to dimension. ``bounds``: the view's border."""
     true = [e for e in edges if not e.get("tangent")]
     sizes = [e for e in true if size_of(e)]
     out = Worth(true, sizes)
     curved = any(e.get("tangent") or e["type"] == "other" for e in edges)
     turned = any("diameter" in e for e in edges)
+    if curved and not turned and bounds is not None:
+        reach = max(bounds[2] - bounds[0], bounds[3] - bounds[1])
+        round_ = [e for e in edges if e["type"] != "line" and not closed(e)]
+        true = [e for e in true if _outer(e, bounds) or not _rest(e, round_, reach)]
+        out.positions = true
     count = sum(max(0, len(_places(true, i)) - 1) for i in (0, 1))
     count += len({size_of(e) for e in sizes})
     if curved and not turned and count > MANY:
@@ -65,7 +91,8 @@ def choose(edges: Sequence[dict]) -> Worth:
         ]  # fmt: skip
         out.positions = list(bores)
         for axis, across in ((0, "vertical"), (1, "horizontal")):
-            lines = [e for e in true if e["type"] == "line" and e.get("orientation") == across]
+            lines = [e for e in true if e["type"] == "line" and e.get("orientation") == across
+                     and _outer(e, bounds)]  # fmt: skip
             if not lines:
                 continue
             lines.sort(key=lambda e, i=axis: e["center"][i])  # type: ignore[misc]

@@ -238,12 +238,17 @@ def free_areas(size: Sequence[float], finish: bool = False) -> list[list[float]]
 # ---- tolerances ------------------------------------------------------------------------------
 
 
+def _even(want: dict) -> bool:
+    """±x: also when both deviations were given, +x and -x."""
+    return "lower" not in want or abs(want["upper"] + want["lower"]) <= 1e-9
+
+
 def tolerance_name(want: dict) -> str:
     """``⌀25 k6``, ``40 +0.1/-0.05`` or ``40 ±0.1``: a wanted tolerance for a report."""
     size = f"⌀{want['diameter']:g}" if "diameter" in want else f"{want['length']:g}"
     if want.get("fit"):
         return f"{size} {want['fit']}"
-    if "lower" not in want:
+    if _even(want):
         return f"{size} ±{want['upper']:g}"
     return f"{size} {want['upper']:+g}/{want['lower']:+g}"
 
@@ -253,7 +258,7 @@ def tolerance_of(want: dict, display: str = "") -> dict:
     if want.get("fit"):
         side = "hole" if want["fit"][0].isupper() else "shaft"
         return {"type": "fit", side: want["fit"], "display": display or "symbol_and_deviations"}
-    if "lower" not in want:
+    if _even(want):
         return {"type": "symmetric", "upper": want["upper"]}
     return {"type": "bilateral", "upper": want["upper"], "lower": want["lower"]}
 

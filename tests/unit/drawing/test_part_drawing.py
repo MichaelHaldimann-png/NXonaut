@@ -509,3 +509,25 @@ def test_a_leader_ends_on_the_outline_nearest_to_its_text():
 def test_a_bore_has_no_outline_outside_a_section():
     nx, view, _end, face, _ = shaft_nx(sign=-1)
     assert common.outline_of(NS(uf=nx.uf, nx=nx.nx, part=nx.part), view, face) == []
+
+
+def test_smooth_edges_are_switched_off_once_the_view_is_dimensioned(monkeypatch):
+    tools = Tools(monkeypatch)
+    plain = run(drawing_nx(), "nx_create_part_drawing")
+    assert plain.ok and not tools.made("nx_set_view_settings")
+
+    class Filleted(Tools):
+        def nx_list_view_edges(self, args):
+            data = super().nx_list_view_edges(args)
+            row = data["items"][0]
+            data["items"].append({**row, "id": "e:99", "tangent": True})
+            return data
+
+    tools = Filleted(monkeypatch)
+    ok = run(drawing_nx(), "nx_create_part_drawing")
+    assert ok.ok, ok
+    names = [t for t, _ in tools.calls]
+    made = tools.made("nx_set_view_settings")
+    assert made == [{"views": ["v:1"], "settings": {"smooth_edges": False}}]
+    last = len(names) - 1 - names[::-1].index("nx_create_drawing_dimension")
+    assert names.index("nx_set_view_settings") > last

@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace as NS
 
-from nx_mcp.domains.drawing import placing, view_edges, worth
+from nx_mcp.domains.drawing import layout, placing, view_edges, worth
 from nx_mcp.kit import drawing
 
 
@@ -70,6 +70,26 @@ def test_positions_closer_than_a_millimetre_are_one():
 def test_the_plan_of_a_view_names_what_it_left_out():
     plan = placing.plan_view("v:1", [0, 0, 100, 40], forged(), 1.0, near=1.0)
     assert plan.simplified and ("radius", 25.739) in plan.skipped
+
+
+def test_the_rest_of_a_pocket_end_between_its_radii_is_no_size():
+    rest = [level("e:60", 15, 4), level("e:61", 24, 4)]
+    corners = [{"id": f"e:{70 + i}", "type": "other", "center": [0, 0],
+                "start": e["start"], "end": e["end"]} for i, e in enumerate(rest)]  # fmt: skip
+    border = [-7, -7, 107, 47]
+    few = worth.choose([*forged(extra=0), *rest, *corners], border)
+    assert not few.simplified and not {"e:60", "e:61"} & {e["id"] for e in few.positions}
+    # Alone they would be the outer horizontal lines of a view with round ends.
+    lone = [e for e in forged() if e["id"] not in ("e:3", "e:4")]
+    many = worth.choose([*lone, *rest], border)
+    assert many.simplified and not {"e:60", "e:61"} & {e["id"] for e in many.positions}
+
+
+def test_equal_deviations_are_one_plus_minus_value():
+    want = {"length": 110, "upper": 0.02, "lower": -0.02}
+    assert layout.tolerance_of(want) == {"type": "symmetric", "upper": 0.02}
+    assert layout.tolerance_name(want) == "110 ±0.02"
+    assert layout.tolerance_of({**want, "lower": 0})["type"] == "bilateral"
 
 
 def ends(monkeypatch, faces, smooth):

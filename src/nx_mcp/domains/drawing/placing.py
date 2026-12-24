@@ -309,7 +309,7 @@ def plan_view(
     another view stands at; ``scale``: sheet mm per part unit; ``near``: positions closer
     than this on the sheet are one."""
     plan = ViewPlan(view, outline(edges, bounds))
-    chosen = worth.choose(edges)
+    chosen = worth.choose(edges, bounds)
     plan.skipped, plan.simplified = chosen.left, chosen.simplified
     wants = list(tolerances)
     free = {
