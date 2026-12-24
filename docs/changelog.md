@@ -21,6 +21,22 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   lookups for several components or faces are one call, and a later step can use a lookup's
   result. In real use, about 900 of 6,700 calls were the same lookup repeated one after the
   other.
+- `nx_capture_view` without `path` (a look for Claude) is always the window export, under a
+  second: `width` and `height` no longer start a scale-down (drawing sheets, about 16 s) or a
+  Studio render (shaded views, about 20 s) for it. A capture saved to `path` keeps its size.
+- Fewer failed calls to retry: a component rotation with rounded entries (0.7071) is made
+  exactly orthonormal instead of refused, `nx_list_objects` lists in full when `compact`
+  does not apply instead of refusing, and `nx_create_primitive` runs in `nx_run_batch`.
+- `nx_run_journal` checks every sketch a script made: `loose_sketches` and a note name those
+  that are not fully constrained, so a fast script keeps the rule that sketches are fully
+  constrained and parametric.
+- `nx_set_expression` takes `value` as well as `formula` (the name sketch dimensions use).
+- An angle dimension that turns its line more than 45 degrees says so and names the value
+  that keeps the shape (the angle is between start->end directions, so swapped line ends
+  measure 180 - a).
+- Undo history: a view call (a capture) during which NX dropped its undo marks no longer
+  ends the part's undo as if it had been saved; the undo reaches back by deletion, and a
+  temporary-geometry undo skips a mark NX already dropped.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
