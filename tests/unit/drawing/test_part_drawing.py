@@ -277,7 +277,7 @@ def test_threaded_holes_get_a_callout_and_else_their_diameter(monkeypatch):
         tools = Tools(monkeypatch, nx_list_view_edges=edges, nx_create_drawing_dimension=dimension)
         ok = run(drawing_nx(), "nx_create_part_drawing")
         assert ok.data["problems"] == 0 and asked == ["linear", *kinds]
-        through = {} if refuse else {"after": " through"}
+        through = {} if refuse else {"after": "through"}
         assert tools.made("nx_edit_dimension")[-1]["appended"] == {"before": "2\u00d7", **through}
         refuse.append(True)
 

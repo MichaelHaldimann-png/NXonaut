@@ -135,8 +135,16 @@
      "close": 6,
      "tol": 1e-06
     },
+    "data.callout.text": {
+     "equals": [
+      "M6"
+     ]
+    },
+    "data.appended.before.0": {
+     "matches": "^6\u00d7$"
+    },
     "data.appended.after.0": {
-     "matches": "through|durchgehend"
+     "matches": "^(through|durchgehend)$"
     }
    }
   }

@@ -300,7 +300,7 @@ def _dimension(run: Report, view_plan: placing.ViewPlan, size, refused: list[str
         callout = data.get("callout") or {}
         if known.get("thread"):
             if callout.get("through"):
-                appended["after"] = " " + plan.through_word(_rules(run.root))
+                appended["after"] = plan.through_word(_rules(run.root))
             elif not {"depth", "thread_depth"} & set(callout.get("parameters") or {}):
                 shallow.append(" ".join(callout.get("text") or ["a thread"]))
         if appended and rows[0].get("id"):

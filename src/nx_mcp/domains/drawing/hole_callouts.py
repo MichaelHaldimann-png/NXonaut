@@ -16,7 +16,9 @@ NX 2406 findings encoded here:
   stays as created; only when the whole package is selected (one instance or edge: no count).
 - NX 2512 writes a thread as ``M6 1.0 -6H``, right on its leader's stub, and nothing for
   a through thread. The short callout shows the associative major diameter as ``M6`` for a
-  coarse pitch, leaves out the usual class 6H and lifts the text off the line.
+  coarse pitch, leaves out the usual class 6H and lifts the text off the line. NX lists the
+  major diameter after three line breaks, so it moves to the front (``ReorderParameters``).
+- A shown ``ThreadPitch`` reads as an empty value, yet NX draws the pitch: see ``drawn``.
 - A hole table takes bodies with their view (``SelectedObjects.AddWithViews``); a view
   alone is "Invalid selected objects". Labels are numbered across the part; rows are a
   title, a header (``Hole No.``, X, Y, Z), group rows (size text) and hole rows.
@@ -124,9 +126,22 @@ def compose(params, count=None):
     return lines
 
 
+def drawn(params):
+    """``params`` with the pitch NX draws for a shown ``ThreadPitch`` it reports empty; not
+    beside a thread size, whose value names the pitch already."""
+    at = {name: value for name, _shown, _prefix, value, _suffix in params}
+    size = any(name == "ThreadSize" and shown for name, shown, *_rest in params)
+    return [
+        (name, shown, prefix, at.get("Pitch") or "?", suffix)
+        if name == "ThreadPitch" and shown and not clean_value(value) and not size
+        else (name, shown, prefix, value, suffix)
+        for name, shown, prefix, value, suffix in params
+    ]
+
+
 def short_thread(params):
     """``{index: shown}`` of the parameters that make a thread callout short, and the index
-    of the major diameter to prefix with ``M`` (None: the thread keeps its full name)."""
+    of the major diameter to put first as ``M6`` (None: the thread keeps its full name)."""
     at = {name: i for i, (name, *_rest) in enumerate(params) if name != LINE_BREAK}
     show = {}
     size = clean_value(params[at["ThreadSize"]][3]) if "ThreadSize" in at else ""
@@ -137,6 +152,8 @@ def short_thread(params):
         if value is not None and abs(value - float(named[1])) < 1e-6:
             major = at["MajorDiameter"]
             show[at["ThreadSize"]], show[major] = False, True
+            if "ThreadPitch" in at:
+                show[at["ThreadPitch"]] = False
     if "ThreadTolerance" in at and clean_value(params[at["ThreadTolerance"]][3]) == USUAL_CLASS:
         show[at["ThreadTolerance"]] = False
     return show, major
@@ -292,6 +309,14 @@ def through(tx, feature, package):
 # ---- callouts -----------------------------------------------------------------------------
 
 
+def _asked(ask, feature_type, index):
+    """A parameter's text; None where NX answers none (some entries after a reorder)."""
+    try:
+        return ask(feature_type, index)
+    except Exception:
+        return None
+
+
 def _settings(tx, dimension):
     """``(feature type, [(name, shown, prefix, value, suffix)], method)`` of a callout."""
     A = tx.nx.Annotations
@@ -311,12 +336,13 @@ def _settings(tx, dimension):
                 else (
                     name,
                     bool(hs.GetNthParameterDisplay(ft, i)),
-                    list(hs.GetNthParameterPrefix(ft, i) or []),
-                    str(hs.GetNthParameterValueString(ft, i) or ""),
-                    list(hs.GetNthParameterSuffix(ft, i) or []),
+                    list(_asked(hs.GetNthParameterPrefix, ft, i) or []),
+                    str(_asked(hs.GetNthParameterValueString, ft, i) or ""),
+                    list(_asked(hs.GetNthParameterSuffix, ft, i) or []),
                 )
                 for i, name in enumerate(listed)
             ]
+            params = drawn(params)
             if any(v for n, _s, _p, v, _x in params if n != LINE_BREAK):
                 kind = result.enum_name(ft, A.HoleCalloutSettingsBuilder.Featuretype)
                 found = (FEATURE_TYPES.get(kind, snake(kind)), params)
@@ -336,26 +362,45 @@ def _count(dimension):
     return None
 
 
-def _shorten(tx, dimension, kind, params):
-    """Show a thread the short way and lift the text off its line; what NX refuses stays
-    as NX drew it."""
-    show, major = short_thread(params) if kind == "threaded" else ({}, None)
+def _lift(tx, dimension):
+    """Lift the text off its leader's stub; a style NX does not take stays."""
     with (
         contextlib.suppress(Exception),
         builders.build(tx, tx.part.Dimensions.CreateRadialDimensionBuilder, dimension) as b,
     ):
+        style = b.Style.LineArrowStyle
         for name in ("TextOverStubFactor", "TextOverLeaderGapFactor"):
             with contextlib.suppress(Exception):
-                style = b.Style.LineArrowStyle
                 setattr(style, name, max(GAP_FACTOR, float(getattr(style, name))))
+        b.commit()
+
+
+def _shorten(tx, dimension, params):
+    """Name a thread the short way, on the callout's first line. All or nothing: what NX
+    refuses leaves the callout as NX drew it."""
+    show, major = short_thread(params)
+    if not show:
+        return
+    with (
+        contextlib.suppress(Exception),
+        builders.build(tx, tx.part.Dimensions.CreateRadialDimensionBuilder, dimension) as b,
+    ):
         hs = b.Style.HoleCalloutSettings
-        for ft in hs.GetListOfFeatures() if show else ():
-            if len(hs.GetListOfParameters(ft)) != len(params):
+        for ft in hs.GetListOfFeatures():
+            listed = list(hs.GetListOfParameters(ft))
+            if len(listed) != len(params):
                 continue
-            for i, shown in show.items():
-                hs.SetNthParameterDisplay(ft, i, shown)
+            order = list(range(len(listed)))
             if major is not None:
-                hs.SetNthParameterPrefix(ft, major, ["M"])
+                order.remove(major)
+                order.insert(0, major)
+                hs.ReorderParameters(ft, [listed[i] for i in order])
+                now = [str(p) for p in hs.GetListOfParameters(ft)]
+                if now != [str(listed[i]) for i in order]:
+                    return  # NX kept another order: nothing is committed
+                hs.SetNthParameterPrefix(ft, 0, ["M"])
+            for i, shown in show.items():
+                hs.SetNthParameterDisplay(ft, order.index(i), shown)
         b.commit()
 
 
@@ -435,7 +480,9 @@ def create_callout(tx, view_ref, hole, first, origin, short=False):
             dimension = b.commit()
         if short:
             kind, params, _method = _settings(tx, dimension)
-            _shorten(tx, dimension, kind, params)
+            _lift(tx, dimension)
+            if kind == "threaded":
+                _shorten(tx, dimension, params)
         found = callout_info(tx, dimension)
         runs = through(tx, target, package)
         if runs is not None:

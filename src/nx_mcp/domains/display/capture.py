@@ -111,7 +111,7 @@ class CaptureData(TypedDict, total=False):
     sheet: Row
 
 
-def _background(background, color) -> tuple[str, tuple[float, float, float] | None]:
+def natural_background(background, color) -> tuple[str, tuple[float, float, float] | None]:
     """``(background, color)`` from the natural forms: ``black``, a colour without a
     background, 0..255 components."""
     if background == "black":
@@ -275,7 +275,7 @@ def nx_capture_view(
             field="/path",
             details={"path": path},
         )
-    backdrop, rgb = _background(background, color)
+    backdrop, rgb = natural_background(background, color)
     if lighting is not None and quality != "studio":
         fail("NX_INVALID_ARGUMENT", "lighting needs quality=studio", field="/lighting")
     if quality == "studio" and style == "wireframe":

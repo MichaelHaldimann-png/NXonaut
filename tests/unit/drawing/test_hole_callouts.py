@@ -166,56 +166,83 @@ def test_callout_count_covers_only_the_selected_holes():
     assert target is first and holes.shown_count(pkg, whole=False) == 1  # one edge
 
 
-# As NX 2512 lists the parameters of an M6 through thread (probed 2026-12-24).
+# An M6 through thread as NX 2512 lists it, in its order (live, 2026-12-24).
+BREAK = (holes.LINE_BREAK, True, [], "", [])
 M6 = [
     ("ThreadSize", True, [""], '"M6 x 1.0"', [""]),
+    ("ThreadPitch", True, [""], "", [""]),
     ("ThreadTolerance", True, ["-"], "6H", [""]),
+    ("ThreadHandedness", False, ["-"], "", [""]),
     ("ThreadDepth", False, [""], "25", [""]),
-    (holes.LINE_BREAK, True, [], "", []),
+    ("Depth", False, [], "", []),
+    BREAK,
     ("Pitch", False, [""], "1 // Used By ...", [""]),
+    ("Angle", False, [""], "60 // Used By ...", [""]),
+    BREAK,
+    ("MinorDiameter", False, [" "], "4.9175 // Used By ...", [""]),
+    BREAK,
     ("MajorDiameter", False, ["M "], "6 // Used By ...", [""]),
+    ("TapDrillDiameter", False, [" "], "5", [""]),
 ]
 
 
 def test_a_coarse_thread_is_named_by_its_diameter_alone():
-    assert holes.short_thread(M6) == ({0: False, 5: True, 1: False}, 5)
+    assert holes.short_thread(M6) == ({0: False, 12: True, 1: False, 2: False}, 12)
     fine = [("ThreadSize", True, [""], '"M6 x 0.75"', [""]), *M6[1:]]
-    assert holes.short_thread(fine) == ({1: False}, None)  # the pitch stays
-    tight = [M6[0], ("ThreadTolerance", True, ["-"], "5H", [""]), *M6[2:]]
-    assert 1 not in holes.short_thread(tight)[0]  # not the usual class: it stays
+    assert holes.short_thread(fine) == ({2: False}, None)  # the pitch stays
+    tight = [*M6[:2], ("ThreadTolerance", True, ["-"], "5H", [""]), *M6[3:]]
+    assert 2 not in holes.short_thread(tight)[0]  # not the usual class: it stays
     assert holes.short_thread([]) == ({}, None)
 
 
+def test_a_shown_pitch_counts_as_text_though_nx_reports_it_empty():
+    assert holes.compose(holes.drawn(M6)) == ["M6 x 1.0-6H"]  # named in the size already
+    # What NX drew on 2026-12-24: "1.0" on the first line, "M6" on the second.
+    wrong = [(n, {"ThreadSize": False, "ThreadTolerance": False, "MajorDiameter": True}.get(n, s),
+              ["M"] if n == "MajorDiameter" else p, v, x) for n, s, p, v, x in M6]  # fmt: skip
+    assert holes.compose(holes.drawn(wrong)) == ["1", "M6"]
+
+
 class Settings:
-    def __init__(self):
-        self.shown, self.prefix = {}, {}
+    """NX's callout settings: entries move together with their display and prefix."""
+
+    def __init__(self, reorders=True):
+        self.rows, self.reorders = [list(p) for p in M6], reorders
+        self.ids = list(range(len(M6)))
 
     def GetListOfFeatures(self):
         return [3]
 
     def GetListOfParameters(self, feature):
-        return list(range(len(M6)))
+        return list(self.ids)
+
+    def ReorderParameters(self, feature, wanted):
+        if self.reorders:
+            self.rows = [self.rows[self.ids.index(w)] for w in wanted]
+            self.ids = list(wanted)
 
     def SetNthParameterDisplay(self, feature, i, shown):
-        self.shown[i] = shown
+        self.rows[i][1] = shown
 
     def SetNthParameterPrefix(self, feature, i, prefix):
-        self.prefix[i] = prefix
+        self.rows[i][2] = prefix
 
 
-def test_the_short_callout_sets_its_parameters_and_lifts_the_text(monkeypatch):
+def test_the_short_callout_stands_on_one_line_clear_of_its_leader(monkeypatch):
     import contextlib
 
-    hs, arrows, done = Settings(), NS(TextOverStubFactor=0.1), []
-    b = NS(Style=NS(HoleCalloutSettings=hs, LineArrowStyle=arrows), commit=lambda: done.append(1))
+    arrows, done = NS(TextOverStubFactor=0.1), []
+    b = NS(Style=NS(LineArrowStyle=arrows), commit=lambda: done.append(1))
     monkeypatch.setattr(holes.builders, "build", lambda *a: contextlib.nullcontext(b))
     tx = NS(part=NS(Dimensions=NS(CreateRadialDimensionBuilder=None)))
-    holes._shorten(tx, None, "threaded", M6)
-    assert hs.shown == {0: False, 5: True, 1: False} and hs.prefix == {5: ["M"]}
+    holes._lift(tx, None)
     assert arrows.TextOverStubFactor == 0.4 and done == [1]
-    hs.shown.clear()
-    holes._shorten(tx, None, "general", M6)
-    assert hs.shown == {}
+    hs = b.Style.HoleCalloutSettings = Settings()
+    holes._shorten(tx, None, M6)
+    assert holes.compose(holes.drawn(hs.rows)) == ["M6"] and done == [1, 1]
+    b.Style.HoleCalloutSettings = Settings(reorders=False)
+    holes._shorten(tx, None, M6)
+    assert done == [1, 1]  # not committed: NX's own text stays
 
 
 def test_a_hole_is_through_only_with_open_ends(monkeypatch):
