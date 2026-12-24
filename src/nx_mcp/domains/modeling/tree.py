@@ -1336,6 +1336,7 @@ def driven_features(tx, expressions) -> list[result.Row]:
     keywords=("expression", "parameter", "variable", "formula", "design table", "p0"),
     requires=("work_part",),
     cost="heavy",
+    batchable=True,  # nx_run_batch steps, scripts and nx_create_fasteners (2026-12-23)
     previewable=True,
     example={"name": "wall", "formula": "2.5", "units": "mm"},
 )

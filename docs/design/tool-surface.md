@@ -81,6 +81,7 @@ Rules:
 | `finish` | End a mode the agent opened (sketch, preview) | session or model |
 | `open`, `close`, `save` | Part files in the NX session | session or file |
 | `import`, `export` | Translate between NX and other formats in the workspace | model or file |
+| `convert` | Translate workspace files from one format to another | file |
 | `upload`, `download` | Move bytes between client and workspace | file or read |
 | `capture` | Produce an image of the current view | view |
 | `restore` | Return to a saved state (checkpoint, display snapshot) | model or view |
@@ -493,6 +494,7 @@ Tools added after the design (3.13) are described only in the [tool reference](.
 | `nx_export_assembly` | Copy the saved assembly with all loaded prototypes as a ZIP package or as a renamed clone folder | `path, format: zip/clone, prefix? (clone), activate=false` | file |
 | `nx_export_model` | Export the work part or bodies to a neutral format; the file is read back (schema, units, solids). STEP always sets its schema explicitly (AP214 for `step`, AP242 for `step_ap242`, which needs its own license); DXF/DWG carry 3D model data (drawing sheets: `nx_export_drawing`) | `path, format?: step/step_ap242/stl/iges/parasolid/jt/dxf/dwg (default from the suffix, never step_ap242), bodies?, options?` (STL only) | file |
 | `nx_import_model` | Import a CAD file into the work part, a new part or a sketch | `path, format?: step/iges/parasolid/stl/dxf_dwg/catia_v5 (default from the suffix, never catia_v5), target: work_part/new_part/sketch, new_part_path?, sketch?, flatten=true, options?` | model |
+| `nx_convert_files` | Convert CAD files or a whole folder to one format in one call, through `nx_import_model` and `nx_export_model` in temporary parts. Existing outputs are skipped and no source is changed; a file that fails is listed under `failed` and the others go on. STL and DXF/DWG only become `prt` | `to: step/iges/x_t/x_b/stl/jt/dxf/dwg/prt, files or folder, recursive=false, out_folder? (default: beside each source)` | file |
 | `nx_export_profile` | Export a sketch or planar face as 1:1 LINE/ARC/CIRCLE DXF | `source, path, frame?: {origin, x_axis, y_axis}, layer="0", layers?` | file |
 
 ### 3.3 Feature tree and expressions (`modeling`)
@@ -590,6 +592,7 @@ listed with `nx_list_objects` (3.9).
 | `nx_create_component` | Add a saved part, or a new empty part, as a component | `mode: from_file{path}/new_in_context{new_path, units?, objects_to_move?}, name?, pose?: Pose, reference_set?` | model |
 | `nx_edit_component` | Rename, replace part, make unique, suppress or set reference set of direct children | `components[1..100], name?, replace_with?: path, make_unique?: new path, suppressed?, reference_set?` | model |
 | `nx_set_component_pose` | Absolute pose or relative move of a direct child | `component, mode: absolute/relative, translation: Vec3, rotation?: Mat3` | model |
+| `nx_create_fasteners` | Bolts parts together: from one hole face it follows the coaxial holes through the components, reads the size (ISO 273 clearance, tap drill), chooses screw, washers, nut and length, models missing ISO parts beside the assembly file (parametric, marked by attribute, reused), places every occurrence and constrains it (align_lock + touch) in one solve. `equal_holes` fills a pattern and skips filled holes; `insert: false` returns the choice only | `holes[1..50], equal_holes, standard: ISO 4762/ISO 4017, size?, length?, washers: auto/none/head/nut/both, flip, insert` | model |
 | `nx_create_assembly_constraint` | Persistent constraint; the solver must report solved. Concentric needs circular edges: a cylindrical or conical face given instead is replaced by its circular edge nearest the other geometry (a tie is refused `NX_AMBIGUOUS_REFERENCE`); `moved` lists the components the solver moved | `type: fix/touch/align/distance/parallel/perpendicular/angle/concentric/align_lock/fit/bond/center_1_2/center_2_2, component, geometry?, target_component?, target_geometry?, geometry2?, target_geometry2?, value?, alignment: infer/same/opposite` | model |
 | `nx_edit_assembly_constraint` | Change value, alignment or suppression | `constraint, value?, alignment?, suppressed?` | model |
 | `nx_create_component_pattern` | Pattern a component; associative NX pattern or independent copies | `component, layout: {linear: {direction, count, spacing, count2?, direction2?, spacing2?}}` or `{circular: {axis, count, angle, span?}}` (`angle` is the step, or with `span` first to last; 360 = full circle), `associative=true` | model |

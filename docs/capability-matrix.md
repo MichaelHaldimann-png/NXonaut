@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `9a4de01d0b8d3d462ba7b0efe1193a2e8ee0ca5ad52474a59b29f9707b4d81b5`.
+Canonical SHA-256 (catalogue evidence): `2754b79541a587935690b5df34ef37524a6b36a20d31eeb7795bb3b1e250abb3`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 273 |
-| Experimental | 21 |
+| Experimental | 23 |
 
 ## Catalogue tools
 
@@ -32,6 +32,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_check_model | Native-tested | inspection | read | v2406: tested; 19 checks in acceptance/inspection/self_overlap_face_limit.json |
 | nx_check_sketch | Native-tested | sketch | read | v2406: tested; 55 checks in acceptance/sketch/sketch_natural_args.json |
 | nx_close_part | Native-tested | parts_files | session | v2406: tested; 58 checks in acceptance/parts_files/part_ownership.json |
+| nx_convert_files | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_create_anchor | Native-tested | inspection | read | v2406: tested; 91 checks in acceptance/inspection/holes_and_words.json |
 | nx_create_arrangement | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |
@@ -78,6 +79,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_face_copy | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
 | nx_create_face_label | Native-tested | modeling | model | v2406: all variants; 8 checks in acceptance/modeling/sync_labels.json |
 | nx_create_face_paste | Native-tested | modeling | model | v2406: all variants; 16 checks in acceptance/modeling/sync_faces.json |
+| nx_create_fasteners | Experimental | assembly | model | no acceptance evidence: hidden and refused in production |
 | nx_create_features_from_body | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_fill_hole | Native-tested | freeform | model | v2406: all variants; 29 checks in acceptance/freeform/fill_hole.json |
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |

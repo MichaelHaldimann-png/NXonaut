@@ -18,11 +18,33 @@ live NX.
   needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
   executed. Acceptance:
   `parts_files/import_freecad*`.
+- `nx_convert_files`: converts CAD files, or a whole folder with its subfolders, to one
+  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence), STL
+  and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG and .prt (STL and DXF/DWG
+  sources only become .prt). Originals are never changed or overwritten, an output that
+  exists is skipped, and a file that fails is listed with its error while the others go on.
+- Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
+  without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
+  folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
+  (click again to put the assembly back together), Check Clashes, Export STEP and PDF,
+  Save All, Change Log, Show or Hide Panel. A button only adds: existing drawings,
+  dimensions, filled title-block cells and the engineer's own explosions stay as they
+  are. FEM Analysis stays refused until the FEM tool has passed its test on live NX.
 - `nx_create_part_variants`: several new parts from one parametric part and a list or CSV
   table of expression values. Each variant is a copy of the saved file, updated, checked
   and saved; the source part stays unchanged. The result compares size, volume and mass
   with the source, also as a CSV file. A variant NX cannot build is listed with its error
   and leaves no file. Acceptance: `parts_files/part_variants`.
+- `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
+  holes in line through the assembly, reads the size (M3-M20, ISO 273 or tap drill), picks
+  screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
+  missing parts parametrically beside the assembly, places and constrains them.
+  `equal_holes` fills a whole hole pattern; `insert: false` only shows the choice. Threads
+  are not modelled. Tested on the simulated NX only: hidden until its acceptance scenario
+  (`assembly/fasteners`) has run on live NX.
+- `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
+  A later step may build in a part an earlier step created (it was refused as the
+  engineer's part).
 
 ## 1.4.0 (2026-12-21)
 

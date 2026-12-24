@@ -347,7 +347,7 @@ and expressions), `material.py`, `hooks.py`.
 
 | Package | Modules |
 |---|---|
-| `host/` (NX) | `dispatch.py`: every bridge call goes to the kernel (`execute`), panel summaries come from `spec`, the part grant (`grant_state`/`set_grant`). `services.py`: `NXServices` (work part, snapshots, undo marks, receipts, object registry, ownership, update-error cleanup). `quiet.py`: no NX prompt during a call. `dialogs.py`: modal-dialog detection and the watchdog. `heartbeat.py` (NX-free, used by the sidecar): busy, hung or stopped NX (3.3) |
+| `host/` (NX) | `dispatch.py`: every bridge call goes to the kernel (`execute`), panel summaries come from `spec`, the part grant (`grant_state`/`set_grant`). `services.py`: `NXServices` (work part, snapshots, undo marks, receipts, object registry, ownership, update-error cleanup). `quiet.py`: no NX prompt during a call. `dialogs.py`: modal-dialog detection and the watchdog. `heartbeat.py` (NX-free, used by the sidecar): busy, hung or stopped NX (3.3). `buttons.py`: the ribbon tab's task buttons, recipes of catalogue calls run one per tick through `execute`; the engineer's part is granted only while a button's own step runs |
 | NX hosts | `interactive.py`: UI-thread host (timer tick, Win32 panel with the two modes (Auto, Ask me first) and the "Allow agent to change <part>" grant, holds); `activity.py`: panel history and `.nx-mcp/activity.log`; `nx_bridge.py`: batch lifecycle. Bootstraps: `nx_app/startup/nx_mcp_startup.py` (any build; played by `nx_app/journals/start.py`, with `start_2406.py`/`start_2606.py` as shims), `nx_app/journals/start_batch.py`. The bootstrap imports the NXOpen namespaces the handlers reach through `tx.nx` once at start (`interactive.NXOPEN_NAMESPACES`, `PartFamily` and `DesignSimulation` included): a namespace is an attribute of `NXOpen` only after its import |
 | Bridge | `bridge.py`: descriptor, authenticated loopback server and client (protocol, token and the 1 MiB limit); `result_transport.py`: bounded receipts with pageable full results |
 | `sidecar/` | `server.py`: `create_server()`/`install()`, profile from `NX_MCP_SURFACE`. `agent` (default) lists 4 gateways + 14 core tools; `full` lists the gateways and every visible catalogue tool, with `readOnlyHint`/`destructiveHint` from `effect`. `schema.py`: core types -> Pydantic and JSON Schema. `proxy.py`: validates, resolves paths and calls the bridge. `local.py`: `runs="sidecar"` tools. `gateways.py`: `nx_find_tools` (ranked, filtered by evidence for the descriptor's build; tools the build does not offer that would rank in the first three come as `not_available` rows with the reason, and `core: true` marks a row the `agent` profile also lists as an MCP tool), `nx_get_tool_schemas` (several variants of one tool in one call come as one entry: the shared schema once plus each variant's own fields, surface 2.1), `nx_invoke`, `nx_invoke_read`. `artifacts.py`: result snapshots and the `nx-artifact://` resource. `http_surface.py` (top level): optional HTTP transport |
@@ -1301,12 +1301,12 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,444 (about 4.9K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,797 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,189.9 over 301 tools (358,162, about 94.3K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (205 plain tools), 2,999 (89 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,045, union 1,828 |
-| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,463.5 (max 1,791) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,191.2 over 303 tools (360,936, about 95.0K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,598 (206 plain tools), 2,999 (90 unions) |
+| Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,045.8, union 1,827.5 |
+| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,447.5 (max 1,791) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.7 |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.6 |
 | Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,650 | 13,531 (about 3.6K tokens) |
 
 <!-- END budget table -->
