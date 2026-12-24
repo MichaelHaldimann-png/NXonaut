@@ -26,6 +26,23 @@ def internal(feature) -> bool:
     return bool(getattr(feature, "IsInternal", False))
 
 
+def type_of(feature) -> str:
+    return str(getattr(feature, "FeatureType", "") or "")
+
+
+def name_of(feature) -> str:
+    """The name the part navigator shows, else the journal id."""
+    try:
+        return str(feature.GetFeatureName())
+    except Exception:
+        return str(getattr(feature, "JournalIdentifier", "") or "")
+
+
+def is_thread(feature) -> bool:
+    """A threaded hole or a thread feature."""
+    return "THREAD" in f"{type_of(feature)} {name_of(feature)}".upper()
+
+
 def timeline(part) -> list:
     """User-visible features of ``part`` in timeline order (internal features omitted)."""
     features = list(part.Features)

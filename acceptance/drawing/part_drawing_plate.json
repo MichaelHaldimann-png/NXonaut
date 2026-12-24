@@ -1,0 +1,137 @@
+{
+ "covers": {
+  "nx_create_part_drawing": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "shape": "block",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "length": 120,
+    "width": 80,
+    "height": 12
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top",
+   "args": {
+    "owner": "$b.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "setup": true,
+   "args": {
+    "face": "$top.data.items.0.id",
+    "positions": [
+     [
+      12,
+      12,
+      12
+     ],
+     [
+      12,
+      68,
+      12
+     ],
+     [
+      60,
+      12,
+      12
+     ],
+     [
+      60,
+      68,
+      12
+     ],
+     [
+      108,
+      12,
+      12
+     ],
+     [
+      108,
+      68,
+      12
+     ]
+    ],
+    "form": "threaded",
+    "thread": {
+     "size": "M6"
+    },
+    "depth": {
+     "type": "through_all"
+    }
+   }
+  },
+  {
+   "call": "nx_create_part_drawing",
+   "save": "drawn",
+   "intent": "Acceptance: a plate with six M6 holes drawn in one call",
+   "args": {},
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.problems": {
+     "close": 1,
+     "tol": 1e-06
+    },
+    "data.dimensions.0.value": {
+     "close": 12,
+     "tol": 1e-06
+    },
+    "data.dimensions.3.value": {
+     "close": 120,
+     "tol": 1e-06
+    },
+    "data.dimensions.4.value": {
+     "close": 12,
+     "tol": 1e-06
+    },
+    "data.dimensions.6.value": {
+     "close": 80,
+     "tol": 1e-06
+    },
+    "data.dimensions.7.thread": true
+   }
+  },
+  {
+   "call": "nx_get_dimension",
+   "args": {
+    "dimension": "$drawn.data.dimensions.7.id"
+   },
+   "expect": {
+    "data.callout.method": "hole_callout",
+    "data.callout.feature_type": "threaded"
+   }
+  }
+ ]
+}

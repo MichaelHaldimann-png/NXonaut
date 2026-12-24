@@ -84,21 +84,6 @@ def test_a_view_with_a_dimension_beside_it_stays_and_sizes_are_given_once():
     assert drawing_plan.axes_of([front, right])["v:3"] == (True, False)
 
 
-def test_dimension_calls_of_a_plate():
-    calls = drawing_plan.dimension_calls("v:1", PLATE)
-    got = [c["arguments"] for c in calls]
-    assert got[0] == {"view": "v:1", "kind": "baseline", "datum": "e:3",
-                      "objects": ["e:5", "e:6", "e:4"], "direction": "horizontal"}  # fmt: skip
-    assert got[1]["direction"] == "vertical" and got[1]["datum"] == "e:1"
-    assert calls[2] == {"arguments": {"view": "v:1", "kind": "diameter", "first": "e:5"},
-                        "count": 2}  # fmt: skip
-    assert got[3]["kind"] == "radius" and len(got) == 4
-    # Face-on holes need both positions; without holes the shared size is left out.
-    assert drawing_plan.dimension_calls("v:1", PLATE, (False, False))[:2] == calls[:2]
-    plain = drawing_plan.dimension_calls("v:1", PLATE[:4], (False, True))
-    assert [c["arguments"]["orientation"] for c in plain] == ["vertical"]
-
-
 def test_an_existing_title_block_keeps_filled_and_locked_cells():
     def cell(row, column, value="", locked=False):
         return {"label": f"R{row}C{column}", "section": 0, "row": row, "column": column,

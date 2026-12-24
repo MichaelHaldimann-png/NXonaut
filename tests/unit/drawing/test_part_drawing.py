@@ -27,16 +27,6 @@ SHAFT = [step("e:1", 0, 20, "fa:1"), step("e:2", 30, 20, "fa:1"), step("e:3", 30
          step("e:4", 70, 35, "fa:2"), step("e:5", 70, 20, "fa:3"), step("e:6", 100, 20, "fa:3")]  # fmt: skip
 
 
-def test_every_shaft_step_gets_one_diameter_small_ones_first_at_its_outer_end():
-    assert [e["id"] for e in layout.turned_edges(SHAFT)] == ["e:1", "e:6", "e:3"]
-    calls = [c for c in layout.dimension_calls("v:1", SHAFT) if c.get("feature") == "shaft"]
-    assert calls[0]["arguments"] == {"view": "v:1", "kind": "diameter", "first": "e:1"}
-    # A diameter another view shows face on is given there.
-    assert [e["id"] for e in layout.turned_edges(SHAFT, {20.0})] == ["e:3"]
-    circle = {"type": "circle", "radius": 10, "start": [1, 0], "end": [1, 0]}
-    assert layout.face_on_diameters([circle, *SHAFT]) == {20.0}
-
-
 def test_a_tolerance_finds_its_dimension_or_says_why_not():
     dims = [{"id": "dm:1", "kind": "diameter", "value": 20.0, "feature": "shaft"},
             {"id": "dm:2", "kind": "diameter", "value": 20.0},
@@ -86,6 +76,23 @@ def test_view_edges_name_the_diameter_of_an_outside_cylinder_only():
     assert row["face"] == face.ref
     nx, view, *_ = shaft_nx(sign=-1)  # a bore
     assert "diameter" not in run(nx, "nx_list_view_edges", view=view.ref).data["items"][0]
+
+
+def test_view_edges_mark_the_rims_of_threaded_holes():
+    nx, view, end, face, _ = shaft_nx()
+    end_normal = arc_edge(nx, (40, 0, 0), 2.5, normal=(0, 0, 1))
+    end_normal.GetFaces = lambda: [face]
+    install_eval(nx, [end, end_normal])
+    lookup = {int(o.Tag): o for o in (end, end_normal, face)}
+    nx.nx.TaggedObjectManager = NS(GetTaggedObject=lambda tag: lookup[int(tag)])
+    view.DraftingBodies = [NS(DraftingCurves=[NS(Tag=9100 + i, GetLength=lambda: 5.0)
+                                              for i in range(2)])]  # fmt: skip
+    parents = {9100: [int(end.Tag)], 9101: [int(end_normal.Tag)]}
+    nx.uf.Draw.AskDraftingCurveParents = lambda tag: (1, parents[int(tag)])
+    nx.part.Features = [NS(FeatureType="HOLE PACKAGE", GetEdges=lambda: [end_normal],
+                           GetFeatureName=lambda: "Threaded Hole (3)")]  # fmt: skip
+    rows = {r["id"]: r for r in run(nx, "nx_list_view_edges", view=view.ref).data["items"]}
+    assert rows[end_normal.ref]["threaded"] and "threaded" not in rows[end.ref]
 
 
 def test_a_shaft_diameter_is_measured_between_the_silhouettes():
@@ -173,14 +180,30 @@ class Tools:
         return {"items": rows, "page": PAGE}
 
     def nx_list_view_edges(self, args):
-        return {"items": SHAFT, "page": PAGE}
+        x, y = self.nx_get_drawing_view(args)["details"]["center"]
+        move = lambda p: [p[0] + x - 50, p[1] + y - 100]  # noqa: E731
+        rows = [{**e, **{k: move(e[k]) for k in ("start", "end", "center")}} for e in SHAFT]
+        return {"items": rows, "page": PAGE}
 
     def nx_create_drawing_dimension(self, args):
         self.dims += 1
-        sizes = {e["id"]: e["diameter"] for e in SHAFT}
-        value = sizes[args["first"]] if args["kind"] == "diameter" else 30.0
-        row = {"id": f"dm:{self.dims}", "value": value}
-        return {"dimensions": [row]} if args["kind"] == "baseline" else {"dimension": row}
+        at = {e["id"]: e for e in SHAFT}
+        value = at[args["first"]]["diameter"] if args["kind"] == "diameter" else abs(
+            at[args["first"]]["center"][0] - at[args["second"]]["center"][0])  # fmt: skip
+        x, y = args["origin"]
+        return {"dimension": {"id": f"dm:{self.dims}", "value": value},
+                "bounds": [x - 5, y - 5, x + 5, y + 5]}  # fmt: skip
+
+    def nx_edit_dimension(self, args):
+        fit = args.get("tolerance", {}).get("type") == "fit"
+        return {"tolerance": {"shaft_upper": 0.015, "shaft_lower": 0.002} if fit else {}}
+
+    def nx_edit_drawing_view(self, args):
+        if "position" in args:  # the view and its border move together
+            x, y = args["position"]
+            row = self.nx_get_drawing_view(args)["details"]
+            row.update(center=[x, y], bounds=[x - 50, y - 18, x + 50, y + 18])
+        return {}
 
     def nx_get_attributes(self, args):
         return {"items": [{"attributes": []}]}
@@ -206,15 +229,54 @@ def test_one_call_draws_dimensions_and_sets_the_given_tolerances(monkeypatch):
     shafts = [d for d in data["dimensions"] if d.get("feature") == "shaft"]
     assert [(d["value"], d.get("tolerance")) for d in shafts] == [
         (20, "k6"),
-        (20, "k6"),
         (35, None),
+        (20, "k6"),
     ]
     given = [a["tolerance"] for a in tools.made("nx_edit_dimension")]
-    assert given[0] == {"type": "fit", "shaft": "k6", "display": "symbol_and_deviations"}
+    assert given[0] == {"type": "fit", "shaft": "k6", "display": "symbol"}
     assert given[-1] == {"type": "bilateral", "upper": 0.1, "lower": 0}
     assert data["problems"] == 1 and any("⌀50 H7" in line for line in data["report"])
+    # Ø20 has no room for its deviations: they stand in a note.
+    assert tools.made("nx_create_note")[0]["text"] == ["<O>20 k6  +0.015 / +0.002"]
+    line = tools.made("nx_create_centerline")
+    assert line == [{"view": "v:1", "kind": "between_edges", "objects": ["e:1", "e:6"]}]
+    picture = tools.made("nx_edit_drawing_view")[-1]
+    assert picture["style"] == {"rendering": "fully_shaded", "hidden_font": "invisible"}
     rows = tools.made("nx_create_drawing_table")[0]["rows"]
     assert "ISO 2768-fH" in sum(rows, [])
+
+
+def test_an_axis_nx_refuses_is_drawn_step_by_step(monkeypatch):
+    def line(args):
+        return NXError("NX_BUILD_FAILED", "no") if args["kind"] == "between_edges" else {"ok": 1}
+
+    tools = Tools(monkeypatch, nx_create_centerline=line)
+    assert run(drawing_nx(), "nx_create_part_drawing").data["problems"] == 0
+    faces = [a["objects"] for a in tools.made("nx_create_centerline") if a["kind"] == "axis"]
+    assert faces == [["fa:1"], ["fa:2"], ["fa:3"]]
+
+
+def test_threaded_holes_get_a_callout_and_else_their_diameter(monkeypatch):
+    def hole(ref, x):
+        return {"id": ref, "type": "circle", "start": [x + 2.5, 100], "end": [x + 2.5, 100],
+                "center": [x, 100], "radius": 2.5, "threaded": True}  # fmt: skip
+
+    asked, refuse = [], []
+
+    def dimension(args):
+        asked.append(args["kind"])
+        if args["kind"] == "hole_callout" and refuse:
+            return NXError("NX_WRONG_KIND", "not a hole feature")
+        return {"dimension": {"id": "dm:1", "value": 5.0}}
+
+    edges = {"items": [hole("e:1", 80), hole("e:2", 120)], "page": PAGE}
+    for kinds in (["hole_callout"], ["hole_callout", "diameter"]):
+        asked.clear()
+        tools = Tools(monkeypatch, nx_list_view_edges=edges, nx_create_drawing_dimension=dimension)
+        ok = run(drawing_nx(), "nx_create_part_drawing")
+        assert ok.data["problems"] == 0 and asked == ["linear", *kinds]
+        assert tools.made("nx_edit_dimension")[-1]["appended"] == {"before": "2\u00d7"}
+        refuse.append(True)
 
 
 def test_a_fit_nx_does_not_take_is_written_as_text(monkeypatch):

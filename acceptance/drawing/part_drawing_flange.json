@@ -1,0 +1,171 @@
+{
+ "covers": {
+  "nx_create_part_drawing": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     0,
+     0,
+     1
+    ],
+    "diameter": 120,
+    "height": 12
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top",
+   "args": {
+    "owner": "$b.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "setup": true,
+   "args": {
+    "face": "$top.data.items.0.id",
+    "positions": [
+     [
+      0,
+      0,
+      12
+     ]
+    ],
+    "form": "simple",
+    "diameter": 40,
+    "depth": {
+     "type": "through_all"
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "top",
+   "args": {
+    "owner": "$b.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "plane",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "limit": 1,
+    "order": "highest",
+    "axis": "z"
+   }
+  },
+  {
+   "call": "nx_create_hole",
+   "setup": true,
+   "args": {
+    "face": "$top.data.items.0.id",
+    "positions": [
+     [
+      45.0,
+      0.0,
+      12
+     ],
+     [
+      22.5,
+      38.97114317,
+      12
+     ],
+     [
+      -22.5,
+      38.97114317,
+      12
+     ],
+     [
+      -45.0,
+      0.0,
+      12
+     ],
+     [
+      -22.5,
+      -38.97114317,
+      12
+     ],
+     [
+      22.5,
+      -38.97114317,
+      12
+     ]
+    ],
+    "form": "simple",
+    "diameter": 9,
+    "depth": {
+     "type": "through_all"
+    }
+   }
+  },
+  {
+   "call": "nx_create_part_drawing",
+   "intent": "Acceptance: a flange with a pitch circle drawn in one call",
+   "args": {},
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.problems": {
+     "close": 1,
+     "tol": 1e-06
+    },
+    "data.dimensions.0.value": {
+     "close": 90,
+     "tol": 1e-06
+    },
+    "data.dimensions.1.value": {
+     "close": 120,
+     "tol": 1e-06
+    },
+    "data.dimensions.2.value": {
+     "close": 40,
+     "tol": 1e-06
+    },
+    "data.dimensions.3.value": {
+     "close": 9,
+     "tol": 1e-06
+    },
+    "data.dimensions.4.value": {
+     "close": 12,
+     "tol": 1e-06
+    },
+    "data.dimensions": {
+     "count": 5
+    }
+   }
+  }
+ ]
+}

@@ -24,9 +24,10 @@
     "data.dimensions.0.value": {"close": 30, "tol": 1e-6}, "data.dimensions.1.value": {"close": 75, "tol": 1e-6},
     "data.dimensions.2.value": {"close": 110, "tol": 1e-6}, "data.dimensions.2.tolerance": "±0.2",
     "data.dimensions.3.value": {"close": 20, "tol": 1e-6}, "data.dimensions.3.tolerance": "k6",
-    "data.dimensions.4.value": {"close": 25, "tol": 1e-6}, "data.dimensions.4.tolerance": "g6",
-    "data.dimensions.5.value": {"close": 35, "tol": 1e-6}}},
+    "data.dimensions.4.value": {"close": 35, "tol": 1e-6},
+    "data.dimensions.5.value": {"close": 25, "tol": 1e-6}, "data.dimensions.5.tolerance": "g6"}},
   {"call": "nx_get_dimension", "args": {"dimension": "$drawn.data.dimensions.3.id"},
-   "expect": {"data.value": {"close": 20, "tol": 1e-6}, "data.tolerance.type": "fit", "data.tolerance.shaft": "k6"}}
+   "expect": {"data.value": {"close": 20, "tol": 1e-6}, "data.tolerance.type": "fit", "data.tolerance.shaft": "k6"}},
+  {"call": "nx_list_objects", "args": {"kind": "annotation"}, "expect": {"data.page.total": {"close": 2, "tol": 0}}}
  ]
 }

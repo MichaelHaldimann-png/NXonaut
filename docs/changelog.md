@@ -54,6 +54,12 @@ live NX.
 - Diameters of shafts and other turned parts seen from the side: `nx_create_drawing_dimension`
   kind `diameter` takes the circular end edge of a step, `nx_list_view_edges` names the
   step's diameter, and the drawing buttons use both.
+- The one-click and one-call drawing: dimension texts, lines, views and frame keep clear of
+  each other and the views stand in the middle of the free sheet; holes on a pitch circle get
+  its diameter instead of positions; threaded holes get their thread size; centre marks,
+  pitch circles and shaft axes are drawn; the picture shows no hidden edges.
+- `nx_create_centerline` `between_edges` takes the two end circles of a shaft seen from the
+  side; `nx_list_view_edges` marks the rims of threaded holes (`threaded`).
 - Design rule `workflow/recipe_drawing`: fits come from what a surface is for; the agent
   asks when that is unclear.
 - `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
