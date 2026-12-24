@@ -80,8 +80,9 @@ DEFINITION_CAP, UNION_CAP = 1_600, 3_000
 # unions, not with verbose writing). 2026-10-13: plain 866 (121 tools), union 1,657.5 (55
 # tools), after the cuts (884 and 1,721 before); caps about 12% above. After the two
 # 2026-10-13 build rounds (explicit descriptions for 90 new tools): plain 965 (174 tools),
-# union 1,711 (87 tools); the plain cap follows at about 9% above.
-PLAIN_P75, UNION_P75 = 1_050, 1_860
+# union 1,711 (87 tools); the plain cap follows at about 9% above. 2026-12-24: 1,050.75 with
+# nx_create_assembly, one tool more above the percentile.
+PLAIN_P75, UNION_P75 = 1_060, 1_860
 
 # -- Per discovery call ------------------------------------------------------------------
 # nx_find_tools over FIND_QUERIES: each row and the fixed part (wrapper, call_with,

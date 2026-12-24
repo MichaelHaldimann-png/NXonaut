@@ -5,6 +5,31 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
+  any sketch axis) stay arcs in the fully constrained sketch.
+- Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
+  reads the file in Python and NX only builds the features, without importing the file
+  first (NX's STEP translator took 17 to 21 s for a small part). Each rebuild is checked
+  against the file's surfaces (`matches`). A cross hole that cuts a pocket floor or recess
+  in two no longer splits its outline.
+- Reverse engineering: drilled holes with their point, countersinks and counterbores (one
+  revolved cut each), parts milled from both sides (cuts from the top and from the base)
+  and chamfers between an end face and a wall (rebuilt sharp, then chamfered) are now
+  rebuilt by `nx_create_features_from_body` as well; the sketch goes on the part's largest
+  face.
+- Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
+  parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
+  extrude, then one cut per floor level) and round cross holes in milled and turned parts
+  (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
+  chamfers, drill points and countersinks, undercuts and parts machined from both sides.
+- `nx_create_assembly`: a whole assembly in one call, components and constraints together.
+  Before, every component, every face lookup and every constraint was a call of its own, and
+  NX updated and solved after each. Now all components go in first, NXonaut works out their
+  poses from the constraints, and NX solves everything once. Faces are named in the part's
+  own coordinates, such as `COVER/-z` or `COVER/d9@20,0,0`, so nothing has to be looked up.
+  At the end every constraint must report solved and its geometry must really meet, else
+  nothing is kept and the constraints that contradict each other are named. Calling it again
+  adds more components to the same assembly. Acceptance: `assembly/create_assembly`.
 - Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
   threads, counterbores) and `flange` (bolt circle) build a whole part in one call, where it
   took 30 to 60 single calls before. Sketches are fully constrained with named expressions.

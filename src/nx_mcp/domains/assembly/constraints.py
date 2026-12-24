@@ -537,7 +537,7 @@ def _arguments(type, given, alignment):
         "center_2_2": "Center {component} pair between {target_component}",
     },
     keywords=(
-        "mate",
+        "mate parts",
         "assembly constraint",
         "touch align",
         "concentric",
