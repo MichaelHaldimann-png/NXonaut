@@ -5,6 +5,13 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
+  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
+  sketches. Every size is a named expression, so tooth count, module, bore or centre height
+  can be changed afterwards; chamfers and fillets are included and the answer names the fits
+  for the drawing. The finished solid is compared with the volume worked out beforehand.
+  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
+  Acceptance: `modeling/basic_part_*` (not yet run on live NX).
 - A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
   the same call: parallel sides, equal ends, and named dimensions of the end diameter and
   the distance between the end centres (a slot held by one fixed constraint read "fully
