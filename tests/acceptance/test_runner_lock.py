@@ -112,11 +112,16 @@ async def test_a_run_holds_one_lock_for_all_its_scenarios(setup):
 
 async def test_a_run_stops_when_its_lock_was_taken(setup, capsys):
     workspace = setup["workspace"]
+    locks = runner.DevLock(workspace, "other", echo=None).module
 
     def steal(method, params):
         if method == "nx_create_part":
             stolen = {"owner": "other", "acquired_at": time.time(), "refreshed_at": time.time()}
-            (workspace / ".nx-mcp" / "dev.lock").write_text(json.dumps(stolen))
+            path = workspace / ".nx-mcp" / "dev.lock"
+            # As another process takes it: under the guard, or the heartbeat's
+            # read-modify-write could overwrite it with the old owner.
+            with locks.guard(path):
+                path.write_text(json.dumps(stolen))
 
     setup["nx"].on_call = steal
     code = await runner.run(
