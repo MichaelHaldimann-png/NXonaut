@@ -25,18 +25,21 @@ NX 2406 findings encoded here:
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated, Literal, TypedDict
 
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import (
+    REF_PATTERN,
     Doc,
     FaceRef,
     Items,
     Length,
     Point3,
     Range,
+    RefKind,
     RefTo,
     SheetPoint,
     Text,
@@ -52,6 +55,7 @@ from nx_mcp.domains.drawing.common import (
     leader_row,
     report_bounds,
     set_origin,
+    sheet_xy,
     update,
     verify_origin,
 )
@@ -111,6 +115,12 @@ Modifier = Literal["mmc", "lmc", "rfs"]
 MAX_TOLERANCE = 10000.0
 
 
+LETTERS = r"^[A-Za-z]{1,3}(-[A-Za-z]{1,3})?$"
+DatumArg = (
+    Annotated[str, Text(128, REF_PATTERN), RefKind("annotation")] | Annotated[str, Text(7, LETTERS)]
+)
+
+
 class _Frame(TypedDict):
     characteristic: Characteristic
     tolerance: Length
@@ -118,9 +128,9 @@ class _Frame(TypedDict):
 
 class FrameSpec(_Frame, total=False):
     datums: Annotated[
-        list[Annotated[str, RefTo("annotation")]],
+        list[DatumArg],
         Items(1, 3),
-        Doc("Datum symbol refs from datum_feature or view_datum_feature, primary first"),
+        Doc("Letters of datum symbols made before (A, common: A-B) or their refs, primary first"),
     ]
     material: Modifier
     zone: Literal["diameter", "spherical_diameter", "square"]
@@ -128,6 +138,7 @@ class FrameSpec(_Frame, total=False):
     projected_height: Length
     tangent_plane: bool
     free_state: bool
+    comma: Annotated[bool, Doc("Write 0,02, as the sheet's dimensions")]
 
 
 forbid_extra(FrameSpec)
@@ -185,6 +196,7 @@ class GdtData(TypedDict, total=False):
     letter: str
     target: dict
     bounds: list[float]
+    box: Annotated[list[float], Doc("bounds without the leader")]
 
 
 def _is(tx, obj, name):
@@ -218,12 +230,36 @@ def _letters(tx, refs):
     """Datum letters of PMI datum feature symbols (needs the PMI datum license)."""
     letters = []
     for i, ref in enumerate(refs):
+        if re.match(LETTERS, ref):
+            letters.append(_known(tx, ref, f"/frame/datums/{i}", pmi=True))
+            continue
         obj = select.resolve(tx, ref, "annotation", field=f"/frame/datums/{i}", work_part=True)
         if not _is(tx, obj, "Datum"):
             fail("NX_WRONG_KIND", "datums must be datum feature symbols",
                  field=f"/frame/datums/{i}")  # fmt: skip
         letters.append(_pmi_letter(tx, obj, f"/frame/datums/{i}"))
     return letters
+
+
+def _known(tx, given, field, pmi=False) -> str:
+    """``given`` (``A`` or a common datum ``A-B``) in capitals when the part has a datum
+    symbol for each letter."""
+    wanted = given.upper()
+    there = []
+    for obj in getattr(tx.part, "Gdts", None) or []:
+        if _is(tx, obj, "DraftingDatum") and not pmi:
+            datums = tx.part.Annotations.Datums
+            with builders.build(tx, datums.CreateDraftingDatumFeatureSymbolBuilder, obj) as r:
+                there.append(str(r.Letter).upper())
+        elif _is(tx, obj, "Datum"):
+            there.append(_pmi_letter(tx, obj, field).upper())
+    for letter in wanted.split("-"):
+        if letter not in there:
+            fail("NX_NOT_FOUND", f"The part has no datum symbol {letter}", field=field,
+                 hint="Make it first: nx_create_gdt "
+                 + ("datum_feature" if pmi else "view_datum_feature"),
+                 details={"letters": sorted(set(there))})  # fmt: skip
+    return wanted
 
 
 def _pmi_letter(tx, obj, field):
@@ -252,7 +288,8 @@ def _configure_frame(tx, b, frame, letters):
     b.Characteristic = getattr(fcf.FcfCharacteristic, CHARACTERISTICS[frame["characteristic"]])
     b.FrameStyle = fcf.FcfFrameStyle.SingleFrame
     row = b.FeatureControlFrameDataList.FindItem(0)
-    row.ToleranceValue = repr(float(frame["tolerance"]))
+    shown = repr(float(frame["tolerance"]))
+    row.ToleranceValue = shown.replace(".", ",") if frame.get("comma") else shown
     row.MaterialModifier = getattr(
         data.ToleranceMaterialModifier, MATERIAL[frame.get("material", "none")]
     )
@@ -342,6 +379,8 @@ def nx_create_gdt(
     view: ViewArg | None = None,
     object: Annotated[str, RefTo("edge", "face")] | None = None,  # noqa: A002
     origin: SheetPoint | None = None,
+    leader_at: Annotated[SheetPoint, Doc("View kinds: where on object the leader ends")]
+    | None = None,
     letter: Annotated[str, Text(3, r"^[A-Za-z]{1,3}$")] | None = None,
     frame: FrameSpec | None = None,
     target: TargetSpec | None = None,
@@ -353,7 +392,7 @@ def nx_create_gdt(
     letter = letter.upper() if letter else letter
     _check_shape(kind, faces, position, view, object, origin, letter, frame, target)
     if kind not in PMI_KINDS:
-        return _in_view(tx, kind, view, object, origin, letter, frame, target)
+        return _in_view(tx, kind, view, object, origin, letter, frame, target, leader_at)
     with tx.checks():
         targets = select.faces(tx, faces)
     annotations = tx.part.Annotations
@@ -471,6 +510,9 @@ def _drafting_letters(tx, refs):
     datums = tx.part.Annotations.Datums
     for i, ref in enumerate(refs):
         field = f"/frame/datums/{i}"
+        if re.match(LETTERS, ref):
+            letters.append(_known(tx, ref, field))
+            continue
         obj = select.resolve(tx, ref, "annotation", field=field, work_part=True)
         if _is(tx, obj, "DraftingDatum"):
             with builders.build(tx, datums.CreateDraftingDatumFeatureSymbolBuilder, obj) as r:
@@ -499,7 +541,7 @@ def _read_frame(tx, reader):
         "characteristic": _key(
             reader.Characteristic, A.FeatureControlFrameBuilder.FcfCharacteristic, CHARACTERISTICS
         ),
-        "tolerance": float(str(row.ToleranceValue)),
+        "tolerance": float(str(row.ToleranceValue).replace(",", ".")),
         "material": _key(row.MaterialModifier, data.ToleranceMaterialModifier, MATERIAL),
         "zone": _key(row.ZoneShape, data.ToleranceZoneShape, ZONES),
         "datums": letters,
@@ -566,7 +608,21 @@ def _same(actual, wanted):
     )
 
 
-def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
+def _datum_origin(tx, sh, made, wanted):
+    """Where NX put a datum letter: it keeps the leader square to the surface, so it moves
+    the box along it (NX 2512) and keeps the distance."""
+    actual = sheet_xy(sh, made)
+    off = [abs(a - float(b)) for a, b in zip(actual, wanted, strict=True)]
+    near = 0.01 if sh.units != "in" else 0.01 / 25.4
+    if min(off) > near:
+        return verify_origin(sh, made, wanted)
+    if max(off) > near:
+        tx.warn("NX_NOTE", f"NX put the datum letter at {actual}, straight off the surface: "
+                "leader_at chooses the point")  # fmt: skip
+    return actual
+
+
+def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target, at=None):
     with tx.checks():
         view, sheet = drawing.view(tx, view_ref)
         drawing.check_on_sheet(sheet, origin, "/origin")
@@ -587,7 +643,8 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
                 b.Letter = letter
             else:
                 _configure_target(tx, b, letter, target)
-            anchor = add_leader(tx, b.Leader, obj, view, origin)
+            head = "FilledDatum" if kind == "view_datum_feature" else "FilledArrow"
+            anchor = add_leader(tx, b.Leader, obj, view, origin, head, at=at)
             origin = origin if origin is not None else default_origin(sh, anchor, view)
             set_origin(tx, b.Origin, sh, origin)
             made = commit(b, what)
@@ -595,7 +652,9 @@ def _in_view(tx, kind, view_ref, obj_ref, origin, letter, frame, target):
         out = {
             "annotation": tx.ref(made, "annotation"),
             "sheet": tx.ref(sheet, "drawing_sheet"),
-            "origin": verify_origin(sh, made, origin),
+            "origin": _datum_origin(tx, sh, made, origin)
+            if kind == "view_datum_feature"
+            else verify_origin(sh, made, origin),
             "text": _text(made),
             "leader": leader_row(tx, obj, view, anchor),
         }

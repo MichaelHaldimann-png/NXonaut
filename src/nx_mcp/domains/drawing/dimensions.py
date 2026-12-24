@@ -1190,7 +1190,10 @@ def nx_edit_dimension(
         readback.expect(shown == str(text).strip(), "appended",
                         f"NX shows {shown!r} {side} the value, not {text!r}")  # fmt: skip
     if first is None and origin is not None:
-        readback.expect_close(_origin(d), origin, "origin", tol=1e-6)
+        moved = geom.dist(_origin(d) or origin, origin)
+        if moved > 1e-3:  # NX centres some texts itself: no reason to lose the edit
+            tx.warn("NX_NOTE", f"NX moved the dimension text by {moved:.3g} (part units): place "
+                    "it with nx_edit_annotation, nx_check_drawing gives the spot")  # fmt: skip
         after = (out["value"], out["associations"], not out["valid"])
         readback.expect(
             math.isclose(after[0], before[0], rel_tol=1e-9, abs_tol=1e-12)
