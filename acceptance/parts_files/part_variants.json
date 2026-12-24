@@ -1,0 +1,251 @@
+{
+ "covers": {
+  "nx_create_part_variants": []
+ },
+ "fixture": null,
+ "part": null,
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$run/pv/pv_source.prt"
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "setup": true,
+   "args": {
+    "name": "vlen",
+    "formula": "40",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "setup": true,
+   "args": {
+    "name": "vwid",
+    "formula": "20",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "block",
+    "length": "vlen",
+    "width": "vwid",
+    "height": 10
+   }
+  },
+  {
+   "call": "nx_create_part_variants",
+   "args": {
+    "expressions": [
+     "vlen"
+    ],
+    "variants": [
+     {
+      "name": "pv_a",
+      "values": [
+       50
+      ]
+     }
+    ]
+   },
+   "intent": "Acceptance: unsaved changes are refused, a variant is a copy of the saved file",
+   "expect": {
+    "error.code": "NX_UNSAVED_PART",
+    "mutation_outcome": "not_started"
+   }
+  },
+  {
+   "call": "nx_save_part",
+   "setup": true,
+   "args": {}
+  },
+  {
+   "call": "nx_create_part_variants",
+   "args": {
+    "expressions": [
+     "vlen",
+     "vwid"
+    ],
+    "directory": "$run/pv/out",
+    "report": "$run/pv/compare.csv",
+    "variants": [
+     {
+      "name": "pv_50",
+      "values": [
+       50,
+       4
+      ]
+     },
+     {
+      "name": "pv_2in",
+      "values": [
+       "2 in",
+       20
+      ]
+     },
+     {
+      "name": "pv_bad",
+      "values": [
+       0,
+       20
+      ]
+     }
+    ]
+   },
+   "intent": "Acceptance: two variants are made and compared; a zero length fails alone and leaves no file",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.created": 2,
+    "data.failed": 1,
+    "data.source.volume": {
+     "close": 8000,
+     "tol": 1e-06
+    },
+    "data.source.size.0": {
+     "close": 40,
+     "tol": 1e-06
+    },
+    "data.variants.0.ok": true,
+    "data.variants.0.volume": {
+     "close": 2000,
+     "tol": 1e-06
+    },
+    "data.variants.0.size.0": {
+     "close": 50,
+     "tol": 1e-06
+    },
+    "data.variants.0.size.1": {
+     "close": 4,
+     "tol": 1e-06
+    },
+    "data.variants.0.mass_change_percent": {
+     "close": -75,
+     "tol": 0.01
+    },
+    "data.variants.1.values.vlen": {
+     "close": 50.8,
+     "tol": 1e-06
+    },
+    "data.variants.1.volume": {
+     "close": 10160,
+     "tol": 1e-06
+    },
+    "data.variants.2.ok": false,
+    "data.report": {
+     "matches": "/compare[.]csv$"
+    }
+   }
+  },
+  {
+   "call": "nx_list_files",
+   "args": {
+    "path": "$run/pv/out"
+   },
+   "expect": {
+    "page.total": 2
+   }
+  },
+  {
+   "call": "nx_list_parts",
+   "args": {
+    "path_prefix": "$run/pv/out"
+   },
+   "expect": {
+    "page.total": 0
+   }
+  },
+  {
+   "call": "nx_list_parts",
+   "args": {
+    "path_prefix": "$run/pv",
+    "modified": true
+   },
+   "expect": {
+    "page.total": 0
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {},
+   "intent": "Acceptance: the source part keeps its own values",
+   "expect": {
+    "data.volume": {
+     "close": 8000,
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_upload_file",
+   "setup": true,
+   "args": {
+    "path": "$run/pv/sizes.csv",
+    "data_base64": "bmFtZTt2bGVuIFttbV07dndpZA0KcHZfdGFiOzYwLDU7DQo=",
+    "offset": 0,
+    "total_size": 35,
+    "sha256": "2d85fe60dddb6a7e74637b9d02029e1490d0e9d570d7407154b507a05c0aa0fc"
+   }
+  },
+  {
+   "call": "nx_create_part_variants",
+   "args": {
+    "table": "$run/pv/sizes.csv",
+    "directory": "$run/pv/tab"
+   },
+   "intent": "Acceptance: an Excel table with a decimal comma; the empty cell keeps the source's width",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.created": 1,
+    "data.variants.0.values.vlen": {
+     "close": 60.5,
+     "tol": 1e-06
+    },
+    "data.variants.0.values.vwid": {
+     "close": 20,
+     "tol": 1e-06
+    },
+    "data.variants.0.volume": {
+     "close": 12100,
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_open_part",
+   "setup": true,
+   "args": {
+    "path": "$run/pv/tab/pv_tab.prt",
+    "display": true
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "part": "pv_tab"
+   },
+   "intent": "Acceptance: the saved variant reopens with its values",
+   "expect": {
+    "data.volume": {
+     "close": 12100,
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {
+    "part": "pv_tab"
+   },
+   "expect": {
+    "data.healthy": true
+   }
+  }
+ ]
+}
