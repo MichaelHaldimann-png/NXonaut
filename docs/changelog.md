@@ -22,7 +22,8 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   the eyes around them, their distances and the overall sizes, and says so. `nx_list_view_edges` marks those edges, and
   the drawing hides them. Equal deviations are written as one value, 110 ±0,02. `nx_check_drawing` also names
   leaders that run through a text, and tolerance frames can show a decimal comma (`comma`).
-- Fixed: surface symbols showed the bare triangle without their Ra value; setting a tolerance
+- Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
+  standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance
   no longer fails because NX moved the text.
 - An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
   before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,

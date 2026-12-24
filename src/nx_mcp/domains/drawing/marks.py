@@ -17,6 +17,9 @@ from dataclasses import dataclass, field
 from nx_mcp.domains.drawing import placing
 from nx_mcp.domains.drawing.placing import CHAR, ViewPlan
 
+FINISH_HEIGHT = 9.0  # of a surface symbol, foot to bar
+# A sheet with a decimal comma is an ISO one; a US part keeps its own standard.
+SYMBOL: dict[bool, dict] = {True: {"standard": "iso_21920"}, False: {}}
 STUB = 5.0  # the level piece of a leader beside its text
 GRID = 4.0
 REACH = 60.0  # a mark stands no farther from its surface
@@ -138,12 +141,13 @@ def _marks(want, index, view, targets, comma) -> list[Mark]:
                         targets, 8.0, 8.0))  # fmt: skip
     if want.get("ra") is not None:
         text = finish_text(want["ra"], comma)
-        call = {"view": view, "symbol": "surface_finish", "roughness_ra": text}
+        call = {"view": view, "symbol": "surface_finish", "roughness_ra": text, **SYMBOL[comma]}
         if want.get("process"):
             call["process"] = want["process"]
         width = 10 + max(len(text) + 3, len(want.get("process") or "")) * CHAR
+        height = FINISH_HEIGHT + 4.0 * bool(want.get("process"))  # the process, over the bar
         out.append(Mark("finish", index, view, "nx_create_drawing_symbol", call, targets,
-                        width, 12.0))  # fmt: skip
+                        width, height))  # fmt: skip
     for frame in want.get("geometry") or []:
         text = f"{frame['tolerance']:g}"
         width = 13 + (len(text) + bool(frame.get("zone"))) * CHAR
@@ -253,6 +257,14 @@ def _steep(target: Target, arrow, stub) -> bool:
     return (way[0] * target.out[0] + way[1] * target.out[1]) / size >= 0.35
 
 
+def _stubs(mark: Mark, x: float, y: float) -> list[list[float]]:
+    """Where the leader of a mark whose box starts at ``x``, ``y`` may bend. A surface
+    symbol stands on its leader: from the right it would run up through its own texts."""
+    if mark.kind == "finish":
+        return [[x - STUB, y]]
+    return [[x - STUB, y + mark.height / 2], [x + mark.width + STUB, y + mark.height / 2]]
+
+
 def _near(box: Sequence[float]) -> list[float]:
     """``box`` with the air a leader keeps from it."""
     return [box[0] - 1.0, box[1] - 1.0, box[2] + 1.0, box[3] + 1.0]
@@ -284,7 +296,7 @@ def place(
         for j in range(int((high[0] - low[0]) // GRID) + 1 if high[0] >= low[0] else 0):
             x, y = low[0] + j * GRID, low[1] + i * GRID
             for target in mark.targets:
-                for stub in ([x - STUB, y + h / 2], [x + w + STUB, y + h / 2]):
+                for stub in _stubs(mark, x, y):
                     arrow = _arrow(target, stub)
                     far = math.dist(arrow, stub)
                     left = stub[0] < x

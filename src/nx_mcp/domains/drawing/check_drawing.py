@@ -19,6 +19,7 @@ from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
 from nx_mcp.domains.drawing import legible, placing
 from nx_mcp.domains.drawing.common import (
+    LEADER_STUB_MM,
     SheetArg,
     annotation_kind,
     associated,
@@ -71,6 +72,34 @@ class CheckDrawingData(TypedDict, total=False):
 
 
 # ---- one dimension ---------------------------------------------------------------------------
+
+
+def leader_lines(kind: str, text, bounds, mm: float) -> list[tuple[Any, Any]]:
+    """The slanted line of an annotation's leader, from its text box and its whole extent:
+    the extent reaches from the text to the arrow, and NX lists no lines of a symbol. None
+    when the two boxes do not tell it."""
+    if bounds is None:
+        return []
+    left, right = text[0] - bounds[0], bounds[2] - text[2]
+    down, up = text[1] - bounds[1], bounds[3] - text[3]
+    stub = LEADER_STUB_MM * mm
+    sides = [s for s, more in ((-1, left), (1, right)) if more > mm]
+    if not sides or max(down, up) <= mm:
+        return []
+    side = sides[0]
+    if len(sides) == 2:  # the stub on one side, the arrow back past the other
+        side = min(sides, key=lambda s: abs((left if s < 0 else right) - stub))
+        if abs((left if side < 0 else right) - stub) > mm:
+            return []
+    far = left if side < 0 else right
+    if len(sides) == 2:
+        tip_x = bounds[2] if side < 0 else bounds[0]
+    else:
+        tip_x = (bounds[0] if side < 0 else bounds[2]) if far > stub + mm else None
+    bend_x = text[0] - min(stub, far) if side < 0 else text[2] + min(stub, far)
+    bend_y = text[1] if kind == "DraftingSurfaceFinishSymbol" else (text[1] + text[3]) / 2
+    tip_y = bounds[1] if down > up else bounds[3]
+    return [((bend_x, bend_y), (bend_x if tip_x is None else tip_x, tip_y))]
 
 
 def text_label(corner, length, height, origin, angle) -> tuple[list[float], float]:
@@ -266,7 +295,7 @@ class Sheet:
             self.tx.ref(obj, "annotation")["id"], words[:40], center,
             text[2] - text[0], text[3] - text[1],
             origin=self.sh.to_sheet(obj.AnnotationOrigin), note=type(obj).__name__ == "Note",
-            lines=self._lines(obj),
+            lines=leader_lines(type(obj).__name__, text, bounds, self.mm),
         ))  # fmt: skip
 
     def _measured(self, obj, value: float) -> tuple[int | None, list[tuple[Any, dict]]]:

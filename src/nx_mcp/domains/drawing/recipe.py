@@ -361,7 +361,7 @@ def _general_finish(run: Report, sheet: dict) -> Recipe:
     others = sorted({s["ra"] for s in run.inputs.get("surfaces") or [] if s.get("ra")} - {ra})
     x0, y0, _x1, _y1 = plan.finish_box(sheet["details"]["size"])
     asked = {"view": views[0]["id"], "symbol": "surface_finish",
-             "roughness_ra": symbols.finish_text(ra, comma)}  # fmt: skip
+             "roughness_ra": symbols.finish_text(ra, comma), **symbols.SYMBOL[comma]}  # fmt: skip
     place = [round(x0 + 6, 3), round(y0 + 6, 3)]
     made = yield Step("nx_create_drawing_symbol", {**asked, "origin": place},
                       "Adding the general surface", optional=True)  # fmt: skip

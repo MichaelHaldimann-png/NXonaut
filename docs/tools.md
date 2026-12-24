@@ -1008,6 +1008,7 @@ Place a surface-finish or weld symbol with a leader to an edge or face shown in 
 | `roughness_ra` | number or string | optional | Ra in um: 3.2 or '3.2 um'; '3,2' shows a comma |
 | `removal` | `any` \| `required` \| `prohibited` | `"required"` |  |
 | `process` | string | optional | Surface: how it is made, such as ground |
+| `standard` | `part` \| `iso_21920` | `"part"` | Surface: the part's drafting standard, or ISO 21920 |
 | `weld` | `fillet` \| `square_butt` \| `v_butt` | optional |  |
 | `size` | number | optional |  |
 | `side` | `arrow` \| `other` \| `both` | `"arrow"` |  |

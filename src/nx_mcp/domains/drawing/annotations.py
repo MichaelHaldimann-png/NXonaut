@@ -61,6 +61,13 @@ from nx_mcp.kit import args, builders, curve, drawing, facts, geom, readback, re
 
 MAX_LINES = 50
 MAX_RA = 1000.0  # um
+# The field that stands above the bar, by the symbol's drafting standard (seen on NX 2512,
+# 2026-12-24, with every field filled); A1 shows the value in all of them, A2 in the old
+# ones only. JIS has no such field.
+PROCESS_FIELD = {
+    "Iso2021": "C", "Iso2002": "C", "Din2002": "C", "Eskd": "C", "Iso25178": "D",
+    "Iso": "B", "Din": "B", "Gb": "B", "Ansi": "B",
+}  # fmt: skip
 # The Modifier types draw the line that carries the texts; the plain ones (used until
 # 2026-12-24) store a value and show the bare triangle without it.
 FINISHES = {
@@ -94,6 +101,7 @@ def note_lines(text, field="/text"):
 
 
 class AnnotationData(TypedDict, total=False):
+    standard: Annotated[str, Doc("Drafting standard of a surface symbol: what stands where")]
     annotation: result.Row
     annotations: list[result.Row]
     sheet: result.Row
@@ -698,6 +706,9 @@ def nx_create_drawing_symbol(
     | None = None,
     removal: Literal["any", "required", "prohibited"] = "required",
     process: Annotated[str, Text(24), Doc("Surface: how it is made, such as ground")] | None = None,
+    standard: Annotated[
+        Literal["part", "iso_21920"], Doc("Surface: the part's drafting standard, or ISO 21920")
+    ] = "part",
     weld: Literal["fillet", "square_butt", "v_butt"] | None = None,
     size: Annotated[float, Range(gt=0, le=1000)] | None = None,
     side: Literal["arrow", "other", "both"] = "arrow",
@@ -722,7 +733,8 @@ def nx_create_drawing_symbol(
         obj = geometry(tx, object, ("edge", "face"), "/object") if object is not None else None
     if symbol == "weld":
         return _weld(tx, shown, sheet, obj, origin, {"type": weld, "size": size, "side": side})
-    spec = {"roughness_ra": roughness_ra, "removal": removal, "process": process, "comma": comma}
+    spec = {"roughness_ra": roughness_ra, "removal": removal, "process": process, "comma": comma,
+            "standard": standard}  # fmt: skip
     return _finish(tx, shown, sheet, obj, origin, spec)
 
 
@@ -747,6 +759,18 @@ def roughness(value, field="/roughness_ra"):
     return float(value)
 
 
+def _finish_standard(tx, b, wanted) -> str:
+    """The drafting standard of a surface symbol, by its NX name; ``wanted`` ``iso_21920``
+    sets that one (its bar over the triangle means a profile value) where NX has it."""
+    names = getattr(tx.nx.Annotations, "SurfaceFinishStandard", None)
+    style = b.Style.SymbolStyle
+    newest = getattr(names, "Iso2021", None)
+    if wanted == "iso_21920" and newest is not None:
+        style.DraftingSurfaceFinishStandard = newest
+    known = [*PROCESS_FIELD, "Jis", "Asme2018"]
+    return result.enum_name(style.DraftingSurfaceFinishStandard, names, known)
+
+
 def _finish(tx, view, sheet, obj, origin, spec):
     A = tx.nx.Annotations
     kinds = A.BaseSurfaceFinishSymbolBuilder.SymbolType
@@ -760,9 +784,13 @@ def _finish(tx, view, sheet, obj, origin, spec):
     with drawing.on_sheet(tx, sheet) as sh:
         with builders.build(tx, factory, A.DraftingSurfaceFinishSymbol.Null) as b:
             b.Finish = getattr(kinds, native)
-            b.A2 = text
+            standard = _finish_standard(tx, b, spec.get("standard"))
+            b.A1 = text
+            field = PROCESS_FIELD.get(standard, "B")
             if process:
-                b.B = process
+                setattr(b, field, process)
+                if standard == "Jis":
+                    tx.warn("NX_NOTE", "A JIS surface symbol does not draw the process: add a note")
             anchor = add_leader(tx, b.Leader, obj, view, origin) if obj is not None else None
             origin = origin if origin is not None else default_origin(sh, anchor, view)
             set_origin(tx, b.Origin, sh, origin)
@@ -771,8 +799,8 @@ def _finish(tx, view, sheet, obj, origin, spec):
         with builders.build(tx, factory, symbol) as reader:
             stored = {
                 "finish": result.enum_name(reader.Finish, kinds, list(FINISHES.values())),
-                "text": str(reader.A2),
-                "process": str(reader.B or "") if process else "",
+                "text": str(reader.A1),
+                "process": str(getattr(reader, field) or "") if process else "",
             }
             if obj is not None:
                 check_leader(reader, obj, view)
@@ -788,6 +816,7 @@ def _finish(tx, view, sheet, obj, origin, spec):
                 "roughness_ra": float(spec["roughness_ra"]),
                 "removal": next(k for k, v in FINISHES.items() if v == stored["finish"]),
             },
+            "standard": standard,
         }
         if obj is not None:
             out["leader"] = leader_row(tx, obj, view, anchor)

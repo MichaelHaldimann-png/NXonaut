@@ -191,7 +191,8 @@
      60
     ],
     "symbol": "surface_finish",
-    "roughness_ra": "3,2"
+    "roughness_ra": "3,2",
+    "standard": "iso_21920"
    },
    "expect": {
     "mutation_outcome": "committed",
@@ -204,7 +205,8 @@
       60
      ],
      "tol": 1e-06
-    }
+    },
+    "data.standard": "Iso2021"
    }
   },
   {

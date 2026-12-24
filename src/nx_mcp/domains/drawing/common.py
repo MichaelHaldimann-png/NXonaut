@@ -322,6 +322,11 @@ def add_leader(tx, leader_builder, obj, view, origin=None, head="FilledArrow"):
     data.Arrowhead = getattr(heads, head, heads.FilledArrow)
     data.VerticalAttachment = A.LeaderVerticalAttachment.Center
     leader_builder.Leaders.Append(data)
+    if head == "FilledDatum":  # a plain leader draws an ordinary arrow, whatever its head
+        kinds = getattr(A.LeaderData, "LeaderType", None)
+        if hasattr(kinds, "Datum"):
+            data.TerminatorType = kinds.Datum
+            data.Arrowhead = getattr(heads, head, heads.FilledArrow)
     anchor = drawing.to_sheet(tx, view, model)
     data.StubSide = stub_side(A.LeaderSide, anchor, origin)
     data.Leader.SetValue(obj, view, tx.nx.Point3d(*model))
