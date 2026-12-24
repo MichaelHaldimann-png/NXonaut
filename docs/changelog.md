@@ -5,6 +5,11 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
+  parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
+  extrude, then one cut per floor level) and round cross holes in milled and turned parts
+  (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
+  chamfers, drill points and countersinks, undercuts and parts machined from both sides.
 - `nx_create_assembly`: a whole assembly in one call, components and constraints together.
   Before, every component, every face lookup and every constraint was a call of its own, and
   NX updated and solved after each. Now all components go in first, NXonaut works out their

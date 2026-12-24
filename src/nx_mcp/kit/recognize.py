@@ -11,9 +11,13 @@ Two shapes are recognised, the ones most imported parts are made of:
   it, and every edge a circle about it. The faces are segments of one half-profile in
   (axial, radial) coordinates; the profile closes along the axis. Rebuilt as one sketch
   revolved once (the project's modelling rule for shafts).
-- ``prismatic``: one direction where every face is a plane along it, a cylinder along it
-  or one of two end caps across it. The lower cap's edges are the profile (outer loop,
-  inner loops, circles). Rebuilt as one sketch extruded.
+- ``prismatic``: a part milled from one side along a principal direction: every face is a
+  wall along it (plane or cylinder) or a cap across it, and the caps facing back all lie on
+  one base level (no undercut). Rebuilt as the base face's region extruded to the top, then
+  one subtracting extrude per floor level (pockets, steps, flat-bottomed holes) from that
+  floor up: a floor face's own region (outer loop minus its islands) is what lies above it.
+- Round cross holes in either (concave full cylinders along another principal axis) become
+  circle cuts along their axis over the face's extent.
 
 Fillets (a torus in a profile, an arc between two lines of a cap) come back as sharp
 corners and are listed in ``blends`` for ``nx_create_blend`` after the rebuild; an arc
@@ -73,17 +77,21 @@ def read_faces(tx, body) -> list[dict]:
                 "type": int(data[0]),
                 "point": [float(v) for v in data[1]],
                 "dir": [float(v) for v in data[2]],
+                "box": [float(v) for v in data[3]],
                 "radius": float(data[4]),
                 "minor": float(data[5]),
+                "sense": int(data[6]),
             }
         except Exception:  # noqa: BLE001 - a face UF cannot describe
             rec = {"type": 0, "point": [0.0] * 3, "dir": [0.0] * 3, "radius": 0.0, "minor": 0.0}
         edges = []
         for edge in face.GetEdges():
             try:
-                edges.append(facts.edge(tx, edge))
+                row = facts.edge(tx, edge)
             except Exception:  # noqa: BLE001 - an edge the evaluator cannot read
-                edges.append({"kind": "other", "start": [0.0] * 3, "end": [0.0] * 3})
+                row = {"kind": "other", "start": [0.0] * 3, "end": [0.0] * 3}
+            row["tag"] = int(edge.Tag)
+            edges.append(row)
         rec["edges"] = edges
         out.append(rec)
     return out
@@ -236,10 +244,27 @@ def _turned(faces, tol):
     axial = [f for f in faces if f["type"] in AXIAL]
     if not axial:
         raise Unsupported("No cylinder, cone or torus face: not a turned part")
-    d = geom.unit(axial[0]["dir"])
-    a = list(axial[0]["point"])
+    axes: list = []
+    for f in sorted(axial, key=lambda f: -f["radius"]):  # the largest diameter first
+        if not any(_parallel(f["dir"], d) and _off_axis(f["point"], a, d) <= tol * 10
+                   for a, d in axes):  # fmt: skip
+            axes.append((list(f["point"]), geom.unit(f["dir"])))
+    best: Unsupported | None = None
+    for a, d in axes:
+        try:
+            return _turned_about(faces, a, d, tol)
+        except Unsupported as error:
+            if best is None or len(error.faces) < len(best.faces):
+                best = error
+    raise best or Unsupported("No turning axis fits")
+
+
+def _turned_about(faces, a, d, tol):
+    holes, hole_faces, hole_edges = _cross_holes(faces, d, tol)
     bad, segs = [], []
     for i, f in enumerate(faces):
+        if i in hole_faces:
+            continue
         kind = f["type"]
         if kind in AXIAL:
             if not _parallel(f["dir"], d) or _off_axis(f["point"], a, d) > tol * 10:
@@ -250,8 +275,8 @@ def _turned(faces, tol):
             continue
         rings: dict = {}
         for e in f["edges"]:
-            if _seam(e, a, d, tol):
-                continue  # a face split in halves: its seam lines
+            if e.get("tag") in hole_edges or _seam(e, a, d, tol):
+                continue  # a cross hole's outline, or the seam of a face split in halves
             ok = (
                 e.get("kind") == "arc"
                 and e.get("normal") is not None
@@ -299,17 +324,18 @@ def _turned(faces, tol):
                                                          geom.scale(y_axis, p[1])))]  # fmt: skip
 
     pts = _first(_sharpen(loops[0], tol, blends, where), lambda p: (abs(p[1]) > tol * 10, p))
-    return {
-        "kind": "turned",
+    for b in blends:  # the fillet's sharp edge is a circle around the axis
+        b["around"] = {"origin": list(a), "direction": list(d)}
+    base = {
+        "op": "revolve",
         "plane": name,
         "origin": a,
         "x_axis": x_axis,
         "axis": {"origin": a, "direction": d},
         "loops": [pts],
         "circles": [],
-        "blends": blends,
-        "tol": tol,
     }
+    return {"kind": "turned", "features": [base, *holes], "blends": blends, "tol": tol}
 
 
 def _seam(e, a, d, tol) -> bool:
@@ -357,33 +383,78 @@ def _turned_segment(kind, f, a, d, rings, tol):
 # Prismatic parts
 
 
+def _cross_holes(faces, main, tol):
+    """``(features, face indices, edge tags)`` of the round holes across ``main``: concave
+    full cylinders along a principal axis other than ``main`` (a fillet is a partial
+    cylinder, never one). Each becomes a circle cut along its axis over the face's extent."""
+    feats, used, edges = [], set(), set()
+    for i, f in enumerate(faces):
+        if f["type"] != CYLINDER or f.get("sense", 1) >= 0 or "box" not in f:
+            continue
+        u = geom.unit(f["dir"]) if geom.norm(f["dir"]) > 1e-12 else None
+        if u is None or _parallel(u, main):
+            continue
+        plane = _across(u)
+        if plane is None:
+            continue
+        name, x0, y0, n = plane
+        lo, hi = f["box"][:3], f["box"][3:]
+        across = [abs(hi[k] - lo[k]) for k in range(3) if abs(n[k]) < 0.5]
+        if min(across) < 2 * f["radius"] * (1 - 1e-3):
+            continue  # a partial cylinder: a fillet or a slot end
+        low = min(geom.dot(lo, n), geom.dot(hi, n))
+        high = max(geom.dot(lo, n), geom.dot(hi, n))
+        c = f["point"]
+        feats.append({
+            "op": "cut",
+            "plane": name,
+            "origin": geom.scale(n, low),
+            "x_axis": x0,
+            "direction": n,
+            "length": high - low,
+            "loops": [],
+            "circles": [{"center": [geom.dot(c, x0), geom.dot(c, y0)], "radius": f["radius"]}],
+        })  # fmt: skip
+        used.add(i)
+        edges.update(e.get("tag") for e in f["edges"] if e.get("tag") is not None)
+    return feats, used, edges
+
+
 def _prismatic(faces, tol):
     tried = [geom.unit(d) for d in DIRECTIONS]
-    for f in faces:
-        if f["type"] == PLANE and geom.norm(f["dir"]) > 1e-12:
-            u = geom.unit(f["dir"])
-            if not any(_parallel(u, t) for t in tried):
-                tried.append(u)
     best: Unsupported | None = None
     for d in tried:
-        try:
-            return _prismatic_along(faces, d, tol)
-        except Unsupported as error:
-            if best is None or (-error.stage, len(error.faces)) < (-best.stage, len(best.faces)):
-                best = error
+        for sign in (1.0, -1.0):
+            try:
+                return _prismatic_along(faces, d, sign, tol)
+            except Unsupported as error:
+                if best is None or (-error.stage, len(error.faces)) < (
+                    -best.stage,
+                    len(best.faces),
+                ):
+                    best = error
     raise best or Unsupported("No extrusion direction fits")
 
 
-def _prismatic_along(faces, d, tol):
+def _prismatic_along(faces, d, sign, tol):
+    """A one-sided milled part along ``sign`` * the plane normal: every face is a wall along
+    the direction, a cap across it or a cross hole, and the caps facing back all lie on the
+    base level (no undercut). Rebuilt as the base region extruded to the top, then one cut
+    per floor level (pockets, steps) from that floor up, then the cross holes."""
     plane = _across(d)
     if plane is None:
         raise Unsupported("The extrusion direction is no principal axis", range(len(faces)))
     name, x0, y0, n = plane
-    bad, caps = [], {}
+    e = geom.scale(n, sign)  # the build direction: from the base up
+    holes, hole_faces, _edges = _cross_holes(faces, n, tol)
+    bad, down, up = [], {}, {}
     for i, f in enumerate(faces):
+        if i in hole_faces:
+            continue
         if f["type"] == PLANE and _parallel(f["dir"], n):
-            level = geom.dot(f["point"], n)
-            caps.setdefault(round(level / (tol * 10)), []).append((level, i))
+            level = geom.dot(f["point"], e)
+            facing = down if geom.dot(f["dir"], e) < 0 else up
+            facing.setdefault(round(level / (tol * 10)), []).append((level, i))
         elif (f["type"] == PLANE and _perpendicular(f["dir"], n)) or (
             f["type"] == CYLINDER and _parallel(f["dir"], n)
         ):
@@ -391,60 +462,86 @@ def _prismatic_along(faces, d, tol):
         else:
             bad.append(i)
     if bad:
-        raise Unsupported("Faces that are not along one extrusion direction", bad)
-    if len(caps) != 2:
-        raise Unsupported(f"{len(caps)} levels of end faces: steps and pockets need more than "
-                          "one extrude", [i for v in caps.values() for _, i in v], 1)  # fmt: skip
-    (_lo_key, lo), (_hi_key, hi) = sorted(caps.items())
+        raise Unsupported(
+            "Faces that are not walls along one direction, end faces across it or round "
+            "cross holes (chamfers, drill points, freeform)",
+            bad,
+        )
+    if not down or not up:
+        raise Unsupported("No end faces across the direction", [], 1)
+    if len(down) != 1:
+        raise Unsupported(
+            "Faces facing back on several levels (undercuts, or pockets from both sides): "
+            "only parts machined from one side are rebuilt",
+            [i for v in down.values() for _, i in v],
+            1,
+        )
+    ((_k, base),) = down.items()
+    low = base[0][0]
+    top = max(v[0][0] for v in up.values())
+    if top <= low:
+        raise Unsupported("The part has no height along the direction", [], 1)
     try:
-        return _cap_profile(faces, lo, hi, plane, tol)
+        return _milled(faces, plane, e, sign, base, up, low, top, holes, tol)
     except Unsupported as error:
-        error.stage = 2  # the direction fits; its end face does not
+        error.stage = 2  # the direction fits; a face's outline does not
         raise
 
 
-def _cap_profile(faces, lo, hi, plane, tol):
-    name, x0, y0, n = plane
-    low, high = lo[0][0], hi[0][0]
+def _region(faces, members, x0, y0, tol, blends, where):
+    """``(loops, circles)`` of the planar faces ``members`` [(level, index)] in sketch
+    coordinates: their edges chained into sharp polygons and full circles."""
     segs, circles = [], []
-    for _, i in lo:
-        for e in faces[i]["edges"]:
-            two = [[geom.dot(e[k], x0), geom.dot(e[k], y0)] for k in ("start", "end")]
-            if e.get("kind") == "line":
+    for _, i in members:
+        for edge in faces[i]["edges"]:
+            two = [[geom.dot(edge[k], x0), geom.dot(edge[k], y0)] for k in ("start", "end")]
+            if edge.get("kind") == "line":
                 segs.append({"kind": "line", "a": two[0], "b": two[1], "face": i})
-            elif e.get("kind") == "arc" and e.get("closed"):
-                c = [geom.dot(e["center"], x0), geom.dot(e["center"], y0)]
-                circles.append({"center": c, "radius": float(e["radius"])})
-            elif e.get("kind") == "arc":
+            elif edge.get("kind") == "arc" and edge.get("closed"):
+                c = [geom.dot(edge["center"], x0), geom.dot(edge["center"], y0)]
+                circles.append({"center": c, "radius": float(edge["radius"])})
+            elif edge.get("kind") == "arc":
                 segs.append({"kind": "arc", "a": two[0], "b": two[1],
-                             "radius": float(e["radius"]), "face": i})  # fmt: skip
+                             "radius": float(edge["radius"]), "face": i})  # fmt: skip
             else:
-                raise Unsupported("The end face has a spline or other edge", [i])
-    blends: list = []
-    origin = geom.scale(n, low)
-
-    def where(p):
-        return [round(v, 6) for v in geom.add(origin, geom.add(geom.scale(x0, p[0]),
-                                                              geom.scale(y0, p[1])))]  # fmt: skip
-
+                raise Unsupported("An end face has a spline or other edge", [i])
+    first = len(blends)
     loops = [_sharpen(loop, tol, blends, where) for loop in _loops(segs, tol)] if segs else []
+    for b in blends[first:]:  # the fillet's sharp edge runs along the extrude direction
+        b["along"] = geom.cross(x0, y0)
     if not loops and not circles:
-        raise Unsupported("The end face has no edges", [i for _, i in lo])
-    # outer loop first (the largest), so the fixed vertex is on the outline
+        raise Unsupported("An end face has no edges", [i for _, i in members])
     loops.sort(key=lambda pts: -abs(_area(pts)))
-    loops = [_first(pts, lambda p: (p[0], p[1])) for pts in loops]
-    return {
-        "kind": "prismatic",
-        "plane": name,
-        "origin": origin,
-        "x_axis": x0,
-        "direction": n,
-        "length": high - low,
-        "loops": loops,
-        "circles": circles,
-        "blends": blends,
-        "tol": tol,
-    }
+    return [_first(pts, lambda p: (p[0], p[1])) for pts in loops], circles
+
+
+def _milled(faces, plane, e, sign, base, up, low, top, holes, tol):
+    name, x0, y0, n = plane
+    blends: list = []
+
+    def at(level):
+        origin = geom.scale(n, level * sign)  # e = sign * n: a level along e is sign * along n
+
+        def where(p):
+            return [round(v, 6) for v in geom.add(origin, geom.add(geom.scale(x0, p[0]),
+                                                                  geom.scale(y0, p[1])))]  # fmt: skip
+
+        return origin, where
+
+    origin, where = at(low)
+    loops, circles = _region(faces, base, x0, y0, tol, blends, where)
+    feats = [{"op": "extrude", "plane": name, "origin": origin, "x_axis": x0,
+              "direction": e, "length": top - low, "loops": loops, "circles": circles}]  # fmt: skip
+    for _k, members in sorted(up.items(), key=lambda kv: -kv[1][0][0]):
+        level = members[0][0]
+        if level >= top - tol * 10:
+            continue  # the top: nothing above it to cut
+        origin, where = at(level)
+        loops, circles = _region(faces, members, x0, y0, tol, blends, where)
+        feats.append({"op": "cut", "plane": name, "origin": origin, "x_axis": x0,
+                      "direction": e, "length": top - level, "loops": loops,
+                      "circles": circles})  # fmt: skip
+    return {"kind": "prismatic", "features": feats + holes, "blends": blends, "tol": tol}
 
 
 def _first(pts, key):
@@ -472,7 +569,8 @@ def recognise(faces) -> dict:
             return attempt(faces, tol)
         except Unsupported as error:
             errors.append(error)
-    best = min(errors, key=lambda e: len(e.faces) or math.inf)
+    # the fewest faces that do not fit; on a tie the later (prismatic) reason
+    best = min(reversed(errors), key=lambda e: len(e.faces) or math.inf)
     raise Unsupported("; ".join(str(e) for e in errors), best.faces)
 
 
@@ -510,11 +608,10 @@ class _Groups:
         return True
 
 
-def _constrain(shape):
-    """``(curves, constraints, dimensions)`` of the shape's sketch: one closed polyline per
-    loop, one circle per circle; rows are numbered in that order (a closed polyline of n
-    points gives n lines, line j from point j to point j+1)."""
-    tol = shape["tol"]
+def _constrain(shape, tol, step=0):
+    """``(curves, constraints, dimensions)`` of one feature's sketch (made by step ``step``
+    of the plan): one closed polyline per loop, one circle per circle; rows are numbered in
+    that order (a closed polyline of n points gives n lines, line j from point j to j+1)."""
     curves, cons, dims = [], [], []
     verts = []  # (ref point, [x, y])
     lines = []  # (row, vertex a, vertex b)
@@ -524,7 +621,7 @@ def _constrain(shape):
                        "closed": True})  # fmt: skip
         base = len(verts)
         for j, p in enumerate(pts):
-            verts.append(({"curve": f"$0.data.curves.{row + j}", "point": "start"}, p))
+            verts.append(({"curve": f"${step}.data.curves.{row + j}", "point": "start"}, p))
         for j in range(len(pts)):
             lines.append((row + j, base + j, base + (j + 1) % len(pts)))
         row += len(pts)
@@ -532,7 +629,7 @@ def _constrain(shape):
     for c in shape["circles"]:
         curves.append({"type": "circle", "center": [_r(v) for v in c["center"]],
                        "radius": _r(c["radius"])})  # fmt: skip
-        ref = f"$0.data.curves.{row}"
+        ref = f"${step}.data.curves.{row}"
         centres.append(len(verts))
         verts.append(({"curve": ref, "point": "center"}, c["center"]))
         dims.append({"kind": "diameter", "first": ref, "value": _r(2 * c["radius"])})
@@ -542,7 +639,7 @@ def _constrain(shape):
         gx.find(i), gy.find(i)
     for line, va, vb in lines:
         (xa, ya), (xb, yb) = verts[va][1], verts[vb][1]
-        ref = f"$0.data.curves.{line}"
+        ref = f"${step}.data.curves.{line}"
         if abs(ya - yb) <= tol and gy.join(va, vb):
             cons.append({"type": "horizontal", "curves": [ref]})
         elif abs(xa - xb) <= tol and gx.join(va, vb):
@@ -572,31 +669,43 @@ def _constrain(shape):
 
 
 def plan(shape, name: str | None = None) -> list[dict]:
-    """The ``nx_run_batch`` steps that rebuild ``shape``: the sketch with its curves,
-    constraints and dimensions, finish, then the revolve or extrude (the last step)."""
-    curves, cons, dims = _constrain(shape)
-    placement = {
-        "principal": shape["plane"],
-        "origin": [_r(v) for v in shape["origin"]],
-        "x_axis": [_r(v) for v in shape["x_axis"]],
-    }
-    sketch_args: dict = {"placement": placement, "curves": curves}
-    if name:
-        sketch_args["name"] = name
-    steps = [{"tool": "nx_create_sketch", "arguments": sketch_args}]
-    for chunk in _chunks(cons):
-        steps.append({"tool": "nx_create_sketch_constraints",
-                      "arguments": {"sketch": "$0.data.sketch", "constraints": chunk}})  # fmt: skip
-    for chunk in _chunks(dims):
-        steps.append({"tool": "nx_create_sketch_dimensions",
-                      "arguments": {"sketch": "$0.data.sketch", "dimensions": chunk}})  # fmt: skip
-    steps.append({"tool": "nx_finish_sketch", "arguments": {"sketch": "$0.data.sketch"}})
-    if shape["kind"] == "turned":
-        axis = {k: [_r(v) for v in shape["axis"][k]] for k in ("origin", "direction")}
-        steps.append({"tool": "nx_create_revolve",
-                      "arguments": {"sketch": "$0.data.sketch", "axis": axis}})  # fmt: skip
-    else:
-        steps.append({"tool": "nx_create_extrude", "arguments": {
-            "sketch": "$0.data.sketch", "end": _r(shape["length"]),
-            "direction": [_r(v) for v in shape["direction"]]}})  # fmt: skip
+    """The ``nx_run_batch`` steps that rebuild ``shape``: per feature its sketch with curves,
+    constraints and dimensions, finish, then the revolve, extrude or subtracting extrude.
+    ``$i`` placeholders count from the plan's first step."""
+    steps: list[dict] = []
+    body = None  # placeholder of the base feature's body
+    for k, feat in enumerate(shape["features"]):
+        first = len(steps)
+        sk = f"${first}.data.sketch"
+        curves, cons, dims = _constrain(feat, shape["tol"], first)
+        placement = {
+            "principal": feat["plane"],
+            "origin": [_r(v) for v in feat["origin"]],
+            "x_axis": [_r(v) for v in feat["x_axis"]],
+        }
+        args: dict = {"placement": placement, "curves": curves}
+        if name:
+            args["name"] = name if k == 0 else f"{name}_{k}"
+        steps.append({"tool": "nx_create_sketch", "arguments": args})
+        for chunk in _chunks(cons):
+            steps.append({"tool": "nx_create_sketch_constraints",
+                          "arguments": {"sketch": sk, "constraints": chunk}})  # fmt: skip
+        for chunk in _chunks(dims):
+            steps.append({"tool": "nx_create_sketch_dimensions",
+                          "arguments": {"sketch": sk, "dimensions": chunk}})  # fmt: skip
+        steps.append({"tool": "nx_finish_sketch", "arguments": {"sketch": sk}})
+        if feat["op"] == "revolve":
+            axis = {key: [_r(v) for v in feat["axis"][key]] for key in ("origin", "direction")}
+            steps.append({"tool": "nx_create_revolve",
+                          "arguments": {"sketch": sk, "axis": axis}})  # fmt: skip
+        else:
+            extrude: dict = {"sketch": sk, "end": _r(feat["length"]),
+                             "direction": [_r(v) for v in feat["direction"]]}  # fmt: skip
+            if feat["op"] == "cut":
+                if body is None:
+                    raise Unsupported("A cut before the base feature")
+                extrude["combine"] = {"operation": "subtract", "targets": [body]}
+            steps.append({"tool": "nx_create_extrude", "arguments": extrude})
+        if body is None:
+            body = f"${len(steps) - 1}.data.bodies.0"
     return steps

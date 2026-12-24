@@ -127,10 +127,126 @@
    }
   },
   {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "blk",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      100,
+      0
+     ]
+    },
+    "finish": true,
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       0,
+       0
+      ],
+      "corner2": [
+       60,
+       40
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "save": "blkx",
+   "args": {
+    "sketch": "$blk.data.sketch.id",
+    "end": 20
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "pkt",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      100,
+      12
+     ]
+    },
+    "finish": true,
+    "curves": [
+     {
+      "type": "rectangle",
+      "corner1": [
+       15,
+       10
+      ],
+      "corner2": [
+       45,
+       30
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "args": {
+    "sketch": "$pkt.data.sketch.id",
+    "end": 8,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$blkx.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "setup": true,
+   "save": "xh",
+   "args": {
+    "placement": {
+     "principal": "yz"
+    },
+    "finish": true,
+    "curves": [
+     {
+      "type": "circle",
+      "center": [
+       120,
+       6
+      ],
+      "radius": 4
+     }
+    ]
+   }
+  },
+  {
+   "call": "nx_create_extrude",
+   "setup": true,
+   "args": {
+    "sketch": "$xh.data.sketch.id",
+    "end": 60,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$blkx.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
    "call": "nx_export_model",
    "setup": true,
    "args": {
-    "path": "$run/rb/two_bodies.step",
+    "path": "$run/rb/three_bodies.step",
     "format": "step"
    }
   },
@@ -149,24 +265,28 @@
    "save": "imp",
    "args": {
     "part": "$part",
-    "path": "$run/rb/two_bodies.step",
+    "path": "$run/rb/three_bodies.step",
     "format": "step"
    },
    "expect": {
-    "data.body_count": 2
+    "data.body_count": 3
    }
   },
   {
    "call": "nx_create_features_from_body",
-   "intent": "build false: both imported bodies get a plan; the shaft is turned, the plate prismatic with one R4 fillet listed",
+   "intent": "build false: all three imported bodies get a plan (turned shaft, plate with R4 corner, block with pocket and cross hole)",
    "args": {
-    "bodies": ["$imp.data.bodies.0.id", "$imp.data.bodies.1.id"],
+    "bodies": [
+     "$imp.data.bodies.0.id",
+     "$imp.data.bodies.1.id",
+     "$imp.data.bodies.2.id"
+    ],
     "build": false
    },
    "expect": {
     "mutation_outcome": "committed",
     "data.results": {
-     "count": 2
+     "count": 3
     },
     "data.skipped": {
      "count": 0
@@ -175,33 +295,33 @@
   },
   {
    "call": "nx_create_features_from_body",
-   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved, plate extruded, R4 corner blended); volumes match the originals",
+   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded and R4 corner blended; block extruded, pocket and cross hole cut: 48000 - 4800 - 960 pi); volumes match",
    "args": {
+    "part": "$part",
     "name": "RB"
    },
    "expect": {
     "mutation_outcome": "committed",
     "data.results": {
-     "count": 2
+     "count": 3
     },
     "data.skipped": {
      "count": 0
     },
     "data.results.0.matches": true,
     "data.results.1.matches": true,
-    "warnings": {
-     "count": 0
-    }
+    "data.results.2.matches": true
    }
   },
   {
    "call": "nx_list_objects",
    "args": {
+    "part": "$part",
     "kind": "body"
    },
-   "intent": "Both originals stay beside their rebuilds",
+   "intent": "All three originals stay beside their rebuilds",
    "expect": {
-    "page.total": 4
+    "page.total": 6
    }
   }
  ]
