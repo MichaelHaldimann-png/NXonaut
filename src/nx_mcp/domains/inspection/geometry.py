@@ -66,7 +66,7 @@ from nx_mcp.core.types import (
     Text,
 )
 from nx_mcp.domains.inspection import common
-from nx_mcp.kit import args, bodies, curve, geom, measure, parts, result, select
+from nx_mcp.kit import args, bodies, clash, curve, geom, measure, parts, result, select
 from nx_mcp.kit import facts as kfacts
 from nx_mcp.kit import features as kfeatures
 
@@ -551,7 +551,7 @@ def search(
         if kind == "body":
             facts.update(min=box[:3], max=box[3:6])
         if order == "nearest":
-            rank = common.box_gap(box, [*target, *target])  # a lower bound until measured
+            rank = clash.box_gap(box, [*target, *target])  # a lower bound until measured
         else:
             rank = facts["center"][AXES.index(axis)]
         ranked.append([rank, obj, facts])
