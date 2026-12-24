@@ -347,7 +347,9 @@ def differing_surfaces(a: list[dict], b: list[dict], tol: float) -> list[tuple]:
     sa, sb = surfaces(a), surfaces(b)
 
     def radius_of(x):  # a torus' minor radius, a cylinder's or sphere's radius
-        return {TORUS: x[8], CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
+        if x[0] == TORUS:
+            return x[8]
+        return {CYLINDER: x[-1], SPHERE: x[-2]}.get(x[0])
 
     def found(x, pool):
         if x == (0,):
