@@ -47,6 +47,15 @@ live NX.
   and saved; the source part stays unchanged. The result compares size, volume and mass
   with the source, also as a CSV file. A variant NX cannot build is listed with its error
   and leaves no file. Acceptance: `parts_files/part_variants`.
+- `nx_create_part_drawing`: the whole dimensioned drawing in one call, the same as the
+  Create Drawing button makes: sheet, views, picture, frame, title block and dimensions.
+  The agent passes the fits and tolerances of the functional surfaces along with the call;
+  the rest follows the general tolerance. Acceptance: `drawing/part_drawing`.
+- Diameters of shafts and other turned parts seen from the side: `nx_create_drawing_dimension`
+  kind `diameter` takes the circular end edge of a step, `nx_list_view_edges` names the
+  step's diameter, and the drawing buttons use both.
+- Design rule `workflow/recipe_drawing`: fits come from what a surface is for; the agent
+  asks when that is unclear.
 - `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
   holes in line through the assembly, reads the size (M3-M20, ISO 273 or tap drill), picks
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
