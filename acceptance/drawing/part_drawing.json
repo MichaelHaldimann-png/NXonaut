@@ -1,0 +1,32 @@
+{
+ "covers": {
+  "nx_create_part_drawing": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm"}},
+  {"call": "nx_create_primitive", "setup": true, "save": "seat",
+   "args": {"shape": "cylinder", "origin": [0, 0, 0], "direction": [1, 0, 0], "diameter": 20, "height": 30}},
+  {"call": "nx_create_primitive", "setup": true,
+   "args": {"shape": "cylinder", "origin": [30, 0, 0], "direction": [1, 0, 0], "diameter": 35, "height": 45,
+    "combine": {"operation": "unite", "targets": ["$seat.data.bodies.0.id"]}}},
+  {"call": "nx_create_primitive", "setup": true,
+   "args": {"shape": "cylinder", "origin": [75, 0, 0], "direction": [1, 0, 0], "diameter": 25, "height": 35,
+    "combine": {"operation": "unite", "targets": ["$seat.data.bodies.0.id"]}}},
+  {"call": "nx_create_part_drawing",
+   "args": {"tolerances": [{"length": 5, "upper": 0.1, "lower": 0.2}]},
+   "expect": {"error.code": "NX_INVALID_ARGUMENT", "error.field": "/tolerances/0", "mutation_outcome": "not_started"}},
+  {"call": "nx_create_part_drawing", "save": "drawn",
+   "args": {"tolerances": [{"diameter": 20, "fit": "k6"}, {"diameter": 25, "fit": "g6"}, {"length": 110, "upper": 0.2}]},
+   "intent": "Acceptance: a stepped shaft drawn, dimensioned and toleranced in one call",
+   "expect": {"mutation_outcome": "committed", "data.sheet.name": "SHT1", "data.problems": {"close": 1, "tol": 0},
+    "data.dimensions.0.value": {"close": 30, "tol": 1e-6}, "data.dimensions.1.value": {"close": 75, "tol": 1e-6},
+    "data.dimensions.2.value": {"close": 110, "tol": 1e-6}, "data.dimensions.2.tolerance": "±0.2",
+    "data.dimensions.3.value": {"close": 20, "tol": 1e-6}, "data.dimensions.3.tolerance": "k6",
+    "data.dimensions.4.value": {"close": 25, "tol": 1e-6}, "data.dimensions.4.tolerance": "g6",
+    "data.dimensions.5.value": {"close": 35, "tol": 1e-6}}},
+  {"call": "nx_get_dimension", "args": {"dimension": "$drawn.data.dimensions.3.id"},
+   "expect": {"data.value": {"close": 20, "tol": 1e-6}, "data.tolerance.type": "fit", "data.tolerance.shaft": "k6"}}
+ ]
+}
