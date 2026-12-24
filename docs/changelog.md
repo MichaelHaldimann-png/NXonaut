@@ -9,6 +9,10 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   `nx_create_sketch`) create every dimension first and solve the sketch once, instead of a
   local and a full sketch update per dimension (about 0.1 s each on NX 2512). A failure
   still names its item.
+- The modal-dialog watcher walks only dialog windows (`FindWindowExW`) instead of calling
+  back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
+  and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
+  at once.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
@@ -130,8 +134,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
   missing parts parametrically beside the assembly, places and constrains them.
   `equal_holes` fills a whole hole pattern; `insert: false` only shows the choice. Threads
-  are not modelled. Acceptance: `assembly/fasteners`, run on
-  live NX 2512.
+  are not modelled. A standard part made once and saved is
+  copied into the next assembly instead of being modelled again. Acceptance:
+  `assembly/fasteners`, run on live NX 2512.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).

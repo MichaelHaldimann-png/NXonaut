@@ -11,15 +11,18 @@ from __future__ import annotations
 import math
 import re
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 import pytest
 
 from nx_mcp.core import catalogue
 from nx_mcp.core.catalogue import tool
+from nx_mcp.domains.assembly import fastener_library as library
 from nx_mcp.domains.assembly import fastener_parts, fasteners
 from nx_mcp.domains.assembly import standard_parts as std
 from nx_mcp.kit import geom, records
 from tests.kit import run
+from tests.kit.kernel import services
 from tests.kit.objects import Body, Edge, Face
 from tests.kit.parts import FilePart
 from tests.unit.assembly.fakes import STATUS, assembly_nx, place
@@ -129,6 +132,9 @@ class World:
         parts = self.nx.session.Parts
         parts.Work = parts.Display = self.nx.asm
 
+    def standard(self, stem):
+        return next(p for p in self.nx.session.Parts if Path(p.FullPath).stem == stem)
+
     def ref(self, component, i=0):
         return self.nx.ref_of(self.body(component).faces[i], "face")
 
@@ -142,6 +148,7 @@ def world(monkeypatch):
     monkeypatch.setattr(records, "get_text",
                         lambda tx, o, t, default=None: attributes.get(int(o.Tag), {}).get(t, default))  # fmt: skip
     monkeypatch.setattr(FilePart, "GetAllReferenceSets", lambda self: [], raising=False)
+    monkeypatch.setattr(FilePart, "Expressions", [], raising=False)
     add = nx.asm.ComponentAssembly.AddComponent
     nx.added = []
 
@@ -310,6 +317,115 @@ def test_new_parts_are_the_agents_while_the_call_still_runs(world, monkeypatch):
     assert ok.ok, ok
     assert seen == ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
     assert nx.session.Parts.Work is nx.asm
+
+
+def test_a_pattern_costs_one_update_and_one_switch_per_new_part(world, monkeypatch):
+    """What made four sets take 52 s in live NX 2512 was repeated per part or per step."""
+    from tests.kit.kernel import KitServices
+
+    nx = world.nx
+    top, _base = stack(world, holes=[(0, 0), (40, 0), (0, 40), (40, 40)])
+    other = nx.assembly.components()
+    switched, updates, moving = [], [], []
+    real_switch, real_update = KitServices.switch, fasteners.model.update
+
+    def switch(self, part, mode, **more):
+        switched.append(Path(part.FullPath).stem)
+        return real_switch(self, part, mode, **more)
+
+    monkeypatch.setattr(KitServices, "switch", switch)
+    monkeypatch.setattr(fasteners.model, "update", lambda *a: (updates.append(1), real_update(*a)))
+    nx.assembly.on_solve = lambda added: moving.append(
+        {r.GetMovableObject().Name for c in added for r in c.refs[:1]})  # fmt: skip
+
+    @tool(effect="model", domain="modeling", requires=("work_part",), batchable=True,
+          label="Fastener test step", summary="Step", keywords=("step", "probe", "fastener"))  # fmt: skip
+    def nx_create_fastener_step(tx) -> fasteners.FastenerPart:
+        """Do nothing in the new part."""
+        return {}
+
+    step = {"tool": "nx_create_fastener_step", "arguments": {}}
+    monkeypatch.setattr(fastener_parts, "steps", lambda *a: [step] * 5)
+    try:
+        ok = run(nx, "nx_create_fasteners", holes=[world.ref(top)], equal_holes=True)
+    finally:
+        catalogue.unregister("nx_create_fastener_step")
+    assert ok.ok, ok
+    assert ok.data["constraints"] == 32
+    assert switched == ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
+    # three new parts, one for all occurrences, one after each of the 16 solves
+    assert len(updates) == 20, len(updates)
+    # one network per new part: NX moves a group as one rigid body (live NX 2512)
+    assert len(moving) == 16 and all(len(names) == 1 for names in moving)
+    assert not set().union(*moving) & {c.Name for c in other}
+
+
+def _save_and_forget(world, monkeypatch, names, root):
+    """Save the standard parts, then leave a workspace without them: closed, their files and
+    occurrences gone. A part opened from a copy has the attributes of the saved one."""
+    nx = world.nx
+    kept = {}
+    for part in [p for p in nx.session.Parts if Path(p.FullPath).stem in names]:
+        saved = run(nx, "nx_save_part", part=nx.ref_of(part, "part"))
+        assert saved.ok, saved
+        kept[Path(part.FullPath).stem] = dict(nx.attributes[int(part.Tag)])
+        Path(part.FullPath).unlink()
+        nx.assembly.root.children[:] = [
+            c for c in nx.assembly.root.children if c.Prototype is not part]  # fmt: skip
+        nx.session.Parts.remove(part)
+    world.back_to_assembly()
+
+    def get_text(tx, o, title, default=None):
+        own = nx.attributes.get(int(o.Tag), {})
+        stem = Path(str(getattr(o, "FullPath", ""))).stem
+        return own.get(title, kept.get(stem, {}).get(title, default))
+
+    monkeypatch.setattr(records, "get_text", get_text)
+    return Path(root) / ".nx-mcp" / "standard-parts" / "v2406"
+
+
+NAMES = ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
+
+
+def _nut_height(world, monkeypatch, value):
+    """Only the nut has a named expression here; its nominal value is 6.8."""
+    monkeypatch.setattr(fastener_parts, "values",
+                        lambda kind, *_: {"nut_height": 6.8} if kind == "ISO 4032" else {})  # fmt: skip
+    monkeypatch.setattr(library.expr, "value_or_none", lambda tx, e: e.value)
+    world.standard("iso4032_m8").Expressions = [NS(Name="nut_height", value=value)]
+
+
+def test_a_part_made_once_is_copied_not_modelled_again(world, monkeypatch):
+    nx = world.nx
+    root = services(nx).root
+    top, _base = stack(world)
+    first = run(nx, "nx_create_fasteners", holes=[world.ref(top)])
+    assert first.ok and all(p["created"] for p in first.data["parts"]), first
+    _nut_height(world, monkeypatch, 6.8)
+    shelf = _save_and_forget(world, monkeypatch, NAMES, root)
+    assert sorted(p.stem for p in shelf.iterdir()) == sorted(NAMES)
+    monkeypatch.setattr(fastener_parts, "steps", lambda *a: pytest.fail("modelled again"))
+    again = run(nx, "nx_create_fasteners", holes=[world.ref(top)])
+    assert again.ok, again
+    assert [p["created"] for p in again.data["parts"]] == [False] * 3
+    beside = Path(nx.asm.FullPath).parent
+    for name in NAMES:  # copies beside the assembly, which never points into the library
+        assert (beside / f"{name}.prt").read_bytes() == (shelf / f"{name}.prt").read_bytes()
+    paths = [Path(p.FullPath) for p in nx.session.Parts]
+    assert not any(".nx-mcp" in p.parts for p in paths)
+    assert not any("not on disk" in w["message"] for w in again.warnings)
+
+
+def test_an_edited_standard_part_never_enters_the_library(world, monkeypatch):
+    nx = world.nx
+    top, _base = stack(world)
+    assert run(nx, "nx_create_fasteners", holes=[world.ref(top)]).ok
+    # a feature came or went since, another length, another height
+    nx.attributes[int(world.standard("iso7089_m8").Tag)][library.FEATURES] = "7"
+    nx.attributes[int(world.standard("iso4762_m8x35").Tag)][library.MARK] = "ISO 4762 - M8 x 30"
+    _nut_height(world, monkeypatch, 5.0)
+    shelf = _save_and_forget(world, monkeypatch, NAMES, services(nx).root)
+    assert not shelf.exists()
 
 
 def test_nx_may_turn_a_part_about_its_axis_but_not_tilt_it(world):
