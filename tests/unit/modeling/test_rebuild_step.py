@@ -133,6 +133,23 @@ def test_a_torus_is_compared_by_its_axis_and_extent_not_the_point_nx_gives():
     assert not step_faces.same_surfaces(faces, [boxed if f is torus else f for f in faces], 1e-6)
 
 
+def test_pocket_with_rounded_corners_and_floor_fillets():
+    shape = rz.recognise(solid("pocket_all_fillets"))
+    assert [f["op"] for f in shape["features"]] == ["extrude", "cut"]
+    corners = [b for b in shape["blends"] if not b.get("order")]
+    floor = [b for b in shape["blends"] if b.get("order") == 1]
+    assert {b["radius"] for b in corners} == {4.0} and len(corners) == 4
+    assert {b["radius"] for b in floor} == {1.5} and len(floor) == 8  # 4 edges, 4 around
+
+
+@pytest.mark.parametrize(("name", "ops"), [
+    ("bent_bracket", ["extrude", "cut", "cut"]),
+    ("cbores_two_sides", ["extrude", *["cut"] * 6]),
+])  # fmt: skip
+def test_brackets_and_counterbores_from_two_sides(name, ops):
+    assert [f["op"] for f in rz.recognise(solid(name))["features"]] == ops
+
+
 def test_inches_and_the_surface_check():
     mm, inch = solid("countersink"), solid("countersink", "in")
     big = max(f["box"][3] for f in mm)
