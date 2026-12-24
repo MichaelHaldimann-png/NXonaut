@@ -1305,7 +1305,7 @@ caps in the test, never the table:
 | Item (characters of compact JSON) | Cap | Measured |
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,840 (about 5.0K tokens) |
-| `agent` server instructions (once per session) | 1,800 | 1,797 |
+| `agent` server instructions (once per session) | 1,800 | 1,790 |
 | Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,198.5 over 307 tools (367,932, about 96.8K tokens) |
 | Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (210 plain tools), 2,999 (90 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,060, union 1,860 | plain 1,050.8, union 1,827.5 |
