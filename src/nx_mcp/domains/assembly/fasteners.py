@@ -8,11 +8,12 @@ and constrains each with align/lock (axis) and touch (seat).
 - Parts are found again by file name and the attribute ``NXONAUT_STANDARD_PART``; each
   carries its ISO designation as ``DESCRIPTION``, so a second call, another assembly in the
   folder and the bill of materials share one part per size.
-- All occurrences are added first and shown by one model update; one positioner network then
-  solves every constraint, with only the new parts free to move: they already sit right, so
+- All occurrences are added first and shown by one model update; then each is seated by a
+  positioner network of its own, the only part free to move: it already sits right, so
   nothing else may move (read back).
 - A part made once is reused: ``fastener_library`` copies it beside the next assembly.
-- A new part is modelled with one switch of the work part, not one per step.
+- A new part is displayed once while it is modelled: the sketch tools need it displayed, so
+  each of them would otherwise show it and go back to the assembly.
 - Further occurrences are added from the loaded part object (``AddComponent`` with a
   ``BasePart``): a part made in this call has no file until it is saved.
 - A hole face is a cylinder whose UF normal sign is negative (as in ``nx_create_thread``).
@@ -352,9 +353,10 @@ class _Library:
 
 @contextlib.contextmanager
 def _working_in(tx, part):
-    """``part`` as the work part for several steps: without it every step switches NX to the
-    part and back to the assembly."""
-    switch = tx.services.switch(part, "work")
+    """``part`` displayed and the work part for several steps. The work part alone is not
+    enough: the sketch tools are display-bound, and each would switch there and back (24 times
+    a part, a third of the time in live NX 2512)."""
+    switch = tx.services.switch(part, "display")
     try:
         yield
     finally:
