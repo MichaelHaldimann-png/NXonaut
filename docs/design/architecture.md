@@ -1310,12 +1310,12 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,852 (about 5.0K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,743 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,209.4 over 311 tools (376,122, about 99.0K tokens) |
-| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 2,358 (214 plain tools), 2,998 (90 unions) |
-| Tool definition drift (75th percentile per kind) | plain 1,070, union 1,860 | plain 1,063.8, union 1,858.8 |
-| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,454.5 (max 1,745) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,211.1 over 312 tools (377,858, about 99.4K tokens) |
+| Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 2,358 (215 plain tools), 2,998 (90 unions) |
+| Tool definition drift (75th percentile per kind) | plain 1,090, union 1,860 | plain 1,083.5, union 1,858.8 |
+| `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 346, 90th percentile 1,454.5 (max 1,746) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 240, mean 58.2 |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 240, mean 58.1 |
 | Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,800 | 13,695 (about 3.6K tokens) |
 
 <!-- END budget table -->

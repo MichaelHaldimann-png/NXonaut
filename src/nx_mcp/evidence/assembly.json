@@ -57,6 +57,17 @@
       "variants": []
     }
   },
+  "nx_create_bearings": {
+    "v2512": {
+      "checks": 40,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T15:17:58Z",
+      "scenario": "acceptance/assembly/bearings.json",
+      "scenario_sha256": "876188a5588d0c005a17d41bfa65c103fcf31b28e466ce6e7a8193a792b1b5bd",
+      "source_sha256": "f9fb72d0bc6ee288bdf17f429b9230cc5742316d425dba61b72b8b571a2dc67a",
+      "variants": []
+    }
+  },
   "nx_create_clearance_set": {
     "v2406": {
       "checks": 93,
@@ -185,10 +196,10 @@
     "v2512": {
       "checks": 24,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T10:58:31Z",
+      "recorded": "2026-12-24T15:16:42Z",
       "scenario": "acceptance/assembly/fasteners.json",
       "scenario_sha256": "6dae93dbfcb1af616d26003410718d361911dd7ac3fd5abe7befb54a0f3c7cba",
-      "source_sha256": "ffd49f0e22ddd661b5da7de6b1b8f56b4a3255b0581d4a8e1dd2a5854afd1d90",
+      "source_sha256": "f1804230ec9010a32c7ba5f92b12d18a7e90b0339c620c75a9909c4ce1601b80",
       "variants": []
     }
   },
