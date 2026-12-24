@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
+  a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
+  instead of a geometry failure, and a relation NX refuses at once names the constraints the
+  curves already carry (such as "vertical" when horizontal was asked).
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
