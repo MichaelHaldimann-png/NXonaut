@@ -176,6 +176,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- After an NX crash, a new NX no longer becomes "NX 2" because Windows gave the crashed
+  NX's process number to another program: a process that started after the slot was taken
+  does not hold it.
 - A fitted view or capture cut off models that fill their box unevenly (a tall gearbox behind
   a flat motor plate): NX's own fit was right and was then moved to the box's centre. The
   fit now stays where NX puts it. Acceptance: `display/camera_fit_uneven`.
