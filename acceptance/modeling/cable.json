@@ -45,6 +45,7 @@
    "call": "nx_create_cable",
    "save": "a",
    "args": {
+    "part": "$part",
     "start": {
      "point": [
       0,
@@ -135,6 +136,7 @@
    "intent": "Acceptance: a component in the way is reported",
    "save": "b",
    "args": {
+    "part": "$part",
     "start": {
      "point": [
       0,
@@ -182,6 +184,7 @@
    "call": "nx_create_cable",
    "intent": "Acceptance: a clip above the wall leads the cable over it",
    "args": {
+    "part": "$part",
     "start": {
      "point": [
       0,
@@ -230,6 +233,7 @@
   {
    "call": "nx_create_cable",
    "args": {
+    "part": "$part",
     "start": {
      "point": [
       0,

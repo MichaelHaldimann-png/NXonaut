@@ -1254,8 +1254,25 @@ class InteractiveHost:
         parts = (getattr(self, "_snapshot", None) or {}).get("parts")
         temp = self.state_dir / "ui-state.tmp"
         beat = {**state, "parts": parts, "loaded_files": self._loaded_files()}
+        # Whether the engineer works in this NX: the sidecar hands it no parallel jobs
+        # (nx_mcp.sidecar.instances): their own parts loaded, or active lately.
+        if state.get("engineer_busy"):
+            self._engineer_seen = time.time()
+        beat["engineer_parts"] = self._engineer_parts()
+        beat["engineer_active_at"] = getattr(self, "_engineer_seen", None)
         temp.write_text(json.dumps(beat, default=str))
         temp.replace(self.state_dir / "ui-state.json")
+
+    def _engineer_parts(self):
+        """How many loaded parts are the engineer's (not made or opened by an agent);
+        None when unknown. Never raises."""
+        try:
+            from nx_mcp.core import busy
+
+            services = self.services
+            return sum(1 for part in services.session.Parts if busy.engineer(services, part))
+        except Exception:
+            return None
 
     def _loaded_files(self, limit=200):
         """File names of the parts this NX has loaded (the sidecar routes a call naming
