@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- The modal-dialog watcher walks only dialog windows (`FindWindowExW`) instead of calling
+  back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
+  and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
+  at once.
 - Reverse engineering of slots: round slot ends (through slots, slot pockets, slots along
   any sketch axis) stay arcs in the fully constrained sketch.
 - Reverse engineering straight from a STEP file: `nx_create_features_from_body` `path`
