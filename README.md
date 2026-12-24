@@ -81,7 +81,7 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Rendering:** true shading, visual materials, lighting, camera, screenshots, decals
 - **Files:** STEP, Parasolid, IGES, JT, STL export; import; part families, attributes, Knowledge Fusion rules
 - **Session:** batches of calls, NX panel with Auto / Ask-me-first mode
-- **Experimental:** bill of materials, standard parts (ISO screws, nuts, washers), snapshots, mesh measuring, auto-dimensioned views, licence borrowing
+- **Experimental:** part variants from a table of values (CSV) with size and mass comparison, bill of materials, standard parts (ISO screws, nuts, washers), snapshots, mesh measuring, auto-dimensioned views, licence borrowing
 
 Full list: [tools](docs/tools.md), [test status](docs/capability-matrix.md).
 
@@ -103,9 +103,10 @@ panel, and only uses files in the workspace folder.
 | ✅ Just shipped | 🛠️ In progress |
 | :-- | :-- |
 | **FreeCAD to NX and back, with the feature tree** *(experimental)* | Cable tool |
-| Several NX windows at once | Part variants from parameters |
-| STEP body to native NX features *(experimental)* | Standard parts inserted automatically |
-| FEM with Simcenter/Nastran *(experimental)* | Converting CAD files in batches |
+| Several NX windows at once | Standard parts inserted automatically |
+| STEP body to native NX features *(experimental)* | Converting CAD files in batches |
+| FEM with Simcenter/Nastran *(experimental)* | |
+| Part variants from parameters *(experimental)* | |
 | Change log per part *(experimental)* | One-click buttons in the NXonaut tab: finish a part, exploded view, FEM |
 
 ## Bugs and feedback

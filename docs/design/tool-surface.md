@@ -726,7 +726,9 @@ Added after the design and listed only in the [tool reference](../tools.md), by 
 
 - **parts_files:** `nx_get_attributes`, `nx_set_attributes`; part families
   `nx_create_part_family` (members written from the saved template) and
-  `nx_get_part_family`; Knowledge Fusion `nx_get_kf_rules`, `nx_set_kf_rule` (a child
+  `nx_get_part_family`; `nx_create_part_variants` (independent copies of a part with other
+  expression values from a list or CSV table, compared by size, volume and mass; the source
+  part stays unchanged); Knowledge Fusion `nx_get_kf_rules`, `nx_set_kf_rule` (a child
   instance of a KF class, or a typed formula rule), `nx_delete_kf_rule` and
   `nx_update_kf_rules`.
 - **modeling:** `nx_create_emboss_body`, `nx_create_helix`, `nx_create_primitive` (block,

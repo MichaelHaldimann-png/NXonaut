@@ -171,7 +171,7 @@ Co
 1100000
 *
 
-+1 1 
++1 1
 """  # noqa: W291 (OpenCASCADE writes that blank)
 
 

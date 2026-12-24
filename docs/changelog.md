@@ -30,6 +30,11 @@ live NX.
   and components are not carried over. Files written this way were opened and computed in
   FreeCAD 0.21, 1.0 and 26.3; reading from a real NX part is untested. Acceptance:
   `parts_files/export_freecad*`.
+- `nx_create_part_variants`: several new parts from one parametric part and a list or CSV
+  table of expression values. Each variant is a copy of the saved file, updated, checked
+  and saved; the source part stays unchanged. The result compares size, volume and mass
+  with the source, also as a CSV file. A variant NX cannot build is listed with its error
+  and leaves no file. Acceptance: `parts_files/part_variants`.
 
 ## 1.4.0 (2026-12-21)
 

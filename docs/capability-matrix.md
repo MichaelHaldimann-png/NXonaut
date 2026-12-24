@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `2d80dcbebebc226db06c8238beeb1afd1310f54545d91a82d9128777a999b219`.
+Canonical SHA-256 (catalogue evidence): `ce208257801e49b9fafa57ff07bf992a62692d4f3ac46bcde72fd204894c7017`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 271 |
-| Experimental | 23 |
+| Experimental | 24 |
 
 ## Catalogue tools
 
@@ -108,6 +108,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_part | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
 | nx_create_part_family | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
 | nx_create_part_family_table | Native-tested | drawing | model | v2406: tested; 16 checks in acceptance/drawing/family_table.json |
+| nx_create_part_variants | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_create_patch_body | Native-tested | modeling | model | v2406: tested; 35 checks in acceptance/modeling/repair.json |
 | nx_create_pattern | Native-tested | modeling | model | v2406: all variants; 23 checks in acceptance/modeling/pattern_unite.json |
 | nx_create_primitive | Native-tested | modeling | model | v2406: all variants; 38 checks in acceptance/modeling/primitives.json |
