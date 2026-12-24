@@ -340,3 +340,54 @@ def test_a_callout_right_on_its_leader_is_named():
     assert len(own()) == 1
     at[0] = 175.3
     assert own() == []
+
+
+def test_a_leader_is_read_from_the_two_boxes_nx_gives():
+    lines = check_drawing.leader_lines
+    # Read on live NX 2512: a frame right of its arrow, a surface symbol under it.
+    frame = ([195, 156.5, 224.71, 162.5], [155, 152.5, 224.71, 162.5])
+    assert lines("DraftingFcf", *frame, 1.0) == [((190, 159.5), (155, 152.5))]
+    finish = ([167, 72.5, 189.45, 81.5], [155, 72.5, 189.45, 117.5])
+    assert lines("DraftingSurfaceFinishSymbol", *finish, 1.0) == [((162, 72.5), (155, 117.5))]
+    # The stub right of the frame, its arrow back past the left side.
+    back = ([155, 90, 184, 96], [150.5, 90, 189, 115])
+    assert lines("DraftingFcf", *back, 1.0) in (
+        [((189, 93), (150.5, 115))], [((150.5, 93), (189, 115))])  # fmt: skip
+    clear = ([155, 90, 184, 96], [120, 90, 189, 115])
+    assert lines("DraftingFcf", *clear, 1.0) == [((189, 93), (120, 115))]
+    alone = [97, 60, 119.45, 69]
+    assert lines("DraftingSurfaceFinishSymbol", alone, alone, 1.0) == []
+    # The stub under a symbol's own texts: its leader runs up through them.
+    through = ([155, 72.5, 177, 85.5], [155, 72.5, 177, 117.5])
+    assert lines("DraftingSurfaceFinishSymbol", *through, 1.0) == [((166, 72.5), (166, 117.5))]
+
+
+def test_a_leader_over_a_text_is_named(monkeypatch):
+    nx, *_ = sheet_nx()
+    real, boxes = check_drawing.drawing.annotation_box, {}
+
+    def mark(text, bounds):
+        obj = type("DraftingFcf", (Object,), {})("DraftingFcf")
+        obj.AnnotationOrigin = point(text[0], text[3], 0.0)
+        obj.OwningPart, obj.IsOccurrence = nx.part, False
+        obj.GetText = lambda: ["ground"]
+        boxes[int(obj.Tag)] = (bounds, text)
+        return obj
+
+    seat = mark([60, 56, 72, 60], [60, 56, 72, 60])
+    other = mark([20, 36, 32, 40], [20, 36, 90, 70])  # its leader: from (37, 38) to (90, 70)
+    sheet = next(iter(nx.part.DrawingSheets))
+    sheet.View.AskVisibleObjects = lambda: [*nx.part.Dimensions, seat, other]
+    monkeypatch.setattr(check_drawing.drawing, "annotation_box",
+                        lambda tx, obj, sh: boxes.get(int(obj.Tag)) or real(tx, obj, sh))  # fmt: skip
+
+    def covered():
+        faults = run(nx, "nx_check_drawing").data["faults"]
+        return [len(f["by"]) for f in faults if f["kind"] == "covered" and f["text"] == "ground"]
+
+    assert covered() == [1]
+    boxes[int(other.Tag)] = ([20, 6, 90, 40], [20, 36, 32, 40])
+    assert covered() == []
+    boxes[int(other.Tag)] = ([5, 36, 37, 42], [20, 36, 32, 40])  # back over its own text
+    faults = run(nx, "nx_check_drawing").data["faults"]
+    assert [f["by"] for f in faults if f["text"] == "ground"] == [["its own line"]]

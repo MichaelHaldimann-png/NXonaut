@@ -37,6 +37,7 @@ def gdt_nx(sheet_units="mm"):
     nx = drawing_nx()
     nx.sheet_obj = nx.make_sheet(units=sheet_units)
     nx.top = make_view(nx, nx.sheet_obj, pos=(100, 100))
+    nx.made_objects = []
     nx.made = {}  # annotation tag -> the builder that created it
     nx.stored = {}  # overrides of read-back values: {member: value}
 
@@ -77,6 +78,7 @@ def gdt_nx(sheet_units="mm"):
         obj.GetText, obj.AnnotationOrigin = (lambda: ["<&70>TEXT"]), origin
         obj.OwningPart, obj.IsOccurrence = nx.part, False
         nx.made[int(obj.Tag)] = b
+        nx.made_objects.append(obj)
         nx.dependent[obj.Tag] = (1, f"{nx.sheet_obj.Name}@0")
         return obj
 
@@ -124,6 +126,27 @@ def test_frame_with_datum_letters_is_read_back_with_leader_and_origin():
     assert ok.data["origin"] == pytest.approx([150, 120]) and ok.data["text"] == "<&70>TEXT"
     assert ok.data["sheet"]["kind"] == "drawing_sheet"
     assert nx.made and attached.destroyed and nx.live_builders == 0
+
+
+def test_a_datum_nx_moved_along_the_surface_is_kept_where_nx_put_it():
+    nx = gdt_nx()
+    kind, by = "DraftingDatumFeatureSymbolBuilder", [6.7, 0.0]
+    real = nx.hooks[kind]
+
+    def moved(b):
+        obj = real(b)
+        at = obj.AnnotationOrigin
+        obj.AnnotationOrigin = NS(X=at.X + by[0], Y=at.Y + by[1], Z=at.Z)
+        return obj
+
+    nx.on_commit(kind, moved)
+    asked = {"kind": "view_datum_feature", **view_args(nx, nx.front, [60, 40])}
+    ok = run(nx, "nx_create_gdt", letter="A", **asked, leader_at=[110, 100])
+    assert ok.ok and ok.data["origin"] == pytest.approx([66.7, 40]), ok
+    assert "leader_at" in ok.warnings[0]["message"]
+    by[1] = 3.0  # also at another distance: not what was asked
+    bad = run(nx, "nx_create_gdt", letter="B", **asked)
+    assert not bad.ok and bad.mutation_outcome == "rolled_back"
 
 
 def test_datum_target_sizes_on_an_inch_sheet():
@@ -230,3 +253,22 @@ def test_a_pmi_datum_license_refusal_is_not_remembered_for_the_whole_variant(mon
     finally:
         evidence.forget_licenses()
     assert nx.live_builders == 0
+
+
+def test_datums_are_named_by_their_letters():
+    nx = gdt_nx()
+    nx.part.Gdts = []
+    for letter, y in (("A", 40), ("B", 20)):
+        made = run(nx, "nx_create_gdt", kind="view_datum_feature", letter=letter,
+                   **view_args(nx, nx.front, [60, y]))  # fmt: skip
+        assert made.ok, made
+    nx.part.Gdts = [o for o in nx.made_objects if type(o).__name__ == "DraftingDatum"]
+    for given, stored in ((["A-B"], ["A-B"]), (["b", "A"], ["B", "A"])):
+        frame = {"characteristic": "circular_runout", "tolerance": 0.02, "datums": given}
+        ok = run(nx, "nx_create_gdt", kind="view_fcf", frame=frame,
+                 **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
+        assert ok.ok and ok.data["frame"]["datums"] == stored, ok
+    lost = run(nx, "nx_create_gdt", kind="view_fcf", frame={**frame, "datums": ["A-C"]},
+               **view_args(nx, nx.hole, [150, 120]))  # fmt: skip
+    assert lost.error["code"] == "NX_NOT_FOUND" and lost.error["details"]["letters"] == ["A", "B"]
+    assert lost.mutation_outcome == "not_started"

@@ -1000,16 +1000,19 @@ Create a drawing sheet from a standard or custom size or a sheet template, and o
 
 **Create drawing symbol** · effect `model` · NX 2406: tested (all variants); 24 checks in `acceptance/drawing/create_drawing_symbol.json`
 
-Place a surface-finish or weld symbol with a leader to an edge or face shown in a view. origin defaults to beside the leader.
+Place a surface-finish or weld symbol with a leader to an edge or face shown in a view (a shaft's face: on its outline). origin defaults to beside the leader.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `view` | Ref or string | required | View ref v:N, or name 'TOP@1' |
-| `object` | Ref | required | Ref: edge/face |
+| `object` | Ref | optional | Omitted: a general surface symbol at origin, no leader |
 | `symbol` | `surface_finish` \| `weld` | required |  |
 | `origin` | array[2] of number | optional | [x, y] on the sheet, sheet units |
-| `roughness_ra` | number or string | optional | Ra in um: 3.2 or '3.2 um' |
+| `roughness_ra` | number or string | optional | Ra in um: 3.2 or '3.2 um'; '3,2' shows a comma |
 | `removal` | `any` \| `required` \| `prohibited` | `"required"` |  |
+| `process` | string | optional | Surface: how it is made, such as ground |
+| `standard` | `part` \| `iso_21920` | `"part"` | Surface: the part's drafting standard, or ISO 21920 |
+| `leader_at` | array[2] of number | optional | Surface: where on object the leader ends |
 | `weld` | `fillet` \| `square_butt` \| `v_butt` | optional |  |
 | `size` | number | optional |  |
 | `side` | `arrow` \| `other` \| `both` | `"arrow"` |  |
@@ -1083,8 +1086,9 @@ Create GD&T as PMI on faces, or as a drafting annotation with a leader to view g
 | `view` | Ref or string | optional | View ref v:N, or name 'TOP@1' |
 | `object` | Ref | optional | Ref: edge/face |
 | `origin` | array[2] of number | optional | [x, y] on the sheet, sheet units |
+| `leader_at` | array[2] of number | optional | View kinds: where on object the leader ends |
 | `letter` | string | optional |  |
-| `frame` | object {characteristic, tolerance, datums, material, zone, datum_material, projected_height, tangent_plane, free_state} | optional |  |
+| `frame` | object {characteristic, tolerance, datums, material, zone, datum_material, projected_height, tangent_plane, free_state, comma} | optional |  |
 | `target` | object {type, index, diameter, inner_diameter, width, height} | optional |  |
 
 ### `nx_create_hatch`
@@ -1121,12 +1125,14 @@ Place a drawing note on a sheet (default the open one). leader_to adds a leader 
 
 **Create part drawing** · effect `model` · NX 2406: untested (refused in production)
 
-Create the whole dimensioned drawing of the work part in one call. New sheet, views, shaded picture, frame, title block, positions, hole, arc and shaft diameters. Pass the fits and tolerances of functional surfaces (bearing seats, mating bores) in tolerances; ask the engineer when a surface's function is unclear; the rest follows the general tolerance. Then one nx_capture_view; refine with nx_edit_dimension, nx_create_gdt.
+Create the whole dimensioned drawing of the work part in one call. New sheet, views, shaded picture, frame, title block, positions, hole, arc and shaft diameters. Pass what functional surfaces (bearing seats, mating bores) need: fits in tolerances; roughness, grinding, datums, run-out in surfaces; ask the engineer when a function is unclear, never guess. Then one nx_capture_view.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `tolerances` | array[1-30] of object {diameter, length, fit, upper, lower} | optional |  |
+| `surfaces` | array[1-30] of object {diameter, face, ra, process, datum, geometry} | optional |  |
 | `general_tolerance` | string | optional | Title block; default ISO 2768-mK |
+| `general_roughness` | number | optional | Ra of all other surfaces |
 
 ### `nx_create_part_family_table`
 
@@ -1312,6 +1318,7 @@ List model edges a drawing view draws visible, longest lines first, then circles
 | `geometry_type` | `any` \| `line` \| `circle` | `"any"` |  |
 | `orientation` | `any` \| `horizontal` \| `vertical` | `"any"` |  |
 | `hidden` | boolean | `false` | Also list edges behind material, flagged hidden: true (same order) |
+| `faces` | array[1-30] of Ref | optional | Also tell how the view shows these faces |
 | `offset` | integer | `0` |  |
 | `limit` | integer | `50` |  |
 

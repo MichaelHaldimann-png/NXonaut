@@ -1,0 +1,200 @@
+{
+ "covers": {
+  "nx_create_part_drawing": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "seat",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "diameter": 20,
+    "height": 30
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     30,
+     0,
+     0
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "diameter": 35,
+    "height": 45,
+    "combine": {
+     "operation": "unite",
+     "targets": [
+      "$seat.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     75,
+     0,
+     0
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "diameter": 25,
+    "height": 35,
+    "combine": {
+     "operation": "unite",
+     "targets": [
+      "$seat.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "a",
+   "args": {
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "radius": 10.0
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "radius": 12.5
+   }
+  },
+  {
+   "call": "nx_create_part_drawing",
+   "args": {
+    "surfaces": [
+     {
+      "diameter": 35,
+      "geometry": [
+       {
+        "characteristic": "circular_runout",
+        "tolerance": 0.02,
+        "datums": [
+         "A"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error.code": "NX_INVALID_ARGUMENT",
+    "error.field": "/surfaces/0/geometry/0/datums",
+    "mutation_outcome": "not_started"
+   }
+  },
+  {
+   "call": "nx_create_part_drawing",
+   "save": "drawn",
+   "intent": "Acceptance: a shaft with ground seats, datums, run-out and a general surface in one call",
+   "args": {
+    "tolerances": [
+     {
+      "diameter": 20,
+      "fit": "k6"
+     },
+     {
+      "diameter": 25,
+      "fit": "k6"
+     }
+    ],
+    "surfaces": [
+     {
+      "face": "$a.data.items.0.id",
+      "ra": 0.8,
+      "process": "ground",
+      "datum": "A"
+     },
+     {
+      "face": "$b.data.items.0.id",
+      "ra": 0.8,
+      "process": "ground",
+      "datum": "B"
+     },
+     {
+      "diameter": 35,
+      "ra": 1.6,
+      "geometry": [
+       {
+        "characteristic": "circular_runout",
+        "tolerance": 0.02,
+        "datums": [
+         "A-B"
+        ]
+       }
+      ]
+     }
+    ],
+    "general_roughness": 3.2
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.marks": {
+     "count": 6
+    },
+    "data.marks.0.kind": "datum",
+    "data.marks.1.kind": "datum",
+    "data.problems": {
+     "close": 1,
+     "tol": 0
+    }
+   }
+  },
+  {
+   "call": "nx_check_drawing",
+   "args": {},
+   "expect": {
+    "data.faults": {
+     "count": 0
+    },
+    "data.missing": {
+     "count": 0
+    }
+   }
+  }
+ ]
+}

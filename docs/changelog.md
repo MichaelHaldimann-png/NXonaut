@@ -12,6 +12,26 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
   cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
   `align_lock` also locks the turn).
+- Drawings a workshop can make the part from: `nx_create_part_drawing` takes the functional
+  surfaces along (`surfaces`): roughness Ra with the process (ground, honed), datum letters,
+  and form and position tolerances, also to a common datum A-B; `general_roughness` puts the
+  surface of everything else above the title block. Symbols stand at free places beside the
+  view with their arrows on the surface; what has no place or no datum is named, nothing is
+  guessed. Acceptance: `drawing/part_drawing_surfaces`, `drawing/surface_symbols`.
+- Leaders to a shaft's face or a hole end on the drawn outline nearest to the text instead of
+  in the middle of the part; datum symbols end in the filled triangle of ISO 5459.
+  `nx_create_drawing_symbol` takes `process` and places a general symbol without a leader,
+  `leader_at` names the point a leader ends at, `nx_create_gdt` takes datums by their letters (`A`, common: `A-B`), and
+  `nx_list_view_edges` tells how a view shows given `faces`.
+- Drawings of parts with fillets and drafts stay readable: edges where a fillet runs out
+  smoothly get no dimension (they gave sizes like 0.055 or R25.739), positions closer than
+  1 mm become one, and a view with more than 15 sizes on such a shape falls back to bores,
+  the eyes around them, their distances and the overall sizes, and says so. `nx_list_view_edges` marks
+  those edges. Equal deviations are written as one value, 110 ±0,02. `nx_check_drawing` also names
+  leaders that run through a text, and tolerance frames can show a decimal comma (`comma`).
+- Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
+  standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance
+  no longer fails because NX moved the text.
 - A section view can cut through a model point (`center`): the part's arc centre or edge end
   there sets the cut; none there names the nearest such points.
 - A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
