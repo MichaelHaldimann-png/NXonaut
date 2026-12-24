@@ -114,6 +114,15 @@
        10
       ],
       "radius": 3
+     },
+     {
+      "type": "slot",
+      "center": [
+       26,
+       10
+      ],
+      "width": 16,
+      "height": 6
      }
     ]
    }
@@ -344,6 +353,27 @@
    }
   },
   {
+   "call": "nx_create_features_from_body",
+   "intent": "Straight from the STEP file, no import: the file's three solids rebuilt in the empty part and checked against the file's surfaces",
+   "args": {
+    "part": "$part",
+    "path": "$run/rb/three_bodies.step",
+    "name": "RF"
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.results": {
+     "count": 3
+    },
+    "data.skipped": {
+     "count": 0
+    },
+    "data.results.0.matches": true,
+    "data.results.1.matches": true,
+    "data.results.2.matches": true
+   }
+  },
+  {
    "call": "nx_import_model",
    "setup": true,
    "save": "imp",
@@ -379,7 +409,7 @@
   },
   {
    "call": "nx_create_features_from_body",
-   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded, R4 corner blended; block extruded with a pocket from the top, a recess from below, a cross hole and a countersunk hole); volumes match",
+   "intent": "One call without bodies: every imported body is rebuilt (shaft revolved; plate extruded with its through slot, R4 corner blended; block extruded with a pocket from the top, a recess from below, a cross hole and a countersunk hole); volumes match",
    "args": {
     "part": "$part",
     "name": "RB"
@@ -403,9 +433,9 @@
     "part": "$part",
     "kind": "body"
    },
-   "intent": "All three originals stay beside their rebuilds",
+   "intent": "The three file rebuilds, and all three originals beside their rebuilds",
    "expect": {
-    "page.total": 6
+    "page.total": 9
    }
   }
  ]
