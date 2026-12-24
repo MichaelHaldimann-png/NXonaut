@@ -188,7 +188,7 @@ def test_one_hole_through_two_plates_is_bolted(world):
     assert titles and any("nx_save_part" in w["message"] for w in ok.warnings)
     constraints = list(nx.assembly.positioner.Constraints)
     assert ok.data["constraints"] == len(constraints) == 8
-    assert nx.assembly.positioner.applied == 4  # one solve per part
+    assert nx.assembly.positioner.applied == 1  # one solve for all of them
     pairs = [tuple(r.GetMovableObject().Name for r in c.refs) for c in constraints]
     assert pairs[:4] == [("ISO7089_M8", "TOP"), ("ISO7089_M8", "TOP"),
                          ("ISO4762_M8X35", "TOP"), ("ISO4762_M8X35", "ISO7089_M8")]  # fmt: skip
@@ -310,6 +310,45 @@ def test_new_parts_are_the_agents_while_the_call_still_runs(world, monkeypatch):
     assert ok.ok, ok
     assert seen == ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
     assert nx.session.Parts.Work is nx.asm
+
+
+def test_a_pattern_costs_one_solve_one_update_and_one_switch_per_new_part(world, monkeypatch):
+    """What made four sets take 52 s in live NX 2512 was repeated per part or per step."""
+    from tests.kit.kernel import KitServices
+
+    nx = world.nx
+    top, _base = stack(world, holes=[(0, 0), (40, 0), (0, 40), (40, 40)])
+    other = nx.assembly.components()
+    switched, updates, moving = [], [], []
+    real_switch, real_update = KitServices.switch, fasteners.model.update
+
+    def switch(self, part, mode, **more):
+        switched.append(Path(part.FullPath).stem)
+        return real_switch(self, part, mode, **more)
+
+    monkeypatch.setattr(KitServices, "switch", switch)
+    monkeypatch.setattr(fasteners.model, "update", lambda *a: (updates.append(1), real_update(*a)))
+    nx.assembly.on_solve = lambda added: moving.append(
+        {r.GetMovableObject().Name for c in added for r in c.refs[:1]})  # fmt: skip
+
+    @tool(effect="model", domain="modeling", requires=("work_part",), batchable=True,
+          label="Fastener test step", summary="Step", keywords=("step", "probe", "fastener"))  # fmt: skip
+    def nx_create_fastener_step(tx) -> fasteners.FastenerPart:
+        """Do nothing in the new part."""
+        return {}
+
+    step = {"tool": "nx_create_fastener_step", "arguments": {}}
+    monkeypatch.setattr(fastener_parts, "steps", lambda *a: [step] * 5)
+    try:
+        ok = run(nx, "nx_create_fasteners", holes=[world.ref(top)], equal_holes=True)
+    finally:
+        catalogue.unregister("nx_create_fastener_step")
+    assert ok.ok, ok
+    assert ok.data["constraints"] == 32 and nx.assembly.positioner.applied == 1
+    assert switched == ["iso7089_m8", "iso4762_m8x35", "iso4032_m8"]
+    # three new parts, one for all occurrences, one after the solve
+    assert len(updates) == 5
+    assert len(moving) == 1 and not moving[0] & {c.Name for c in other}
 
 
 def test_nx_may_turn_a_part_about_its_axis_but_not_tilt_it(world):

@@ -8,8 +8,10 @@ and constrains each with align/lock (axis) and touch (seat).
 - Parts are found again by file name and the attribute ``NXONAUT_STANDARD_PART``; each
   carries its ISO designation as ``DESCRIPTION``, so a second call, another assembly in the
   folder and the bill of materials share one part per size.
-- Each new part is constrained in a positioner network of its own, everything else grounded:
-  the occurrences already sit right, so nothing else may move (read back).
+- All occurrences are added first and shown by one model update; one positioner network then
+  solves every constraint, with only the new parts free to move: they already sit right, so
+  nothing else may move (read back).
+- A new part is modelled with one switch of the work part, not one per step.
 - Further occurrences are added from the loaded part object (``AddComponent`` with a
   ``BasePart``): a part made in this call has no file until it is saved.
 - A hole face is a cylinder whose UF normal sign is negative (as in ``nx_create_thread``).
@@ -19,10 +21,9 @@ and constrains each with align/lock (axis) and touch (seat).
 from __future__ import annotations
 
 import contextlib
-import itertools
 from collections import Counter
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, NamedTuple, TypedDict
 
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail, native
@@ -318,10 +319,11 @@ class _Library:
         part = component.Prototype
         where = made["data"]["part"]["id"]
         done: list[dict] = []
-        for step in fastener_parts.steps(standard, size, length):
-            tx.checkpoint()
-            arguments = {**step["arguments"], "part": where}
-            done.append(tx.run(step["tool"], arguments, prior=done, mode="batch"))
+        with _working_in(tx, part):
+            for step in fastener_parts.steps(standard, size, length):
+                tx.checkpoint()
+                arguments = {**step["arguments"], "part": where}
+                done.append(tx.run(step["tool"], arguments, prior=done, mode="batch"))
         name = std.designation(standard, size, length)
         with native(default="NX_BUILD_FAILED"):
             for title in ("DESCRIPTION", MARK):
@@ -342,6 +344,19 @@ class _Library:
             }
             for name, row in self.rows.items()
         ]
+
+
+@contextlib.contextmanager
+def _working_in(tx, part):
+    """``part`` as the work part for several steps: without it every step switches NX to the
+    part and back to the assembly."""
+    switch = tx.services.switch(part, "work")
+    try:
+        yield
+    finally:
+        failure = switch.restore() if switch is not None else None
+        if failure:
+            tx.warn("NX_UPDATE_WARNING", f"NX did not take the assembly back: {failure}")
 
 
 def _pose_args(pose) -> dict:
@@ -387,10 +402,21 @@ def _shank(tx, component, axis_like: _Cylinder):
     return readback.expect(False, "axis_face", f"{component.Name} shows no face on the axis")
 
 
+class _Placed(NamedTuple):
+    """One new occurrence: its seat (``point``, outward ``normal``) and what it sits in."""
+
+    component: Any
+    side: str  # head or nut
+    washer: bool
+    point: list[float]
+    normal: list[float]
+    layer: planner.Layer
+    seat: Any  # the planar face of the hole on that side
+    hole: _Hole
+
+
 def _insert(tx, library: _Library, hole: _Hole, joint: planner.Joint, standard: str):
-    """Add one set; ``(components head first, constraint rows (type, a, face, b, face))``."""
-    owners = {int(c.Tag): c for c in structure.direct_children(tx.part)}
-    made, rows = [], []
+    """Add one set, head first."""
     head, tail = joint.core[0], joint.core[-1]
     ends = {
         "head": (hole.at(joint.head_seat), geom.scale(hole.axis, joint.up), head,
@@ -398,53 +424,56 @@ def _insert(tx, library: _Library, hole: _Hole, joint: planner.Joint, standard: 
         "nut": (hole.at(joint.nut_seat), geom.scale(hole.axis, -joint.up), tail,
                 tail.seat_lo if joint.up > 0 else tail.seat_hi),
     }  # fmt: skip
-    below: dict[str, tuple] = {}  # side -> (component, face) the next part sits on
+    out = []
     for role, kind, length, offset in planner.pieces(joint, standard):
         side = "nut" if role.startswith("nut") else "head"
-        at, out, layer, seat = ends[side]
-        base = geom.add(at, geom.scale(out, offset))
-        component = library.add(kind, joint.size, length, _pose(base, out))
-        model.update(tx)  # the occurrence shows the part as modelled
-        owner = owners[layer.owner]
-        rows.append(
-            ("align_lock", component, _shank(tx, component, hole.cylinder), owner, layer.face)
-        )
-        other, face = below.get(side) or (owner, seat)
-        under = _plane(tx, component, base, geom.scale(out, -1.0))
-        rows.append(("touch", component, under, other, face))
-        if role.endswith("washer"):
+        at, normal, layer, seat = ends[side]
+        point = geom.add(at, geom.scale(normal, offset))
+        component = library.add(kind, joint.size, length, _pose(point, normal))
+        washer = role.endswith("washer")
+        out.append(_Placed(component, side, washer, point, normal, layer, seat, hole))
+    return out
+
+
+def _mates(tx, owners, placed: list[_Placed], joint: planner.Joint) -> list[tuple]:
+    """The constraint rows ``(type, component, face, other, face)`` of one set. The model must
+    be up to date: the occurrences show their faces only then."""
+    rows: list[tuple] = []
+    below: dict[str, tuple] = {}  # side -> (component, face) the next part sits on
+    for p in placed:
+        owner = owners[p.layer.owner]
+        rows.append(("align_lock", p.component, _shank(tx, p.component, p.hole.cylinder),
+                     owner, p.layer.face))  # fmt: skip
+        other, face = below.get(p.side) or (owner, p.seat)
+        under = _plane(tx, p.component, p.point, geom.scale(p.normal, -1.0))
+        rows.append(("touch", p.component, under, other, face))
+        if p.washer:
             thick = float(std.WASHER[joint.size][2])
-            below[side] = (
-                component,
-                _plane(tx, component, geom.add(base, geom.scale(out, thick)), out),
-            )
-        made.append(component)
-    return made, rows
+            top = geom.add(p.point, geom.scale(p.normal, thick))
+            below[p.side] = (p.component, _plane(tx, p.component, top, p.normal))
+    return rows
 
 
 def _constrain(tx, rows) -> None:
-    """Constrain the new parts one after another, each in a network of its own in which only
-    that part may move: in one network NX moved a component without constraints of its own
-    and turned washers about their axis (live NX 2512)."""
+    """All constraints in one network, solved once. Only the new parts are its moving group:
+    without that NX moved a component without constraints of its own (live NX 2512)."""
     kinds = tx.nx.Positioning.Constraint
     made = []
-    for _tag, group in itertools.groupby(rows, key=lambda row: int(row[1].Tag)):
-        tx.checkpoint()
-        with constraints.network(tx) as (positioner, net):
-            with native(default="NX_BUILD_FAILED"):
-                for n, (kind, moving, face, target, target_face) in enumerate(group):
-                    if n == 0:
-                        net.SetMovingGroup([moving])
-                        net.NonMovingGroupGrounded = True
-                    c = positioner.CreateConstraint(True)
-                    c.ConstraintType = getattr(kinds.Type, constraints.TYPES[kind])
-                    c.ConstraintAlignment = kinds.Alignment.InferAlign
-                    axis = kind == "align_lock"
-                    c.CreateConstraintReference(moving, face, axis, False)
-                    c.CreateConstraintReference(target, target_face, axis, False)
-                    net.AddConstraint(c)
-                    made.append(c)
-            constraints.solve(tx, net)
+    moving = list({int(row[1].Tag): row[1] for row in rows}.values())
+    with constraints.network(tx) as (positioner, net):
+        with native(default="NX_BUILD_FAILED"):
+            net.SetMovingGroup(moving)
+            net.NonMovingGroupGrounded = True
+            for kind, component, face, target, target_face in rows:
+                c = positioner.CreateConstraint(True)
+                c.ConstraintType = getattr(kinds.Type, constraints.TYPES[kind])
+                c.ConstraintAlignment = kinds.Alignment.InferAlign
+                axis = kind == "align_lock"
+                c.CreateConstraintReference(component, face, axis, False)
+                c.CreateConstraintReference(target, target_face, axis, False)
+                net.AddConstraint(c)
+                made.append(c)
+        constraints.solve(tx, net)
     bad = [i for i, c in enumerate(made) if not constraints.solved(tx, c)]
     if bad:
         fail(
@@ -555,13 +584,16 @@ def nx_create_fasteners(
     if not insert:
         return {"sets": sets, "parts": _needed(jobs, standard), "skipped": skipped}
     before = constraints.poses(tx.part)
-    rows, placed = [], []
+    owners = {tag: component for tag, (component, _pose_) in before.items()}
+    added = []
     for i, (hole, joint) in enumerate(jobs):
         tx.checkpoint(done=i, total=len(jobs))
-        components, more = _insert(tx, library, hole, joint, standard)
-        rows += more
-        placed += [(c, structure.pose(c)) for c in components]
-        sets[i]["components"] = [tx.ref(c, "component") for c in components]
+        added.append(_insert(tx, library, hole, joint, standard))
+        sets[i]["components"] = [tx.ref(p.component, "component") for p in added[-1]]
+    model.update(tx)  # the occurrences show the parts as modelled
+    placed = [(p.component, structure.pose(p.component)) for one in added for p in one]
+    rows = [row for one, (_hole, joint) in zip(added, jobs, strict=True)
+            for row in _mates(tx, owners, one, joint)]  # fmt: skip
     _constrain(tx, rows)
     for component, pose in placed:
         _expect_seated(structure.pose(component), pose, component.Name)
