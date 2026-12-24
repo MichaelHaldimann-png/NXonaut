@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `2cbebd10751b5f9ade2439b3b0fe05e67c06c5f610ab8792920601a8c0b012bf`.
+Canonical SHA-256 (catalogue evidence): `946da559b53f601ff46a21767b0d59e8d54754fdc877044541493a0c9de6fab9`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 273 |
-| Experimental | 26 |
+| Experimental | 27 |
 
 ## Catalogue tools
 
@@ -35,6 +35,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_convert_files | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_create_anchor | Native-tested | inspection | read | v2406: tested; 91 checks in acceptance/inspection/holes_and_words.json |
 | nx_create_arrangement | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
+| nx_create_assembly | Experimental | assembly | model | no acceptance evidence: hidden and refused in production |
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |
 | nx_create_assembly_cut | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_balloons | Native-tested | drawing | model | v2406: tested; 39 checks in acceptance/drawing/create_balloons.json |
