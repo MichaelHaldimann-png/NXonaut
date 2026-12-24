@@ -69,6 +69,7 @@ VERBS = frozenset(
         "save",
         "import",
         "export",
+        "convert",
         "upload",
         "download",
         "capture",
