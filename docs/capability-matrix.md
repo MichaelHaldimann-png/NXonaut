@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `be02d3046b4f678da5107dbc906a1faf4efc4f7752f335a1b8fb800da9c56091`.
+Canonical SHA-256 (catalogue evidence): `2218faf00da43fd95321203d738dcab92f62c15c239d87c2119dd6bab2a16ee0`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 276 |
-| Experimental | 24 |
+| Native-tested | 277 |
+| Experimental | 23 |
 
 ## Catalogue tools
 
@@ -35,7 +35,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_convert_files | Native-tested | parts_files | file | v2512: dwg, dxf, iges, jt, prt, step, stl, x_b, x_t (untested: fcstd); 10 checks in acceptance/parts_files/convert_files_dxf.json |
 | nx_create_anchor | Native-tested | inspection | read | v2406: tested; 91 checks in acceptance/inspection/holes_and_words.json |
 | nx_create_arrangement | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
-| nx_create_assembly | Experimental | assembly | model | no acceptance evidence: hidden and refused in production |
+| nx_create_assembly | Native-tested | assembly | model | v2512: tested; 26 checks in acceptance/assembly/create_assembly.json |
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |
 | nx_create_assembly_cut | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_balloons | Native-tested | drawing | model | v2406: tested; 39 checks in acceptance/drawing/create_balloons.json |
