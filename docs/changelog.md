@@ -5,6 +5,10 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Faster sketch dimensions: `nx_create_sketch_dimensions` (and the one-call
+  `nx_create_sketch`) create every dimension first and solve the sketch once, instead of a
+  local and a full sketch update per dimension (about 0.1 s each on NX 2512). A failure
+  still names its item.
 - Realistic materials in one call: `nx_set_looks` gives a part or a whole assembly looks such
   as chrome, brushed steel, cast iron, rubber or red paint, by ref or by component name
   (`SCREW*`), with one look for the `rest`. The materials come from the library of the
