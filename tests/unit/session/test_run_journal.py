@@ -57,6 +57,12 @@ def test_a_script_makes_a_block_and_returns_result_and_changes(nx):
     assert entry["outcome"] == "committed" and entry["code"] == BLOCK
 
 
+def test_a_script_runs_where_python_froze_os_without_a_file(nx, monkeypatch):
+    monkeypatch.delattr("os.__file__")  # NX 2512's embedded Python 3.12
+    ok = run(nx, "nx_run_journal", code="result['x'] = 1")
+    assert ok.ok and ok.data["result"] == {"x": 1}, ok
+
+
 def test_a_raising_script_rolls_back_and_returns_its_traceback(nx):
     code = BLOCK + "\nraise ValueError('wrong size')\n"
     bad = run_with_intent(nx, "try a block", code=code, args={"size": 1})

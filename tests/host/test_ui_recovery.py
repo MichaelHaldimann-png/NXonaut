@@ -989,7 +989,7 @@ def test_an_untested_build_shows_no_badge_unless_the_agent_may_only_read(host, m
     monkeypatch.delenv("NX_MCP_UNTESTED", raising=False)
     host.mode = "auto"
     assert host.untested_line() is None  # the tested reference build
-    host.services.build = "2512.1000"
+    host.services.build = "2412.1000"
     assert host.untested_line() is None  # the engineer asked for no badge (2026-12-13)
     assert "untested" not in host.panel_text() and host.panel_state()[1] == "NX MCP — Auto"
     evidence.set_self_test({"state": "failed", "reason": "the undo failed"})

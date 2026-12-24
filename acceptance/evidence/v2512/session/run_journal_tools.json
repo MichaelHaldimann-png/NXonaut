@@ -1,0 +1,48 @@
+{
+  "format": 2,
+  "scenario": "acceptance/session/run_journal_tools.json",
+  "scenario_sha256": "2d0f02bef48c69fe1d38308723421790e4cc704db31207e6afbdcf62a8228a79",
+  "domain": "session",
+  "covers": {
+    "nx_run_journal": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_run_journal": "564c0b6ef940b486901dac94b92d04df2661acea6bc192eb65d257709ab4754e"
+  },
+  "recorded": "2026-12-24T09:05:17Z",
+  "passed": true,
+  "checks": 10,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_run_journal",
+      "setup": false,
+      "passed": true,
+      "checks": 5
+    },
+    {
+      "index": 3,
+      "call": "nx_run_journal",
+      "setup": false,
+      "passed": true,
+      "checks": 3
+    },
+    {
+      "index": 4,
+      "call": "nx_run_journal",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    }
+  ]
+}

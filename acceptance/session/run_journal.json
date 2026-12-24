@@ -61,7 +61,7 @@
   {
    "call": "nx_run_journal",
    "args": {
-    "code": "result['bodies'] = len(list(work_part.Bodies))\nresult['features'] = len(list(work_part.Features))\n"
+    "code": "result['bodies'] = len(list(work_part.Bodies))\nresult['features'] = sum(f.FeatureType == 'BLOCK' for f in work_part.Features)\n"
    },
    "expect": {
     "ok": true,

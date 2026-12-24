@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `1882048e17bf49a9de7a1e137d15b8c3273b2f3918c82fbfc81aac8ba6e8fe1c`.
+Canonical SHA-256 (catalogue evidence): `9a4de01d0b8d3d462ba7b0efe1193a2e8ee0ca5ad52474a59b29f9707b4d81b5`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 271 |
-| Experimental | 23 |
+| Native-tested | 273 |
+| Experimental | 21 |
 
 ## Catalogue tools
 
@@ -269,13 +269,13 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_run_batch | Native-tested | session | model | v2406: tested; 43 checks in acceptance/session/run_batch.json |
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
 | nx_run_fem_analysis | Experimental | optimization | file | no acceptance evidence: hidden and refused in production |
-| nx_run_journal | Experimental | session | model | no acceptance evidence: hidden and refused in production |
+| nx_run_journal | Native-tested | session | model | v2512: tested; 10 checks in acceptance/session/run_journal_tools.json |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
 | nx_save_all | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_save_part | Native-tested | parts_files | file | v2406: tested; 18 checks in acceptance/session/refs_survive_undo_save.json |
 | nx_save_presentation | Native-tested | display | file | v2406: tested; 12 checks in acceptance/display/presentation_paths.json |
-| nx_save_snippet | Experimental | session | file | no acceptance evidence: hidden and refused in production |
+| nx_save_snippet | Native-tested | session | file | v2512: tested; 23 checks in acceptance/session/run_journal.json |
 | nx_set_appearance | Native-tested | display | view | v2406: tested; 69 checks in acceptance/display/natural_values.json |
 | nx_set_arrangement_component | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_set_attributes | Native-tested | parts_files | model | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |

@@ -158,8 +158,14 @@ def _under(path: str, roots: tuple[str, ...]) -> bool:
 def _read_roots() -> tuple[str, ...]:
     """Folders a script may read besides the workspace: Python's own (its library and
     packages) and NX's install folder (templates, standards)."""
-    found = {sys.prefix, sys.base_prefix, sys.exec_prefix, os.path.dirname(os.__file__)}
-    found.update(p for p in sys.path if p and os.path.isdir(p))
+    found = {
+        sys.prefix,
+        sys.base_prefix,
+        sys.exec_prefix,
+        os.path.dirname(getattr(os, "__file__", "")),
+    }
+    # NX's embedded Python freezes os (no __file__) and may keep its library in a zip.
+    found.update(p for p in sys.path if p and os.path.exists(p))
     for name in ("UGII_BASE_DIR", "UGII_ROOT_DIR", "UGII_USER_DIR"):
         value = os.environ.get(name)
         if value:
