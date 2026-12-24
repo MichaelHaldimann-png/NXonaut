@@ -5,6 +5,12 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Every drawing is checked at the end, as NX really drew it: `nx_create_part_drawing` and the
+  drawing buttons read the text positions back, centre dimension texts on their lines, move
+  texts that lie over a line, another text, the part, the frame or a table, add sizes nobody
+  gave, look once more and name what is left. `nx_check_drawing` does the same look for
+  drawings made by hand or step by step and gives the moves to make.
+  Acceptance: `drawing/check_drawing`.
 - Fixed: NX could die (access violation) after `nx_run_journal` built a second part while
   another part was displayed. The check for loose sketches opened a sketch of a part NX did
   not display; the part is now displayed for the run, else the check is skipped with a note.

@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `f8d84fc61872eabb56311622b051939074db8185a75eedd8bf19b4f0a3b87db7`.
+Canonical SHA-256 (catalogue evidence): `32cb61ed200e69cc22c7f8b56f25f0ba625f1735a4d0fcfab1d8ae148bb20982`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 280 |
-| Experimental | 22 |
+| Native-tested | 282 |
+| Experimental | 21 |
 
 ## Catalogue tools
 
@@ -27,6 +27,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_capture_studio_views | Native-tested | display | view | v2512: tested; 25 checks in acceptance/display/looks.json |
 | nx_capture_view | Native-tested | display | view | v2406: tested; 65 checks in acceptance/display/natural_args.json; v2512: tested; 9 checks in acceptance/display/camera_fit_uneven.json |
 | nx_check_continuity | Native-tested | inspection | read | v2406: tested; 140 checks in acceptance/inspection/analysis.json |
+| nx_check_drawing | Native-tested | drawing | read | v2512: tested; 8 checks in acceptance/drawing/check_drawing.json |
 | nx_check_drawing_changes | Native-tested | drawing | read | v2406: tested; 30 checks in acceptance/drawing/drawing_compare.json |
 | nx_check_face_continuity | Native-tested | inspection | read | v2406: tested; 61 checks in acceptance/inspection/surface_quality.json |
 | nx_check_interference | Native-tested | inspection | read | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
@@ -111,7 +112,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_offset_emboss | Native-tested | modeling | model | v2406: tested; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_offset_surface | Native-tested | freeform | model | v2406: tested; 41 checks in acceptance/freeform/surface_checks.json |
 | nx_create_part | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
-| nx_create_part_drawing | Experimental | drawing | model | no acceptance evidence: hidden and refused in production |
+| nx_create_part_drawing | Native-tested | drawing | model | v2512: tested; 13 checks in acceptance/drawing/part_drawing_plate.json |
 | nx_create_part_family | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
 | nx_create_part_family_table | Native-tested | drawing | model | v2406: tested; 16 checks in acceptance/drawing/family_table.json |
 | nx_create_part_variants | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |

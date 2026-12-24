@@ -217,3 +217,15 @@ def test_nx_gets_the_top_left_corner_of_each_text():
     assert [r.text for r in placed(flange())[0].radials] == [
         pytest.approx(n * placing.CHAR) for n in (4, 3, 5)
     ]
+
+
+def test_the_title_block_keeps_clear_of_the_centring_mark():
+    rows = layout.title_rows({"title": "shaft", "number": "shaft", "material": "Steel"}, "de")
+    a4, a3 = (297.0, 210.0), (420.0, 297.0)
+    assert layout.title_place(a3, rows) == ([410.0, 10.0], list(layout.TITLE_COLUMNS))
+    at, widths = layout.title_place(a4, rows)
+    assert at == [287.0, 10.0] and 287 - sum(widths) >= 148.5 + 4.5
+    rows[0][1] = "a title too long for the narrow title block of an A4"
+    at, widths = layout.title_place(a4, rows)  # full width, above the mark
+    assert at == [287.0, 17.0] and widths == list(layout.TITLE_COLUMNS)
+    assert layout.title_box(a4)[3] == 10 + 5 * 7 + 7
