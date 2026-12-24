@@ -3308,7 +3308,7 @@ Copy the saved work part and its component files to a new .zip or clone folder. 
 
 **Export FreeCAD file** · effect `file` · NX 2406: untested (refused in production)
 
-Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree. Sketches keep constraints and dimensions; pads, pockets, holes, fillets, chamfers, patterns, mirrors and booleans stay editable. What FreeCAD has no form of comes as the exact body, listed in not_carried. Without FreeCAD on this computer blends and such bodies are left out. Formulas, threads and components are not carried over.
+Export the work part to a new FreeCAD .FCStd file (mm) with its feature tree. Sketches keep constraints and dimensions; pads, pockets, holes, fillets, chamfers, shells, drafts, lofts, sweeps, patterns, mirrors and booleans stay editable. What has no form there comes as the exact body, listed in not_carried. Without FreeCAD on this computer fillets, shells and such bodies are left out. Formulas stay formulas; threads and components are not carried over.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3385,7 +3385,7 @@ No arguments.
 
 **Import FreeCAD file** · effect `model` · NX 2406: untested (refused in production)
 
-Import a FreeCAD .FCStd file into the work part (mm) and rebuild its feature tree. Sketches keep constraints and dimensions; pads, pockets, revolutions, holes, fillets, chamfers, patterns and booleans become NX features. The rest comes in as exact geometry, listed in not_rebuilt; each rebuilt body is compared with FreeCAD's. Formulas, threads and assembly structure are not carried over.
+Import a FreeCAD .FCStd file into the work part (mm) and rebuild its feature tree. Sketches keep constraints and dimensions, formulas and spreadsheet values stay NX expressions; pads, pockets, revolutions, holes, fillets, chamfers, shells, drafts, lofts, pipes, patterns and booleans become NX features. The rest comes in as exact geometry, listed in not_rebuilt; each rebuilt body is compared with FreeCAD's. Threads and assembly structure are not carried over.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

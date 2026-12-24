@@ -5,6 +5,7 @@ returns rows like the real one; the kit tests hold the plans themselves."""
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -15,10 +16,15 @@ from nx_mcp.core import catalogue, kernel
 from nx_mcp.core.errors import NXError
 from nx_mcp.core.tx import Tx
 from nx_mcp.domains.parts_files import freecad
+from tests.kit.kernel import KitServices
 from tests.kit.objects import Body, Edge, Feature, Object
 from tests.unit.parts_files.support import call
 
 FIXTURES = Path(__file__).parents[3] / "acceptance" / "fixtures"
+
+
+MAKERS = ("nx_create_extrude", "nx_create_revolve", "nx_create_loft",
+          "nx_create_sweep_along_guide")  # fmt: skip
 
 
 class Tools:
@@ -58,7 +64,7 @@ class Tools:
         if "sketch" in tool:
             return {"data": {}}
         bodies = [b for b in part.Bodies if getattr(b, "mine", False)]
-        if tool in ("nx_create_extrude", "nx_create_revolve") and "combine" not in args:
+        if tool in MAKERS and "combine" not in args:
             body = Body("NEW")
             body.mine, body.edges = True, [Edge("edge")]
             part.Bodies.append(body)
@@ -132,6 +138,50 @@ def test_one_feature_as_a_tool_body_the_rest_native(nx, root, tools):
     assert len(tools.args_of("nx_create_datum_plane")) == 1
 
 
+@pytest.fixture
+def flat_faces(monkeypatch):
+    """Every body has one flat face per direction the plans ask for."""
+    directions = {}
+
+    def faces(body):
+        plan = freecad.freecad_plan.make(freecad.fcstd.read(FIXTURES / "freecad_shapes.FCStd"))
+        wanted = [f["normal"] for i in plan.items for op in i.ops if op["op"] in ("shell", "draft")
+                  for f in [*op["faces"], *([op["neutral"]] if "neutral" in op else [])]]  # fmt: skip
+        made = [Object(f"face{n}") for n in range(len(wanted))]
+        directions.update({int(f.Tag): d for f, d in zip(made, wanted, strict=True)})
+        for f in made:
+            f.GetBody = lambda: body
+        return made
+
+    monkeypatch.setattr(Body, "GetFaces", faces)
+    monkeypatch.setattr(freecad.readback, "face_frame", lambda tx, f: {
+        "type": freecad.readback.PLANE, "dir": directions[int(f.Tag)]})  # fmt: skip
+
+
+def test_shell_draft_loft_pipe_and_taper_are_nx_features(nx, root, tools, flat_faces):
+    data = call(nx, freecad.nx_import_freecad, path=put(root, "shapes")).data
+    assert [o["result"] for o in data["objects"]] == ["features"] * 4
+    assert not data["not_rebuilt"] and not tools.imports
+    (shell,), (draft,) = tools.args_of("nx_create_shell"), tools.args_of("nx_create_draft")
+    assert (shell["thickness"], shell["outward"], len(shell["remove_faces"])) == (2.0, False, 1)
+    assert draft["angle"] == 5.0 and len(draft["faces"]) == 2
+    assert draft["stationary_face"] not in draft["faces"]
+    loft, bore = tools.args_of("nx_create_loft")
+    assert len(loft["sections"]) == 2 and bore["combine"]["operation"] == "subtract"
+    (pipe,) = tools.args_of("nx_create_sweep_along_guide")
+    assert pipe["section"] != pipe["guide"]
+    assert 4.0 in [round(a.get("draft", 0), 6) for a in tools.args_of("nx_create_extrude")]
+
+
+def test_a_refused_loft_comes_as_exact_solids_and_says_so(nx, root, tools, flat_faces):
+    tools.refuse = lambda tool, args: tool == "nx_create_loft"
+    done = call(nx, freecad.nx_import_freecad, path=put(root, "shapes"), objects=["Funnel"])
+    (row,) = done.data["objects"]
+    assert row["result"] == "mixed" and row["sketches"] == "constrained"
+    assert {n["object"] for n in done.data["not_rebuilt"]} == {"Loft", "Bore"}
+    assert not done.data["dropped_constraints"]
+
+
 def test_refused_sketch_rules_give_features_on_plain_sketches(nx, root, tools):
     tools.refuse = lambda tool, args: tool == "nx_create_sketch_constraints"
     data = call(nx, freecad.nx_import_freecad, path=put(root, "bracket")).data
@@ -178,3 +228,61 @@ def test_refusals_before_nx(nx, root, tools):
     result = call(nx, freecad.nx_import_freecad, path=put(root, "bracket"), objects=["Nope"])
     assert result.error["code"] == "NX_NOT_FOUND" and "Body" in result.error["message"]
     assert not tools.calls
+
+
+@pytest.fixture
+def arithmetic(nx, tools, monkeypatch):
+    """NX's evaluation of a formula: from the expressions and the named dimensions made."""
+
+    def value(text):
+        named = {e.Name: e.RightHandSide for e in nx.session.Parts.Work.Expressions}
+        for args in tools.args_of("nx_create_sketch_dimensions"):
+            named.update({d["name"]: str(d["value"]) for d in args["dimensions"] if "name" in d})
+        words = {w: value(named[w]) for w in re.findall(r"[A-Za-z_]\w*", text) if w in named}
+        return float(eval(text, {"__builtins__": {}}, words))  # noqa: S307 - the test's own text
+
+    monkeypatch.setattr(KitServices, "evaluate_formula",
+                        lambda self, formula, dim, unit, **k: value(formula))  # fmt: skip
+
+
+def formulas(nx, root, **options):
+    return call(nx, freecad.nx_import_freecad, path=put(root, "formulas"), **options)
+
+
+def test_formulas_and_spreadsheet_values_stay_nx_expressions(nx, root, tools, arithmetic):
+    done = formulas(nx, root)
+    made = {e.Name: e.RightHandSide for e in nx.session.Parts.Work.Expressions}
+    assert (made["breite"], made["hoehe"], made["anzahl"]) == ("60", "20", "3")
+    assert made["tiefe"] == "breite*2/3"
+    first, second = tools.args_of("nx_create_sketch_dimensions")
+    assert [d["value"] for d in first["dimensions"]] == ["breite", "tiefe"]
+    # the second sketch's hole follows the first sketch's own dimension
+    assert first["dimensions"][0]["name"] == "Breite_2"
+    assert [d["value"] for d in second["dimensions"]] == [10.0, 10.0, "Breite_2/10"]
+    pad, pocket = tools.args_of("nx_create_extrude")
+    assert pad["end"] == "hoehe" and not isinstance(pocket["end"], str)
+    (pattern,) = tools.args_of("nx_create_pattern")
+    assert pattern["parameters"]["count"] == "anzahl"
+    assert pattern["parameters"]["spacing"] == "(Breite_2/2)/((anzahl)-1+0.0)"
+    assert tools.args_of("nx_create_blend")[0]["radius"] == "breite/12"
+    assert done.data["formulas"] == 7
+    assert any("1 FreeCAD formulas" in w["message"] for w in done.warnings)
+
+
+def test_features_nx_refuses_with_formulas_are_built_with_numbers(nx, root, tools, arithmetic):
+    tools.refuse = lambda tool, args: tool == "nx_create_blend" and args["radius"] != 5.0
+    (row,) = (data := formulas(nx, root).data)["objects"]
+    assert (row["result"], row["sketches"]) == ("features", "constrained")
+    assert data["formulas"] == 0
+
+
+@pytest.mark.parametrize("nx_says", ["another_value", "no"])
+def test_a_formula_nx_works_out_differently_stays_a_number(nx, root, tools, monkeypatch, nx_says):
+    def evaluate(*args, **options):
+        if nx_says == "no":
+            raise NXError("NX_INVALID_FORMULA", "not a formula")
+        return 1.0
+
+    monkeypatch.setattr(KitServices, "evaluate_formula", evaluate)
+    assert formulas(nx, root).data["formulas"] == 0
+    assert tools.args_of("nx_create_extrude")[0]["end"] == 20.0

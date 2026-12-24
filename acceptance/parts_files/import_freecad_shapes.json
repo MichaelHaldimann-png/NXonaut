@@ -1,0 +1,9 @@
+{
+  "covers": {"nx_import_freecad": []},
+  "fixture": "fixtures/freecad_shapes.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "intent": "A drafted and shelled housing, a loft with a lofted bore, a pipe along a bent path, a tapered pad with a quarter turn", "args": {"path": "$fixture"}, "expect": {"mutation_outcome": "committed", "data.objects": {"count": 4}, "data.not_rebuilt": {"count": 0}, "data.objects.0.volume": {"close": 11568.3262, "tol": 1.2}, "data.objects.1.volume": {"close": 25894.3955, "tol": 2.6}, "data.objects.2.volume": {"close": 4451.6089, "tol": 0.5}}}
+  ]
+}

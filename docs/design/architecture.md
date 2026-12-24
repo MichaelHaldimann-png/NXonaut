@@ -38,7 +38,8 @@ core/          NX-free: types, validate, catalogue, summary, errors, kernel, tx,
 kit/           shared NX helpers: geom, args, units, builders, select, sketch, drawing, explode,
                expr, readback, result, analysis_objects, bodies, brep, brep_step, capture,
                curve, deform, display, facts, fcstd, features, files, freecad_app,
-               freecad_constraints, freecad_plan, freecad_read,
+               freecad_constraints, freecad_expressions, freecad_form, freecad_formula,
+               freecad_plan, freecad_read,
                freecad_sketch, freecad_write, kinematics, licenses, massprops, measure,
                model, parts, pose, positioning, records, selftest, snapshots, surface,
                switching
@@ -318,8 +319,8 @@ sketch, `fc:88` face, `e:90` edge, `d:7` datum, `o:5` component).
 | `deform` | Deformed components: `definition(part)` (the part's deformable definition), `ranges` (the min/max recorded with it), `deformation(tx, asm, c)`, `bodies_of(tx, c)` (the assembly bodies a deformation made), `out_of_range`/`range_messages(tx, asm)` (deformed values outside their range, as rows or warning texts for `nx_update_model`, `nx_update_assembly` and `nx_check_model`) |
 | `display` | Display state of the displayed part: `shown_part`, `model_view`, `camera`/`set_camera`, styles, appearance, datums, dynamic sections, and the `Snapshots` behind `restore_id` |
 | `facts` | `edge(tx, edge)` (line/arc data), `face_point(tx, face)` (a point inside a trimmed face), `on_object` |
-| `fcstd`, `freecad_sketch`, `freecad_plan` | NX-free: a FreeCAD file's objects (`fcstd.read`: size limits, no entities, nothing executed), a sketch as NX sketch items (`convert`) and the document as ordered modelling steps (`make`) for `nx_import_freecad` |
-| `freecad_read`, `freecad_constraints`, `freecad_write` | The way back, for `nx_export_freecad`: the work part's timeline as steps (`Reader(tx).run()`, from edit builders destroyed uncommitted), a sketch's rules as FreeCAD constraints without a redundant one (`back`, NX-free), and the steps as a FreeCAD document (`document`, NX-free, no FreeCAD needed) |
+| `fcstd`, `freecad_sketch`, `freecad_form`, `freecad_formula`, `freecad_plan` | NX-free: a FreeCAD file's objects (`fcstd.read`: size limits, no entities, nothing executed), a sketch as NX sketch items (`convert`), tapers, flat faces and paths read from saved shapes, formulas and spreadsheet cells in NX's words (`Book.of`, checked against the saved value) and the document as ordered modelling steps (`make`) for `nx_import_freecad` |
+| `freecad_read`, `freecad_constraints`, `freecad_expressions`, `freecad_write` | The way back, for `nx_export_freecad`: the work part's timeline as steps (`Reader(tx).run()`, from edit builders destroyed uncommitted), a sketch's rules as FreeCAD constraints without a redundant one (`back`, NX-free), NX formulas as FreeCAD expressions and spreadsheet cells (`Book.tie`, NX-free), and the steps as a FreeCAD document (`document`, NX-free, no FreeCAD needed) |
 | `freecad_app` | An installed FreeCAD, run without a window on a file NXonaut wrote (`find`, `finish`; `NXONAUT_FREECAD` names another one); `nx_mcp/freecad_finish.py` is the fixed script it runs: edge numbers of blends, fixed bodies, recompute, comparison with NX |
 | `features` | The feature timeline as the Part Navigator shows it (`timeline`, `internal`) and each feature's state (`states`) |
 | `files` | Workspace files: `metadata(path, root)` (`{path, size, sha256}`), `write_new`, `temp_path`, `png_size` |
@@ -1305,12 +1306,12 @@ caps in the test, never the table:
 |---|---|---|
 | `agent` profile listing (4 gateways + 14 core tools; paid every turn) | 18,820 + 15 per domain = 19,000 (12 domains) | 18,444 (about 4.9K tokens) |
 | `agent` server instructions (once per session) | 1,800 | 1,797 |
-| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,192.9 over 306 tools (365,017, about 96.1K tokens) |
+| Full listing (name + description + input schema, call keys included) | mean 1,265 per listed tool | mean 1,193.3 over 306 tools (365,139, about 96.1K tokens) |
 | Tool definition (name + description + input schema, no call keys) | each 1,600; 3,000 for unions | max 1,599 (209 plain tools), 2,999 (90 unions) |
 | Tool definition drift (75th percentile per kind) | plain 1,050, union 1,860 | plain 1,050, union 1,827.5 |
 | `nx_find_tools` page (26 realistic queries) | row 170; rest of the page 400; 90th percentile page 1,640 | row max 163, rest max 345, 90th percentile 1,447.5 (max 1,791) |
 | `nx_find_tools` domain overview (empty query, one row per domain) | row 140; rest 375; no total | row max 125, rest 308 (1,533 in all) |
-| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.5 |
+| `nx_get_tool_schemas` entry, over the tool's definition | each 250; mean 85 | max 246, mean 57.7 |
 | Typical modeling task (overview, 3 searches, 4 schemas in one fetch) | 13,650 | 13,531 (about 3.6K tokens) |
 
 <!-- END budget table -->

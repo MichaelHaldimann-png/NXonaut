@@ -1,0 +1,11 @@
+{
+  "covers": {"nx_export_freecad": []},
+  "fixture": "fixtures/freecad_formulas.FCStd",
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm", "display": true}},
+    {"call": "nx_import_freecad", "setup": true, "args": {"path": "$fixture"}},
+    {"call": "nx_export_freecad", "intent": "Two sketch sizes, the height, the bore, the pattern's count and spacing and the rounding stay tied to their formulas", "args": {"path": "$run/fc/formulas.FCStd", "freecad": "off"}, "expect": {"data.formulas": 7, "data.dropped_constraints": {"count": 0}, "data.checked": false}},
+    {"call": "nx_check_model", "intent": "The part is as it was", "args": {}, "expect": {"data.valid": true}}
+  ]
+}
