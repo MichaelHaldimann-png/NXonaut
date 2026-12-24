@@ -340,3 +340,38 @@ def test_a_callout_right_on_its_leader_is_named():
     assert len(own()) == 1
     at[0] = 175.3
     assert own() == []
+
+
+def test_a_leader_over_a_text_is_named():
+    nx, _view, _edges, _length, _add = sheet_nx()
+    dim_box, texts = nx.uf.Drf.AskAnnotationTextBox, {}
+
+    def mark(kind, x, y):
+        obj = type(kind, (Object,), {})(kind)
+        obj.AnnotationOrigin, obj.OwningPart, obj.IsOccurrence = point(x, y, 0.0), nx.part, False
+        obj.GetText = lambda: ["ground"]
+        texts[int(obj.Tag)] = ([x, y, 0.0], 12.0, 4.0)
+        return obj
+
+    seat = mark("DraftingSurfaceFinishSymbol", 60, 60)
+    other = mark("DraftingSurfaceFinishSymbol", 20, 40)
+    sheet = next(iter(nx.part.DrawingSheets))
+    sheet.View.AskVisibleObjects = lambda: [*nx.part.Dimensions, seat, other]
+    nx.uf.Drf.AskAnnotationTextBox = lambda tag: texts.get(int(tag)) or dim_box(tag)
+    ends = [32.0, 38.0, 90.0, 70.0]  # the leader of ``other``: through the text of ``seat``
+
+    def data(tag, mask, cycle, ann):
+        if cycle == 0 and int(tag) == int(other.Tag):
+            return (1, ann, 1, 5, 1, [0, 0], 0.0)
+        return (0, ann, 0, 0, 0, [0, 0], 0.0)
+
+    nx.uf.Drf.AskAnnData = data
+    nx.uf.Drf.AskAnnLineSegEnds = lambda i, ann: (ann, ends)
+
+    def covered():
+        faults = run(nx, "nx_check_drawing").data["faults"]
+        return [len(f["by"]) for f in faults if f["kind"] == "covered" and f["text"] == "ground"]
+
+    assert covered() == [1]
+    ends[3] = 30.0
+    assert covered() == []

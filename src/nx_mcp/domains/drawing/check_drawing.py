@@ -266,6 +266,7 @@ class Sheet:
             self.tx.ref(obj, "annotation")["id"], words[:40], center,
             text[2] - text[0], text[3] - text[1],
             origin=self.sh.to_sheet(obj.AnnotationOrigin), note=type(obj).__name__ == "Note",
+            lines=self._lines(obj),
         ))  # fmt: skip
 
     def _measured(self, obj, value: float) -> tuple[int | None, list[tuple[Any, dict]]]:

@@ -325,6 +325,7 @@ def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
         run.marks.append({"id": ref, "kind": mark.kind,
                           "surface": symbols.name(run.inputs["surfaces"][mark.surface])})  # fmt: skip
         yield from _settle(ref, origin, made.get("box"), placed.box, title)
+        symbols.grown(placed, made.get("box"))
     run.taken += [p.box for rows in used.values() for p in rows]
     run.say("Functional surfaces: "
             + counted(len(run.marks) - before, "symbol or frame", "symbols and frames"))  # fmt: skip

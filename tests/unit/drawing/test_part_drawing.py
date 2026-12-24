@@ -7,7 +7,7 @@ import pytest
 from nx_mcp.core import catalogue
 from nx_mcp.core.errors import NXError
 from nx_mcp.core.tx import Tx
-from nx_mcp.domains.drawing import common, layout, placing, recipe
+from nx_mcp.domains.drawing import common, layout, marks, placing, recipe
 from nx_mcp.kit import drawing
 from tests.kit import run
 from tests.unit.drawing.fakes import arc_edge, drawing_nx, install_eval, make_view
@@ -419,6 +419,13 @@ def test_surfaces_get_their_symbols_datums_and_frames(monkeypatch):
     a, b = nx.face().ref, nx.face().ref
     tools = Marking(monkeypatch)
     edges = tools.nx_list_view_edges
+    placed, real = [], marks.place
+
+    def place(*args):
+        placed.append(real(*args))
+        return placed[-1]
+
+    monkeypatch.setattr(marks, "place", place)
 
     def with_faces(args):
         data, spans = edges(args), {a: (0, 1), b: (4, 5)}  # rows of SHAFT at its ends
@@ -435,7 +442,11 @@ def test_surfaces_get_their_symbols_datums_and_frames(monkeypatch):
     gdt, finish = tools.made("nx_create_gdt"), tools.made("nx_create_drawing_symbol")
     assert [g["letter"] for g in gdt[:2]] == ["A", "B"]  # before the frame that names them
     frame = gdt[2]["frame"]
-    assert frame["datums"] == ["A-B"]
+    assert frame["datums"] == ["A-B"] and frame["comma"]  # 0,02, as the dimensions
+    for one in placed:  # no leader runs through the text of another mark
+        assert not any(
+            placing.crosses(one.arrow, one.stub, other.box) for other in placed if other is not one
+        )
     assert gdt[2]["object"] == "fa:2"
     assert [(s["roughness_ra"], s.get("process")) for s in finish] == [
         ("0,8", "ground"), ("0,8", "ground"), ("1,6", None), ("3,2", None)]  # fmt: skip

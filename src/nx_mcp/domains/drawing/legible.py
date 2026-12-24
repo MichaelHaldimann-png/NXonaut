@@ -54,7 +54,7 @@ class Label:
     pivot: Point | None = None  # the circle's centre of a radius, diameter or callout
     level: bool = False  # a callout: its text stays level wherever the leader goes
     note: bool = False
-    lines: list[Segment] = field(default_factory=list)  # of an annotation that stays put
+    lines: list[Segment] = field(default_factory=list)  # its leader and frame
 
     def box(self, grow: float = 0.0) -> list[float]:
         """The text in its own directions, about its centre."""

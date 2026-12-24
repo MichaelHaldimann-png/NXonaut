@@ -149,7 +149,9 @@ def _marks(want, index, view, targets, comma) -> list[Mark]:
         width = 13 + (len(text) + bool(frame.get("zone"))) * CHAR
         width += sum(4 + len(d) * CHAR for d in frame.get("datums") or [])
         out.append(Mark("frame", index, view, "nx_create_gdt",
-                        {"view": view, "kind": "view_fcf", "frame": frame}, targets, width, 7.0,
+                        {"view": view, "kind": "view_fcf",
+                         "frame": {**frame, "comma": True} if comma else frame},
+                        targets, width, 7.0,
                         used_letters(frame)))  # fmt: skip
     return out
 
@@ -251,6 +253,21 @@ def _steep(target: Target, arrow, stub) -> bool:
     return (way[0] * target.out[0] + way[1] * target.out[1]) / size >= 0.35
 
 
+def _near(box: Sequence[float]) -> list[float]:
+    """``box`` with the air a leader keeps from it."""
+    return [box[0] - 1.0, box[1] - 1.0, box[2] + 1.0, box[3] + 1.0]
+
+
+def grown(placed: Placed, got: Sequence[float] | None) -> None:
+    """Take the size NX drew when it is larger than planned: the next marks keep clear."""
+    if got:
+        for i in (0, 1):
+            more = ((got[i + 2] - got[i]) - (placed.box[i + 2] - placed.box[i])) / 2
+            if more > 0:
+                placed.box[i] -= more
+                placed.box[i + 2] += more
+
+
 def place(
     mark: Mark, outline: Sequence[float], edges: Sequence[tuple], taken: Sequence[Sequence[float]],
     used: Sequence[Placed], area: Sequence[float],
@@ -291,12 +308,12 @@ def place(
                for i in (0, 1)]  # fmt: skip
         edge = [x if stub[0] < x else x + w, stub[1]]
         cost += 20.0 * sum(placing.crosses(end, stub, t) for t in taken)
-        cost += 40.0 * sum(placing.crosses(end, stub, u.box) for u in used)
+        # Over a text only when no spot within reach is free of it.
+        cost += 4 * REACH * sum(placing.crosses(end, stub, _near(u.box)) for u in used)
         cost += 12.0 * sum(placing._cut(end, stub, a, b) for a, b in edges)
         cost += 60.0 * sum(placing._cut(end, stub, u.arrow, u.stub) for u in used)
-        cost += 60.0 * sum(placing.crosses(u.arrow, u.stub, [min(edge[0], stub[0], x), y,
-                                                             max(edge[0], stub[0], x + w), y + h])
-                           for u in used)  # fmt: skip
+        whole = _near([min(edge[0], stub[0], x), y, max(edge[0], stub[0], x + w), y + h])
+        cost += 4 * REACH * sum(placing.crosses(u.arrow, u.stub, whole) for u in used)
         if best is None or cost < best[0]:
             best = (cost, Placed(target, box, arrow, stub))
     return best[1] if best else None

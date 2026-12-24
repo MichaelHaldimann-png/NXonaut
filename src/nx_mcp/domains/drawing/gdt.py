@@ -137,6 +137,7 @@ class FrameSpec(_Frame, total=False):
     projected_height: Length
     tangent_plane: bool
     free_state: bool
+    comma: Annotated[bool, Doc("Write 0,02, as the sheet's dimensions")]
 
 
 forbid_extra(FrameSpec)
@@ -286,7 +287,8 @@ def _configure_frame(tx, b, frame, letters):
     b.Characteristic = getattr(fcf.FcfCharacteristic, CHARACTERISTICS[frame["characteristic"]])
     b.FrameStyle = fcf.FcfFrameStyle.SingleFrame
     row = b.FeatureControlFrameDataList.FindItem(0)
-    row.ToleranceValue = repr(float(frame["tolerance"]))
+    shown = repr(float(frame["tolerance"]))
+    row.ToleranceValue = shown.replace(".", ",") if frame.get("comma") else shown
     row.MaterialModifier = getattr(
         data.ToleranceMaterialModifier, MATERIAL[frame.get("material", "none")]
     )
@@ -536,7 +538,7 @@ def _read_frame(tx, reader):
         "characteristic": _key(
             reader.Characteristic, A.FeatureControlFrameBuilder.FcfCharacteristic, CHARACTERISTICS
         ),
-        "tolerance": float(str(row.ToleranceValue)),
+        "tolerance": float(str(row.ToleranceValue).replace(",", ".")),
         "material": _key(row.MaterialModifier, data.ToleranceMaterialModifier, MATERIAL),
         "zone": _key(row.ZoneShape, data.ToleranceZoneShape, ZONES),
         "datums": letters,
