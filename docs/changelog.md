@@ -2,8 +2,7 @@
 
 ## 1.5.0 (unreleased)
 
-Not yet run on live NX: new tools stay hidden until their acceptance scenarios have run on
-live NX.
+Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
 - Built-in recipes for `nx_run_journal`: `snippet` `shaft`, `plate` (hole grid or positions,
@@ -33,32 +32,38 @@ live NX.
 - `nx_import_freecad`: a FreeCAD `.FCStd` file comes into the work part with its feature
   tree. Sketches keep their constraints, dimensions and dimension names; pads, pockets,
   extrusions, revolutions, grooves, holes, fillets, chamfers, linear and polar patterns,
-  mirrors, primitives and booleans become NX features. A feature without an NX form here (a
-  loft, a sweep, a tapered pad) comes in as its exact solid, united or subtracted at its
-  place in the tree, and is listed with the reason. Each rebuilt body is compared with
-  FreeCAD's; one that differs, or that NX refuses, comes in as exact geometry instead.
-  Links, imported shapes and hidden objects are handled; formulas and spreadsheets (their
-  values come over), threads, colours and assembly structure are not. FreeCAD is not
-  needed: the file (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is
-  executed. Acceptance:
-  `parts_files/import_freecad*`.
+  mirrors, primitives and booleans become NX features, and so do shells, drafts, lofts,
+  pipes, tapered pads and part turns. Spreadsheet values and formulas stay NX expressions
+  where NX gives FreeCAD's value, so changing one changes the part. A feature without an
+  NX form here (a helix, a pipe with a turning section) comes in as its exact solid,
+  united or subtracted at its place in the tree, and is listed with the reason. Each
+  rebuilt body is compared with FreeCAD's; one that differs, or that NX refuses, comes in
+  as exact geometry instead. Links, imported shapes and hidden objects are handled;
+  threads, colours and assembly structure are not. FreeCAD is not needed: the file
+  (checked with 0.21, 1.0 and 26.3) is read directly, nothing in it is executed.
+  Acceptance: `parts_files/import_freecad*`.
 - `nx_export_freecad`: the work part as a native FreeCAD `.FCStd` file with its feature
   tree, no STEP in between. Sketches keep their constraints, driving dimensions and own
-  dimension names; extrudes, revolves, holes, blends, symmetric chamfers, linear and circular
-  patterns, feature mirrors and booleans stay editable. NXonaut writes the file itself. An
-  installed FreeCAD (found on its own, or named by `NXONAUT_FREECAD`) is then run without a
-  window to find the edges of blends and chamfers, to add bodies NX built with features
-  FreeCAD has no form of here (sweeps, lofts, shells, drafts) as exact geometry, and to
-  compare every body with NX's; a body that differs gets NX's exact one beside it. Without
-  FreeCAD those are left out and listed. Formulas (their values come over), threads, colours
-  and components are not carried over. Files written this way were opened and computed in
-  FreeCAD 0.21, 1.0 and 26.3; reading from a real NX part is untested. Acceptance:
-  `parts_files/export_freecad*`.
+  dimension names; extrudes (also tapered), revolves, holes, blends, symmetric chamfers,
+  shells, drafts, lofts, sweeps along a guide, linear and circular patterns, feature
+  mirrors and booleans stay editable. NXonaut writes the file itself. An installed FreeCAD
+  (found on its own, or named by `NXONAUT_FREECAD`) is then run without a window to find
+  the edges of blends and chamfers and the faces of shells and drafts, to add bodies NX
+  built with features FreeCAD has no form of here (surfaces, variable blends) as exact
+  geometry, and to compare every body with NX's; a body that differs gets NX's exact one
+  beside it. Without FreeCAD those are left out and listed. Expressions that drive
+  features and sketch dimensions go into a spreadsheet and keep driving them. Threads,
+  colours and components are not carried over. Files written this way were opened and
+  computed in FreeCAD 0.21, 1.0 and 26.3; reading from a real NX part is untested.
+  Acceptance: `parts_files/export_freecad*`.
 - `nx_convert_files`: converts CAD files, or a whole folder with its subfolders, to one
-  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence), STL
-  and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG and .prt (STL and DXF/DWG
-  sources only become .prt). Originals are never changed or overwritten, an output that
-  exists is skipped, and a file that fails is listed with its error while the others go on.
+  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence),
+  FreeCAD, STL and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG, FreeCAD and
+  .prt (STL and DXF/DWG sources only become .prt). FreeCAD to .prt keeps the feature tree;
+  bodies without features need an installed FreeCAD to become a .FCStd. Originals are never
+  changed or overwritten, an output that exists is skipped, and a file that fails is listed
+  with its error while the others go on.
+  Run on live NX 2512, FreeCAD files apart.
 - Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
   without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
   folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
@@ -78,6 +83,12 @@ live NX.
 - Diameters of shafts and other turned parts seen from the side: `nx_create_drawing_dimension`
   kind `diameter` takes the circular end edge of a step, `nx_list_view_edges` names the
   step's diameter, and the drawing buttons use both.
+- The one-click and one-call drawing: dimension texts, lines, views and frame keep clear of
+  each other and the views stand in the middle of the free sheet; holes on a pitch circle get
+  its diameter instead of positions; threaded holes get their thread size; centre marks,
+  pitch circles and shaft axes are drawn; the picture shows no hidden edges.
+- `nx_create_centerline` `between_edges` takes the two end circles of a shaft seen from the
+  side; `nx_list_view_edges` marks the rims of threaded holes (`threaded`).
 - Design rule `workflow/recipe_drawing`: fits come from what a surface is for; the agent
   asks when that is unclear.
 - `nx_create_fasteners`: bolts parts together in one call. From one hole face it follows the
@@ -85,8 +96,8 @@ live NX.
   screw (ISO 4762 or ISO 4017), washers (ISO 7089), nut (ISO 4032) and length, models
   missing parts parametrically beside the assembly, places and constrains them.
   `equal_holes` fills a whole hole pattern; `insert: false` only shows the choice. Threads
-  are not modelled. Tested on the simulated NX only: hidden until its acceptance scenario
-  (`assembly/fasteners`) has run on live NX.
+  are not modelled. Acceptance: `assembly/fasteners`, run on
+  live NX 2512.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
@@ -95,10 +106,12 @@ live NX.
   bends of one radius, so the smallest bend the cable allows is kept; when there is no room
   it says where and which radius would fit. Gives the cut length and every
   solid of the assembly the cable touches, runs through or passes nearer than `clearance`.
-  Plain modelling, no NX Routing licence. Listed once its acceptance scenario
-  (`modeling/cable`) has run on live NX.
+  Plain modelling, no NX Routing licence. Acceptance: `modeling/cable`,
+  run on live NX 2512.
 
 **Fixed**
+- Undoing a call by deletion was refused in parts whose template carries NX's automatic mass
+  properties: NX replaces its own `MassProp*` expressions whenever a solid changes.
 - `nx_run_journal` failed on every call in NX 2512, whose embedded Python has no
   `os.__file__`. The script tools (`nx_run_journal`, `nx_save_snippet`) have now passed on
   live NX 2512 and are offered; turn scripts off with `NXONAUT_ALLOW_SCRIPTS=0`.

@@ -66,7 +66,7 @@ class _Steps:
                           placement={"principal": "xy", "origin": [0, 0, z]}) + ".data.sketch"  # fmt: skip
         made = self.add("nx_create_sketch_curves", sketch=sketch, construction=helper,
                         curves=[{"type": "circle", "center": [0, 0], "diameter": circle}])  # fmt: skip
-        ref = made + ".data.curves.0"
+        ref = made + ".data.curves.0.curve"
         return sketch, ref, {"kind": "diameter", "first": ref, "value": formula}
 
     def hexagon(self, name: str, z: float, flats: float, formula: str, bore=None) -> str:
@@ -79,7 +79,7 @@ class _Steps:
         points = [[half, 0], [quarter, y], [-quarter, y], [-half, 0], [-quarter, -y], [quarter, -y]]
         made = self.add("nx_create_sketch_curves", sketch=sketch, curves=[
             {"type": "polyline", "points": points, "closed": True}])  # fmt: skip
-        line = [f"{made}.data.curves.{i}" for i in range(6)]
+        line = [f"{made}.data.curves.{i}.curve" for i in range(6)]
         dims = [size]
         for i in range(6):
             part = HALF_E if i in (0, 3) else QUARTER_E

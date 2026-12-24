@@ -11,7 +11,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-from nx_mcp.domains.drawing import auto_dimensions, view_plan
+from nx_mcp.domains.drawing import placing, view_plan
 from nx_mcp.domains.drawing.sheets import SIZES
 
 GAP = view_plan.GAP_MM  # between views and to the frame: room for dimensions
@@ -20,9 +20,10 @@ BINDING = 20.0  # filing margin on the left
 TITLE_WIDTH, TITLE_HEIGHT = view_plan.TITLE_BLOCK_MM
 TITLE_COLUMNS = (25.0, 65.0, 30.0, 60.0)
 TITLE_ROW = 7.0
+TITLE_ROWS = 5
+VIEW_MARGIN = 14.0  # a view border stands out of its geometry
+INSIDE = 6.0  # from the frame: its centring marks reach 5 mm in
 SAME = 0.5  # mm: view centres closer than this along an axis are aligned
-MAX_POINTS = auto_dimensions.MAX_POINTS
-MAX_TURNED = 20  # diameters of one side view
 SAME_SIZE = 1e-3  # part units: a wanted tolerance names a size to this accuracy
 
 CAPTIONS = {
@@ -82,32 +83,40 @@ def drawing_layout(low, high) -> dict[str, Any]:
     }
 
 
-def _overlap(a, b) -> bool:
-    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-
-
 def pictorial(layout: dict, taken: Sequence[Sequence[float]]) -> tuple[list[float], float] | None:
     """Centre and scale of the small isometric view: the free place nearest the top right,
     at the largest scale at least one step under the drawing's; None when no place is free.
-    ``taken`` are the borders of the views on the sheet; each keeps room for dimensions."""
+    ``taken``: what is on the sheet (views, dimensions)."""
     x, y, z = layout["extents"]
-    width, height = layout["size"]
-    blocked = [(b[0] - 5, b[1] - 5, b[2] + GAP, b[3] + GAP) for b in taken]
-    blocked.append((width - FRAME - TITLE_WIDTH, 0.0, width, FRAME + TITLE_HEIGHT))
     for scale in (s for s in view_plan.SCALES if s < layout["scale"]):
-        w = (x + y) * math.sqrt(0.5) * scale + 10
-        h = ((x + y) * math.sqrt(1 / 6) + z * math.sqrt(2 / 3)) * scale + 10
-        if min(w, h) < 25:
+        w = (x + y) * math.sqrt(0.5) * scale + VIEW_MARGIN
+        h = ((x + y) * math.sqrt(1 / 6) + z * math.sqrt(2 / 3)) * scale + VIEW_MARGIN
+        if min(w, h) < 15 + VIEW_MARGIN:
             return None  # too small to show anything
-        top = height - FRAME - 10
-        while top - h >= FRAME:
-            right = width - FRAME - 5
-            while right - w >= BINDING:
-                box = (right - w, top - h, right, top)
-                if not any(_overlap(box, b) for b in blocked):
-                    return [round(right - w / 2, 3), round(top - h / 2, 3)], scale
-                right -= 10
-            top -= 10
+        place = free_place(layout["size"], taken, w, h)
+        if place is not None:
+            return place, scale
+    return None
+
+
+def title_box(size: Sequence[float]) -> list[float]:
+    """The room of a title block of :func:`title_rows`."""
+    return [size[0] - FRAME - TITLE_WIDTH, 0.0, size[0], FRAME + TITLE_ROWS * TITLE_ROW]
+
+
+def free_place(
+    size: Sequence[float], taken: Sequence[Sequence[float]], w: float, h: float, low: bool = False
+) -> list[float] | None:
+    """Centre of a free ``w`` x ``h`` rectangle inside the frame, nearest the top right
+    corner (``low``: the bottom left one); None when there is none."""
+    blocked = [(b[0] - 4, b[1] - 4, b[2] + 4, b[3] + 4) for b in [*taken, title_box(size)]]
+    x0, y0 = BINDING + INSIDE + w / 2, FRAME + INSIDE + h / 2
+    x1, y1 = size[0] - FRAME - INSIDE - w / 2, size[1] - FRAME - INSIDE - h / 2
+    for i in range(int((y1 - y0) // 5) + 1 if y1 >= y0 else 0):
+        for j in range(int((x1 - x0) // 5) + 1 if x1 >= x0 else 0):
+            point = [x0 + 5 * j, y0 + 5 * i] if low else [x1 - 5 * j, y1 - 5 * i]
+            if not any(placing.overlap(placing.around(point, w, h), b) for b in blocked):
+                return [round(v, 3) for v in point]
     return None
 
 
@@ -159,79 +168,39 @@ def axes_of(views: list[dict], main: dict | None = None) -> dict[str, tuple[bool
     return out
 
 
-def _diameter_key(diameter) -> float:
-    return round(float(diameter), 4)
-
-
 def face_on_diameters(edges: list[dict]) -> set[float]:
     """The diameters of the full circles among nx_list_view_edges rows."""
-    return {
-        _diameter_key(2 * e["radius"])
-        for e in edges
-        if e["type"] == "circle" and "radius" in e and math.dist(e["start"], e["end"]) <= 1e-6
-    }
+    return {round(2 * e["radius"], 4) for e in edges if placing.closed(e) and "radius" in e}
 
 
-def turned_edges(edges: list[dict], faced=frozenset()) -> list[dict]:
-    """One edge per outside cylinder drawn from the side (rows with ``diameter`` and
-    ``face``), smallest diameter first so the dimension lines of larger ones lie further
-    out. Of a cylinder's two ends the one farther from the view's middle is taken: its
-    dimension goes to that side. ``faced``: diameters another view gives."""
-    rows = [e for e in edges if "diameter" in e and _diameter_key(e["diameter"]) not in faced]
-    if not rows:
-        return []
-    middle = [
-        (min(e["center"][i] for e in rows) + max(e["center"][i] for e in rows)) / 2 for i in (0, 1)
-    ]
-    ends: dict[str, dict] = {}
-    for edge in rows:
-        found = ends.get(edge["face"])
-        if found is None or math.dist(edge["center"], middle) > math.dist(found["center"], middle):
-            ends[edge["face"]] = edge
-    return sorted(ends.values(), key=lambda e: (e["diameter"], e["center"]))
-
-
-def dimension_calls(
-    view: str, edges: list[dict], axes=(True, True), faced=frozenset()
-) -> list[dict]:
-    """``nx_create_drawing_dimension`` arguments for one view: positions as baseline sets
-    from the left and bottom edge, a diameter per hole size (``count`` holes) and a radius
-    per arc size. ``edges`` are nx_list_view_edges rows. A view that shows holes face on
-    gets both axes: only it can place them. Outside cylinders seen from the side get their
-    diameter (``feature`` shaft) unless it is in ``faced`` (:func:`face_on_diameters`)."""
-    rows = []
-    for edge in edges:
-        found = dict(edge)
-        if found["type"] == "circle":
-            found["closed"] = math.dist(edge["start"], edge["end"]) <= 1e-6
-        rows.append((edge["id"], found))
-    todo = auto_dimensions.plan(rows, auto_dimensions.ALL_PARTS)
-    if todo["holes"]:
-        axes = (True, True)
-    out: list[dict] = []
-    for points, wanted, direction in (
-        (todo["x"], axes[0], "horizontal"),
-        (todo["y"], axes[1], "vertical"),
-    ):
-        refs = [p[0] for p in points[:MAX_POINTS]]
-        if not wanted or len(refs) < 2:
-            continue
-        if len(refs) == 2:
-            call = {"kind": "linear", "first": refs[0], "second": refs[1],
-                    "orientation": direction}  # fmt: skip
-        else:
-            call = {"kind": "baseline", "datum": refs[0], "objects": refs[1:],
-                    "direction": direction}  # fmt: skip
-        out.append({"arguments": {"view": view, **call}, "left_out": len(points) - len(refs)})
-    for kind, found in (("diameter", todo["holes"]), ("radius", todo["radii"])):
-        for ref, _radius, count in found:
-            out.append({"arguments": {"view": view, "kind": kind, "first": ref}, "count": count})
-    turned = turned_edges(edges, faced)
-    for i, edge in enumerate(turned[:MAX_TURNED]):
-        call = {"view": view, "kind": "diameter", "first": edge["id"]}
-        rest = len(turned) - MAX_TURNED if i == 0 else 0
-        out.append({"arguments": call, "feature": "shaft", "left_out": max(0, rest)})
+def neighbours(views: list[dict]) -> dict[str, list[str]]:
+    """``{view id: sides}`` where another view in line with it stands."""
+    out: dict[str, list[str]] = {}
+    for view in views:
+        cx, cy = view["details"]["center"]
+        sides = out.setdefault(view["id"], [])
+        for other in views:
+            x, y = other["details"]["center"]
+            if other is view:
+                continue
+            if abs(x - cx) <= SAME:
+                sides.append("top" if y > cy else "bottom")
+            elif abs(y - cy) <= SAME:
+                sides.append("right" if x > cx else "left")
     return out
+
+
+def free_areas(size: Sequence[float]) -> list[list[float]]:
+    """Where views may stand on a sheet with the title block of :func:`title_rows`: above
+    it over the full width, or beside it over the full height. Clear of the frame's
+    centring marks."""
+    width, height = size
+    left, low, right, high = (BINDING + INSIDE, FRAME + INSIDE, width - FRAME - INSIDE,
+                              height - FRAME - INSIDE)  # fmt: skip
+    return [
+        [left, FRAME + TITLE_ROWS * TITLE_ROW + INSIDE, right, high],
+        [left, low, width - FRAME - TITLE_WIDTH - INSIDE, high],
+    ]
 
 
 # ---- tolerances ------------------------------------------------------------------------------
@@ -247,14 +216,23 @@ def tolerance_name(want: dict) -> str:
     return f"{size} {want['upper']:+g}/{want['lower']:+g}"
 
 
-def tolerance_of(want: dict) -> dict:
+def tolerance_of(want: dict, display: str = "") -> dict:
     """The ``tolerance`` of nx_edit_dimension for a wanted one."""
     if want.get("fit"):
         side = "hole" if want["fit"][0].isupper() else "shaft"
-        return {"type": "fit", side: want["fit"], "display": "symbol_and_deviations"}
+        return {"type": "fit", side: want["fit"], "display": display or "symbol_and_deviations"}
     if "lower" not in want:
         return {"type": "symmetric", "upper": want["upper"]}
     return {"type": "bilateral", "upper": want["upper"], "lower": want["lower"]}
+
+
+def deviation_text(want: dict, held: dict) -> str:
+    """``<O>20 k6  +0.015 / +0.002`` from the tolerance NX read back; "" when it has none."""
+    keys = ("upper", "lower") if want["fit"][0].isupper() else ("shaft_upper", "shaft_lower")
+    if any(held.get(k) is None for k in keys):
+        return ""
+    upper, lower = (f"{held[k]:+.3f}" if abs(held[k]) > 5e-7 else "0" for k in keys)
+    return f"<O>{want['diameter']:g} {want['fit']}  {upper} / {lower}"
 
 
 def toleranced(dimensions: list[dict], want: dict) -> tuple[list[dict], str]:

@@ -13,7 +13,7 @@ import pytest
 
 from nx_mcp.domains.parts_files import freecad_export
 from nx_mcp.kit import fcstd, freecad_app, freecad_read
-from tests.kit.objects import Body, Feature
+from tests.kit.objects import Body, Expression, Feature
 from tests.unit.parts_files.support import call
 from tests.unit.sketch.fakes import CT, Constraint, sketch_nx
 
@@ -56,7 +56,7 @@ def nx():
     g.BooleanOperation = NS(BooleanType=enum("Create", "Unite", "Subtract", "Intersect"))
     g.Extend = NS(ExtendType=enum("Value", "Symmetric", "ThroughAll", "UntilSelected"))
     g.Type = enum("NoOffset", "SingleOffset")
-    g.SimpleDraft = NS(SimpleDraftType=enum("NoDraft", "SimpleFromProfile"))
+    g.SimpleDraft = NS(SimpleDraftType=enum("NoDraft", "SimpleFromProfile", "SymmetricAngle"))
     g.PatternDefinition = NS(PatternEnum=enum("Linear", "Circular", "Spiral"))
     g.PatternSpacing = NS(SpacingType=enum("Offset", "Span"))
     F = fake.nx.Features
@@ -244,7 +244,7 @@ def test_options_without_a_form_are_never_guessed(nx, b, root, change, reason):
     if change.get("draft"):
         members[
             "Draft"
-        ].DraftOption = nx.nx.GeometricUtilities.SimpleDraft.SimpleDraftType.SimpleFromProfile
+        ].DraftOption = nx.nx.GeometricUtilities.SimpleDraft.SimpleDraftType.SymmetricAngle
     if change.get("offset"):
         members["Offset"].Option = nx.nx.GeometricUtilities.Type.SingleOffset
     b.put(pad, "CreateExtrudeBuilder", **members)
@@ -378,3 +378,123 @@ def test_app_finds_the_newest(tmp_path, monkeypatch):
 
 
 REAL_FIND = freecad_app.find
+
+
+def test_a_tapered_extrude_keeps_its_angle(nx, b, root):
+    body, sk = solid(nx), rectangle(nx)
+    pad = feature(nx, "EXTRUDE", [body], [sk], "Plate")
+    members = swept(nx, 0.0, 8.0)
+    kinds = nx.nx.GeometricUtilities.SimpleDraft.SimpleDraftType
+    members["Draft"] = NS(DraftOption=kinds.SimpleFromProfile, FrontDraftAngle=num(4.0))
+    b.put(pad, "CreateExtrudeBuilder", **members)
+    out, doc = export(nx, root)
+    made = next(o for o in doc.objects.values() if o.type == "PartDesign::Pad")
+    assert made.get("TaperAngle") == -4.0  # FreeCAD counts a widening as positive
+    assert out.data["not_carried"] == []
+
+
+def looped(monkeypatch, *keys):
+    """Which sketches the test says are closed outlines, by label."""
+    monkeypatch.setattr(freecad_read, "_drawn", lambda step: step["label"])
+    monkeypatch.setattr(freecad_read.freecad_form, "one_loop", lambda label: label in keys)
+
+
+def test_a_loft_and_a_sweep_stay_features(nx, b, root, monkeypatch):
+    first, second, third = (rectangle(nx, w) for w in (40.0, 30.0, 20.0))
+    loft = feature(nx, "THROUGH_CURVES", [solid(nx)], [first, second], "Funnel")
+    b.put(loft, "CreateThroughCurvesBuilder", SectionsList=NS(GetContents=lambda: [1, 2]))
+    third.Sketch.Name = "Section"
+    looped(monkeypatch, "Section")
+    tube = feature(nx, "SWEEP_ALONG_GUIDE", [solid(nx)], [second, third], "Tube")
+    members = swept(nx, 0.0, 1.0)
+    b.put(tube, "CreateSweepAlongGuideBuilder", FirstOffset=num(0.0), SecondOffset=num(0.0),
+          BooleanOperation=members["BooleanOperation"])  # fmt: skip
+    out, doc = export(nx, root)
+    assert out.data["not_carried"] == [] and out.data["features"] == 2
+    made = {o.type: o for o in doc.objects.values()}
+    assert len(made["PartDesign::AdditiveLoft"].links("Sections")) == 1
+    pipe = made["PartDesign::AdditivePipe"]
+    assert doc.objects[pipe.links("Profile")[0][0]].label.startswith("Section")
+    assert pipe.get("Transition") == 1  # the path has corners
+
+
+def test_a_hollow_sweep_is_never_guessed(nx, b, root):
+    one, two = rectangle(nx), rectangle(nx)
+    tube = feature(nx, "SWEEP_ALONG_GUIDE", [solid(nx)], [one, two], "Tube")
+    b.put(tube, "CreateSweepAlongGuideBuilder", FirstOffset=num(1.0), SecondOffset=num(0.0),
+          BooleanOperation=swept(nx, 0.0, 1.0)["BooleanOperation"])  # fmt: skip
+    out, _doc = export(nx, root)
+    assert "offset" in out.data["not_carried"][0]["reason"]
+
+
+def walls(nx, b, body):
+    shell = feature(nx, "SHELL", [body], name="Hollow")
+    b.put(shell, "CreateShellBuilder", DefaultThickness=num(2.0), DefaultThicknessFlip=True,
+          FaceThicknesses=NS(Length=0))  # fmt: skip
+    draft = feature(nx, "DRAFT", [body], name="Slope")
+    b.put(draft, "CreateDraftBuilder", TypeOfDraft=1, Type=enum("Face", "Edge"),
+          Direction=NS(Vector=XYZ(0, 0, 1)), FaceSetAngleExpressionList=NS(Length=1))  # fmt: skip
+    angle = NS(Description="Draft(3) Angle", Name="p9", Type="Number", Value=5.0,
+               GetValueUsingUnits=lambda _u: 5.0)  # fmt: skip
+    draft.GetExpressions = lambda: [angle]
+    return shell, draft
+
+
+def box_face(normal, middle, edges):
+    return {"normal": normal, "middle": middle, "points": [middle], "edges": edges}
+
+
+TOP = box_face([0, 0, 1], [5.0, 5, 8], {1: [9.0, 5, 8]})
+FLOOR = box_face([0, 0, -1], [5.0, 5, 0], {2: [9.0, 5, 0]})
+SIDE = box_face([1, 0, 0], [9.0, 5, 4], {1: [9.0, 5, 8], 2: [9.0, 5, 0]})
+
+
+@pytest.mark.parametrize("clear", [True, False])
+def test_a_shell_and_a_draft_get_their_faces(nx, b, root, freecad, monkeypatch, clear):
+    body, _sk, pad = plate(nx, b)
+    shell, draft = walls(nx, b, body)
+    for f in (pad, shell, draft):
+        f.MakeCurrentFeature = lambda f=f: went.append(f.Name)
+    went = []
+    monkeypatch.setattr(freecad_export.model, "update", lambda tx: None)
+    monkeypatch.setattr(freecad_read, "flat_faces", lambda tx: [TOP, FLOOR, SIDE])
+    gone = {"Hollow": [TOP["middle"]], "Slope": [SIDE["middle"], TOP["edges"][1]]}
+    monkeypatch.setattr(freecad_read, "off_the_bodies", lambda tx, points: [
+        p for p in points if clear and p in gone[went[-1]]])  # fmt: skip
+    out, _doc = export(nx, root)
+    fill = freecad.jobs[0]["fill"]
+    if not clear:  # the exact body instead of a guess
+        assert [t["do"] for t in fill] == ["shape", "shape"]
+        assert [r["came_as"] for r in out.data["not_carried"]] == ["geometry"] * 2
+        return
+    assert [t["do"] for t in fill] == ["faces", "faces"]
+    assert fill[0]["faces"] == [{"normal": [0, 0, 1], "points": [[5.0, 5, 8]]}]
+    assert fill[1]["faces"][0]["normal"] == [1, 0, 0]
+    assert fill[1]["neutral"]["normal"] == [0, 0, -1]  # the edge with the floor stayed
+    assert fill[1]["pull"] == [0.0, 0.0, 1.0]
+    assert out.data["not_carried"] == [] and out.data["features"] == 3
+
+
+def test_formulas_go_into_a_spreadsheet(nx, b, root):
+    def named(name, formula, value):
+        e = Expression(name, formula, NS(Name="MilliMeter", Abbreviation="mm"))
+        e.Value = value
+        nx.part.Expressions.append(e)
+        return e
+
+    _body, sk, pad = plate(nx, b)
+    named("length", "40", 40.0)
+    named("tall", "length/5", 8.0)
+    width = next(c.AssociatedExpression for c in sk.Sketch.constraints
+                 if getattr(getattr(c, "AssociatedExpression", None), "Name", "") == "width")  # fmt: skip
+    named("width", "length", 40.0)
+    end = named("p7", "tall", 8.0)
+    b.table[int(pad.Tag)]["Limits"].EndExtend.Value = end
+    out, doc = export(nx, root)
+    sheet = next(o for o in doc.objects.values() if o.type == "Spreadsheet::Sheet")
+    assert [(c[1], c[2]) for c in sheet.get("cells")] == [
+        ("'length", ""), ("=40", "length"), ("'tall", ""), ("=(length / 5)", "value_tall")]  # fmt: skip
+    made = {o.type: dict(o.get("ExpressionEngine") or []) for o in doc.objects.values()}
+    assert made["PartDesign::Pad"] == {"Length": "Expressions.value_tall"}
+    assert made["Sketcher::SketchObject"] == {"Constraints.width": "Expressions.length"}
+    assert out.data["formulas"] == 2 and width.Name == "width"

@@ -416,6 +416,7 @@ class LoftData(common.FeatureData, total=False):
     requires=("work_part", "no_active_sketch"),
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_import_freecad and scripts call it (2026-12-23)
     example={"sections": ["s:3", "s:4"], "combine": {"operation": "unite", "targets": ["b:2"]}},
 )
 def nx_create_loft(

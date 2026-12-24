@@ -9,17 +9,25 @@
 fields below); positions are part coordinates in mm, directions unit vectors:
 
 - ``sketch``: ``frame`` (origin, x, y, normal), ``made`` (``freecad_constraints.back``)
-- ``extrude``: sketch, direction, start, end (None: through all), combine
+- ``extrude``: sketch, direction, start, end (None: through all), combine, draft (degrees,
+  narrowing away from the sketch)
 - ``revolve``: sketch, origin, direction, start, end (degrees), combine
 - ``hole``: body, positions, normal, diameter, depth, tip_angle, form, counterbore, ...
 - ``boolean``: target, tools, operation; ``pattern``/``mirror``: body, features, ...
 - ``blend``/``chamfer``: body, points (one on each edge), size
+- ``loft``: sketches, combine; ``sweep``: sketch, guide, combine
+- ``shell``: body, faces (the open ones), size, outward; ``draft``: body, faces, neutral,
+  direction, angle; a face is ``{"normal", "points"}``, points on it
+  (``faces`` None: not looked up yet)
 - ``fixed``: ``file`` (a STEP file with the solid), ``body`` (the state it replaces)
+
+A number that carries an NX formula (``core.types.Formula``) becomes a FreeCAD expression,
+with the values it uses in a spreadsheet (``expressions``, see ``freecad_expressions``).
 
 ``combine`` is None (a body of its own) or ``(operation, key)``; a key names a body as it
 is after that step. Every NX body becomes a Part Design Body. The file carries no
-geometry: FreeCAD computes it (one recompute). A blend needs edge numbers and a fixed body
-needs a shape, which only FreeCAD can give, so without ``finish`` those are left out.
+geometry: FreeCAD computes it (one recompute). A blend or shell needs edge or face numbers and
+a fixed body needs a shape, which only FreeCAD can give, so without ``finish`` those are left out.
 """
 
 from __future__ import annotations
@@ -30,7 +38,9 @@ import zipfile
 from dataclasses import dataclass, field
 from xml.sax.saxutils import quoteattr
 
-from nx_mcp.kit import geom
+from nx_mcp.core.types import Formula
+from nx_mcp.kit import freecad_form, geom
+from nx_mcp.kit.freecad_expressions import Book
 
 NEAR = 1e-6
 CODES = {"coincident": 1, "horizontal": 2, "vertical": 3, "parallel": 4, "tangent": 5,
@@ -81,6 +91,8 @@ class Made:
     bodies: dict[str, str]
     notes: list[dict]
     job: list[dict]
+    formulas: int = 0
+    numbers: int = 0  # NX formulas that are only their values here
 
     def save(self, path) -> None:
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
@@ -146,10 +158,42 @@ def _sub(name: str, target: str, *subs: str) -> str:
                  f'<LinkSub value="{target}" count="{len(subs)}">{rows}</LinkSub>')  # fmt: skip
 
 
+def _subs(name: str, targets: list[str]) -> str:
+    rows = "".join(f'<Link obj="{t}" sub=""/>' for t in targets)
+    return _prop(name, "App::PropertyLinkSubList",
+                 f'<LinkSubList count="{len(targets)}">{rows}</LinkSubList>')  # fmt: skip
+
+
 def _placement(origin, q) -> str:
     where = " ".join(f'P{a}="{_num(v)}"' for a, v in zip("xyz", origin, strict=True))
     turn = " ".join(f'Q{i}="{_num(v)}"' for i, v in enumerate(q))
     return _prop("Placement", "App::PropertyPlacement", f"<PropertyPlacement {where} {turn}/>")
+
+
+def _engine(rows: list[tuple[str, str]]) -> str:
+    items = "".join(f"<Expression path={quoteattr(p)} expression={quoteattr(e)}/>" for p, e in rows)
+    return _prop("ExpressionEngine", "App::PropertyExpressionEngine",
+                 f'<ExpressionEngine count="{len(rows)}">{items}</ExpressionEngine>')  # fmt: skip
+
+
+def _cells(rows: list[tuple[str, str, str]]) -> str:
+    """Column A: NX's name, column B: the value, called by its alias."""
+    items = "".join(f"<Cell address=\"A{i}\" content={quoteattr(chr(39) + name)}/>"
+                    f"<Cell address=\"B{i}\" content={quoteattr('=' + text)} alias=\"{alias}\"/>"
+                    for i, (name, alias, text) in enumerate(rows, 1))  # fmt: skip
+    return _prop("cells", "Spreadsheet::PropertySheet",
+                 f'<Cells Count="{2 * len(rows)}">{items}</Cells>')  # fmt: skip
+
+
+def _both(form: str, *parts):
+    """A number made of others, with the formula made of theirs where one has a formula."""
+    texts = [getattr(p, "formula", None) or repr(float(p)) for p in parts]
+    value = {"{0}*2": lambda: parts[0] * 2, "{0}*({1}-1)": lambda: parts[0] * (parts[1] - 1)}[
+        form
+    ]()
+    if not any(getattr(p, "formula", None) for p in parts):
+        return value
+    return Formula(float(value), form.format(*(f"({t})" for t in texts)))
 
 
 # A sketch without a saved shape is solved while FreeCAD opens the file, which puts it back
@@ -270,10 +314,12 @@ def positions(points: list) -> dict:
 # The document
 
 
-def document(label: str, steps: list[dict], finish: bool = False) -> Made:
+def document(
+    label: str, steps: list[dict], finish: bool = False, expressions: dict | None = None
+) -> Made:
     """The FreeCAD document of the steps (module doc). ``finish``: write blends, chamfers
     and fixed bodies too, for ``freecad_finish`` to complete."""
-    return _Writer(label, steps, finish).run()
+    return _Writer(label, steps, finish, expressions or {}).run()
 
 
 def _parallel(a, b) -> bool:
@@ -281,7 +327,7 @@ def _parallel(a, b) -> bool:
 
 
 class _Writer:
-    def __init__(self, label: str, steps: list[dict], finish: bool) -> None:
+    def __init__(self, label: str, steps: list[dict], finish: bool, expressions: dict) -> None:
         self.label, self.steps, self.finish = label, steps, finish
         self.objects: list[_Object] = []
         self.names: set[str] = set()
@@ -294,6 +340,10 @@ class _Writer:
         self.notes: list[dict] = []
         self.job: list[dict] = []
         self.files: dict[str, str] = {}
+        self.sheet = self.object("Spreadsheet::Sheet", "Expressions")
+        self.book = Book(expressions, self.sheet.name)
+        self.book.pending = {c["name"] for s in steps if s["op"] == "sketch"
+                             for c in s["made"]["constraints"] if c.get("name")}  # fmt: skip
         self.lost: dict[str, str] = {}  # keys of steps left out, with the reason
 
     def run(self) -> Made:
@@ -310,6 +360,10 @@ class _Writer:
         for key, step in self.sketches.items():  # used by no feature: still worth having
             if key not in self.drawn:
                 self.draw(step, None)
+        if self.book.cells:
+            self.sheet.props.append(_cells(self.book.cells))
+        else:
+            self.objects.remove(self.sheet)
         for b in self.bodies:
             b.object.props += [_links("Group", b.group), _link("Origin", b.origin[""])]
             if b.tip:
@@ -324,7 +378,8 @@ class _Writer:
             if hidden and not (o.type.startswith("Sketcher::") and self.standalone(o)):
                 o.props.append(_bool("Visibility", False))
         bodies = {k: b.object.name for k, b in self.state.items()}
-        return Made(self.xml(), self.files, dict(self.made), bodies, self.notes, self.job)
+        return Made(self.xml(), self.files, dict(self.made), bodies, self.notes, self.job,
+                    self.book.made, self.book.kept)  # fmt: skip
 
     def standalone(self, o: _Object) -> bool:
         return any(b is None and s is o for b, s in self.drawn.values())
@@ -387,15 +442,20 @@ class _Writer:
                              + (f" ({self.lost[key]})" if key in self.lost else ""))  # fmt: skip
         return found
 
-    def feature(self, step: dict, body: _Body, kind: str, *props: str) -> _Object:
+    def feature(self, step: dict, body: _Body, kind: str, *props: str, **ties) -> _Object:
+        """A feature at the end of ``body``. ``ties``: numbers that may carry a formula."""
         o = self.object("PartDesign::" + kind, kind, step["label"])
         o.props += [_link("BaseFeature", body.tip)] if body.tip else []
-        o.props += props
+        o.props += [*props, *self.tied(ties)]
         body.group.append(o.name)
         body.tip = o.name
         self.state[step["key"]] = body
         self.made[step["key"]] = o.name
         return o
+
+    def tied(self, ties: dict) -> list[str]:
+        found = [(k, text) for k, v in ties.items() if (text := self.book.tie(v))]
+        return [_engine(found)] if found else []
 
     # -- sketches --------------------------------------------------------------------
 
@@ -424,12 +484,32 @@ class _Writer:
             _constraints(rules),
             *self.placed(o, geom.add(f["origin"], shift), f["x"], f["y"], f["normal"]),
         ]
+        o.props += self.sizes(o, rules)
         if body is not None:
             body.group.append(o.name)
         if step["key"] not in self.drawn:
             self.drawn[step["key"]] = (body, o)
             self.made[step["key"]] = o.name
         return o
+
+    def sizes(self, o: _Object, rules: list[dict]) -> list[str]:
+        """The formulas of a sketch's named dimensions, which other formulas may use."""
+        own = {}
+        for c in rules:
+            row = self.book.known.get(c.get("name") or "")
+            if row is None or c["name"] in own:
+                continue
+            angle = c["type"] == "angle"
+            value = math.degrees(c["value"]) if angle else c["value"]
+            if row["units"] == ("deg" if angle else "mm") and abs(value - row["value"]) < 1e-6:
+                own[c["name"]] = (value, (o.name, row["units"]))
+        first = {name: at for name, (_, at) in own.items() if name not in self.book.dims}
+        before = dict(self.book.dims)
+        self.book.dims.update({name: at for name, (_, at) in own.items()})
+        found = [(f"Constraints.{name}", text) for name, (value, _) in own.items()
+                 if (text := self.book.dimension(name, value, o.name))]  # fmt: skip
+        self.book.dims = {**before, **first}
+        return [_engine(found)] if found else []
 
     def placed(self, o: _Object, origin, x, y, z) -> list[str]:
         """The placement of a sketch, and the empty shape that keeps it (``PLACED``)."""
@@ -483,20 +563,28 @@ class _Writer:
                 d, low, high = geom.scale(d, -1.0), -high, None if low is None else -low
             if high is None and (step.get("combine") is None or low < -NEAR):
                 raise Unwritable("it goes through all from a point behind its sketch")
+        draft = step.get("draft") or 0.0
+        if draft and (high is None or low is None or abs(low) > NEAR):
+            raise Unwritable("a draft on an extrude that does not start at its sketch")
         shift = geom.scale(d, low) if low is not None and low > NEAR else [0.0, 0.0, 0.0]
         body, operation = self.host(step)
         cut = operation == "subtract"
         drawn = self.draw(sketch, body, shift)
         props = [_sub("Profile", drawn.name), _bool("Reversed", (geom.dot(n, d) > 0) == cut)]
+        ties = {}
         if high is None:
             props += [_enum("Type", 1), _bool("Midplane", low is None)]
         elif low > -NEAR:
             props += [_enum("Type", 0), _length("Length", high - low)]
+            props += [_angle("TaperAngle", -draft)] if draft else []
+            ties = {"Length": high if abs(low) < NEAR else None, "TaperAngle": -draft}
         elif abs(low + high) < NEAR:
             props += [_enum("Type", 0), _length("Length", high - low), _bool("Midplane", True)]
+            ties = {"Length": _both("{0}*2", high)}
         else:
             props += [_enum("Type", 4), _length("Length", high), _length("Length2", -low)]
-        self.feature(step, body, "Pocket" if cut else "Pad", *props)
+            ties = {"Length": high, "Length2": -low}
+        self.feature(step, body, "Pocket" if cut else "Pad", *props, **ties)
 
     def _revolve(self, step: dict) -> None:
         sketch = self.profile(step)
@@ -526,7 +614,49 @@ class _Writer:
         props = [_sub("Profile", drawn.name), _sub("ReferenceAxis", drawn.name, axis),
                  _angle("Angle", 360.0 if whole else high - low), _enum("Type", 0),
                  _bool("Midplane", middle and not whole), _bool("Reversed", back)]  # fmt: skip
-        self.feature(step, body, "Groove" if operation == "subtract" else "Revolution", *props)
+        angle = (
+            None if whole else _both("{0}*2", high) if middle else high if abs(low) < NEAR else -low
+        )
+        self.feature(step, body, "Groove" if operation == "subtract" else "Revolution", *props,
+                     Angle=angle)  # fmt: skip
+
+    def sections(self, step: dict, keys: list[str]) -> list[dict]:
+        return [self.profile({"sketch": key}) for key in keys]
+
+    def _loft(self, step: dict) -> None:
+        sketches = self.sections(step, step["sketches"])
+        body, operation = self.host(step)
+        first, *others = [self.draw(s, body).name for s in sketches]
+        self.feature(step, body, ("Subtractive" if operation == "subtract" else "Additive") + "Loft",
+                     _sub("Profile", first), _subs("Sections", others), _bool("Ruled", False),
+                     _bool("Closed", False))  # fmt: skip
+
+    def _sweep(self, step: dict) -> None:
+        section, guide = self.sections(step, [step["sketch"], step["guide"]])
+        made = guide["made"]
+        curves = [c for i, c in enumerate(made["geometry"]) if i not in made["construction"]]
+        smooth = freecad_form.path(curves)
+        if smooth is None:
+            raise Unwritable("its path is no single chain of lines and arcs")
+        body, operation = self.host(step)
+        profile, spine = (self.draw(s, body).name for s in (section, guide))
+        self.feature(step, body, ("Subtractive" if operation == "subtract" else "Additive") + "Pipe",
+                     _sub("Profile", profile), _sub("Spine", spine), _subs("Sections", []),
+                     _enum("Mode", 0), _enum("Transformation", 0),
+                     _enum("Transition", 0 if smooth else 1))  # fmt: skip
+
+    def _shell(self, step: dict) -> None:
+        if step["faces"] == [] and self.finish:
+            raise Unwritable("a closed hollow: FreeCAD's shell needs an open face")
+        self.dressed(step, "Thickness", _length("Value", step["size"]), _enum("Mode", 0),
+                     _enum("Join", 1), _bool("Reversed", not step["outward"]),
+                     Value=step["size"])  # fmt: skip
+
+    def _draft(self, step: dict) -> None:
+        if self.finish and step["faces"] is not None and not (step["faces"] and step["neutral"]):
+            raise Unwritable("its faces were not found")
+        self.dressed(step, "Draft", _angle("Angle", abs(step["angle"])), _bool("Reversed", False),
+                     Angle=step["angle"] if step["angle"] > 0 else -step["angle"])  # fmt: skip
 
     def _hole(self, step: dict) -> None:
         body = self.of(step["body"])
@@ -539,6 +669,7 @@ class _Writer:
                  _enum("DepthType", 0 if step["depth"] else 1), _enum("DrillPoint", 1),
                  _angle("DrillPointAngle", step.get("tip_angle") or 118.0),
                  _enum("HoleCutType", {"counterbore": 1, "countersink": 2}.get(form, 0))]  # fmt: skip
+        ties = {"Diameter": step["diameter"], "Depth": step["depth"]}
         if step["depth"]:
             props.append(_length("Depth", step["depth"]))
         if form in ("counterbore", "countersink"):
@@ -549,7 +680,9 @@ class _Writer:
             ]
             props.append(_length("HoleCutDepth", top["depth"]) if form == "counterbore"
                          else _angle("HoleCutCountersinkAngle", top["angle"]))  # fmt: skip
-        self.feature(step, body, "Hole", *props)
+            ties["HoleCutDiameter"] = top["diameter"]
+            ties["HoleCutDepth"] = top.get("depth")
+        self.feature(step, body, "Hole", *props, **ties)
 
     def _boolean(self, step: dict) -> None:
         body = self.of(step["target"])
@@ -590,7 +723,9 @@ class _Writer:
                 raise Unwritable("a pattern of more than one turn")
             self.feature(step, body, "PolarPattern", originals, _sub("Axis", target, sub),
                          _bool("Reversed", back != (angle < 0)), _angle("Angle", total),
-                         _count("Occurrences", count))  # fmt: skip
+                         _count("Occurrences", count), Occurrences=count,
+                         Angle=None if whole or angle < 0 else _both("{0}*({1}-1)", angle, count),
+                         )  # fmt: skip
             return
         rows = []
         for tail in ("", "2"):
@@ -600,14 +735,16 @@ class _Writer:
                 target, sub, back = self.axis(body, note, d)
                 rows.append((_sub("Direction", target, sub), _bool("Reversed", back != (spacing < 0)),
                              _length("Length", abs(spacing) * (count - 1)),
-                             _count("Occurrences", count)))  # fmt: skip
+                             _count("Occurrences", count),
+                             {"Occurrences": count, "Length": None if spacing < 0
+                              else _both("{0}*({1}-1)", spacing, count)}))  # fmt: skip
         if len(rows) == 1:
-            self.feature(step, body, "LinearPattern", originals, *rows[0])
+            self.feature(step, body, "LinearPattern", originals, *rows[0][:-1], **rows[0][-1])
             return
         inner = []
         for i, row in enumerate(rows, 1):
             o = self.object("PartDesign::LinearPattern", "LinearPattern", f"{step['label']} {i}")
-            o.props += [*row, _links("Originals", [])]
+            o.props += [*row[:-1], _links("Originals", []), *self.tied(row[-1])]
             inner.append(o.name)
         body.group += inner
         self.feature(step, body, "MultiTransform", originals, _links("Transformations", inner))
@@ -630,23 +767,33 @@ class _Writer:
         self.feature(step, body, "Mirrored", originals, _sub("MirrorPlane", target, sub))
 
     def _blend(self, step: dict) -> None:
-        self.dressed(step, "Fillet", _size("Radius", step["size"]))
+        self.dressed(step, "Fillet", _size("Radius", step["size"]), Radius=step["size"])
 
     def _chamfer(self, step: dict) -> None:
         second, angle = step.get("size2"), step.get("angle")
         if angle is not None or (second is not None and abs(second - step["size"]) > NEAR):
             raise Unwritable("a chamfer with two sizes: FreeCAD may swap its sides")
-        self.dressed(step, "Chamfer", _size("Size", step["size"]), _enum("ChamferType", 0))
+        self.dressed(step, "Chamfer", _size("Size", step["size"]), _enum("ChamferType", 0),
+                     Size=step["size"])  # fmt: skip
 
-    def dressed(self, step: dict, kind: str, *props: str) -> None:
+    def dressed(self, step: dict, kind: str, *props: str, **ties) -> None:
         body = self.of(step["body"])
         if not self.finish:
-            raise Unwritable("its edges can only be named with FreeCAD installed")
+            what = "faces" if "faces" in step else "edges"
+            raise Unwritable(f"its {what} can only be named with FreeCAD installed")
         if body.tip is None:
             raise Unwritable("there is no body before it")
         base = body.tip
-        o = self.feature(step, body, kind, _sub("Base", base), *props)
-        self.job.append({"do": "edges", "object": o.name, "base": base, "points": step["points"]})
+        o = self.feature(step, body, kind, _sub("Base", base), *props, **ties)
+        if "faces" not in step:
+            self.job.append({"do": "edges", "object": o.name, "base": base,
+                             "points": step["points"]})  # fmt: skip
+            return
+        task = {"do": "faces", "object": o.name, "base": base, "faces": step["faces"]}
+        if step["op"] == "draft":
+            pull = geom.scale(step["direction"], -1.0 if step["angle"] < 0 else 1.0)
+            task.update(neutral=step["neutral"], pull=pull)
+        self.job.append(task)
 
     def _fixed(self, step: dict) -> None:
         if not self.finish:

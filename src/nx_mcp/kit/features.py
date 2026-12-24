@@ -26,6 +26,25 @@ def internal(feature) -> bool:
     return bool(getattr(feature, "IsInternal", False))
 
 
+def type_of(feature) -> str:
+    return str(getattr(feature, "FeatureType", "") or "")
+
+
+def name_of(feature) -> str:
+    """The name the part navigator shows, else the journal id."""
+    try:
+        return str(feature.GetFeatureName())
+    except Exception:
+        return str(getattr(feature, "JournalIdentifier", "") or "")
+
+
+def is_thread(feature) -> bool:
+    """A threaded hole or a thread feature. Only the journal id says so in every NX
+    language: a German NX calls the feature "M6 x 1.0 Gewindebohrung", of type HOLE PACKAGE."""
+    journal = getattr(feature, "JournalIdentifier", "") or ""
+    return "THREAD" in f"{type_of(feature)} {name_of(feature)} {journal}".upper()
+
+
 def timeline(part) -> list:
     """User-visible features of ``part`` in timeline order (internal features omitted)."""
     features = list(part.Features)
