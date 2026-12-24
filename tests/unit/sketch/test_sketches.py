@@ -437,3 +437,20 @@ def test_one_call_makes_a_constrained_dimensioned_finished_profile():
               dimensions=[{"kind": "length", "first": "$5", "value": 1}])  # fmt: skip
     assert not bad.ok and bad.error["field"].startswith("/dimensions/0/first"), bad
     assert bad.mutation_outcome == "rolled_back", bad
+
+
+def test_one_call_curve_slots_pass_through_a_batch():
+    """A bare "$0" (a curve of this call) is no batch placeholder ("$0.data.x" is), so
+    nx_run_batch hands it to nx_create_sketch untouched."""
+    nx = sketch_nx()
+    sketch = {
+        "placement": {"principal": "xy"},
+        "curves": [{"type": "line", "start": [0, 0], "end": [30, 0]}],
+        "constraints": [{"type": "horizontal", "curves": ["$0"]}],
+        "dimensions": [{"kind": "length", "first": "$0", "value": 30, "name": "slot_l"}],
+        "finish": True,
+    }
+    ok = run(nx, "nx_run_batch", operations=[{"tool": "nx_create_sketch", "arguments": sketch}])
+    assert ok.ok, ok
+    made = ok.data["results"][0]["data"]
+    assert len(made["constraints"]) == 1 and len(made["dimensions"]) == 1, made
