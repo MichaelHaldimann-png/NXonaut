@@ -324,6 +324,8 @@ def _turned_about(faces, a, d, tol):
                                                          geom.scale(y_axis, p[1])))]  # fmt: skip
 
     pts = _first(_sharpen(loops[0], tol, blends, where), lambda p: (abs(p[1]) > tol * 10, p))
+    for b in blends:  # the fillet's sharp edge is a circle around the axis
+        b["around"] = {"origin": list(a), "direction": list(d)}
     base = {
         "op": "revolve",
         "plane": name,
@@ -503,7 +505,10 @@ def _region(faces, members, x0, y0, tol, blends, where):
                              "radius": float(edge["radius"]), "face": i})  # fmt: skip
             else:
                 raise Unsupported("An end face has a spline or other edge", [i])
+    first = len(blends)
     loops = [_sharpen(loop, tol, blends, where) for loop in _loops(segs, tol)] if segs else []
+    for b in blends[first:]:  # the fillet's sharp edge runs along the extrude direction
+        b["along"] = geom.cross(x0, y0)
     if not loops and not circles:
         raise Unsupported("An end face has no edges", [i for _, i in members])
     loops.sort(key=lambda pts: -abs(_area(pts)))
