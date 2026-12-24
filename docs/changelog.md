@@ -45,6 +45,13 @@ live NX.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
+- `nx_create_cable`: routes a round cable between two connectors (points and the direction
+  the cable leaves them), around way points and straight through clips. Straight runs with
+  bends of one radius, so the smallest bend the cable allows is kept; when there is no room
+  it says where and which radius would fit. Gives the cut length and every
+  solid of the assembly the cable touches, runs through or passes nearer than `clearance`.
+  Plain modelling, no NX Routing licence. Listed once its acceptance scenario
+  (`modeling/cable`) has run on live NX.
 
 ## 1.4.0 (2026-12-21)
 
