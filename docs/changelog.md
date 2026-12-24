@@ -1,6 +1,38 @@
 # Changelog
 
-## 1.5.0 (unreleased)
+## 1.5.0 (2026-12-24)
+
+**Whole jobs in one step.** Claude now builds a part, an assembly or a drawing in one call instead of dozens, and checks the result itself.
+
+### Highlights
+
+- **Whole parts and sketches in one step.** Sketches come fully constrained with named dimensions, so you can keep editing the part. Slots included.
+- **Keyways and grooves in one step.** Parallel keys (DIN 6885-1), circlip grooves (DIN 471, DIN 472) and your own turned grooves, sized from the shaft or bore diameter.
+- **Whole assemblies in one step.** All components and constraints together; NX solves once. Contradicting constraints are named.
+- **Exploded views by themselves.** Screws leave along their axes, parts in the reverse order of assembly, with a picture if you want one.
+- **Workshop drawings in one step.** Views, dimensions, threads, pitch circles, centre lines and title block. Roughness, datums and form and position tolerances for the functional surfaces come along when you or Claude name them. At the end NXonaut looks at the finished sheet and moves texts that are covered.
+- **Buttons in the NXonaut tab.** Finish Part, Create Drawing, Check Part, Explode, Check Clashes, Export STEP and PDF and more. They run in NX, without Claude and without tokens.
+- **STEP to native features.** Turned and milled parts are rebuilt with sketches, pockets, holes, slots, keyways, chamfers and fillets, pocket floors included, and checked against the original.
+- **Screws, washers and nuts** picked from the hole, placed and constrained.
+- **Rolling bearings** chosen from the shaft or bore: 138 deep groove, needle and drawn cup sizes, with recommended fits. Outside dimensions follow the standards, the inside is simplified.
+- **Cables** between two connectors, with bend radius, cut length and collision check.
+- **Realistic materials and studio pictures**, several views in one call.
+- **Convert CAD files in batches**, whole folders at once.
+- **Several NX windows** can share the work: one builds the assembly, the others the parts.
+
+### Tested in real NX
+
+**Passed in NX 2512:** whole assemblies, exploded views, screws and nuts, bearings, cables, keyways and grooves, one-call drawings with surfaces, tolerances and self-check, sections through a point, STEP to features, materials and studio pictures, file conversion (without FreeCAD files), scripts for whole parts, view fitting.
+
+**Available, but without a complete check in real NX:** the buttons in the NXonaut tab, and sharing work between several NX windows.
+
+**Not available yet:** FEM. The first runs in real NX still fail, so the tool and its button stay locked. FreeCAD import and export and part variants are built, but stay switched off until they have passed in real NX.
+
+### Update
+
+Download `nxonaut.mcpb` below, drag it into Claude Desktop (Settings, then Extensions), then restart Claude and NX.
+
+### All changes
 
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
@@ -127,8 +159,7 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
   parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
   extrude, then one cut per floor level) and round cross holes in milled and turned parts
-  (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
-  chamfers, drill points and countersinks, undercuts and parts machined from both sides.
+  (circle cuts along their axis); pocket corner radii are blended.
 - `nx_create_assembly`: a whole assembly in one call, components and constraints together.
   Before, every component, every face lookup and every constraint was a call of its own, and
   NX updated and solved after each. Now all components go in first, NXonaut works out their
