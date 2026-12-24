@@ -30,7 +30,8 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   sheet_metal, display, optimization).
 - `host/dispatch.py` -> `core/kernel.py`, with `host/services.py` (`NXServices`),
   `host/quiet.py` (no NX prompts), `host/dialogs.py` (modal dialogs) and
-  `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/buttons.py`
+  `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/cae_session.py`
+  (NX-free: the session every call gets, readable with a FEM or SIM in front), `host/buttons.py`
   (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; the drawing recipe is
   `domains/drawing/recipe.py`, shared with `nx_create_part_drawing`; `button_plan.py`
   is NX-free, `button_input.py` asks for the FEM faces and force).

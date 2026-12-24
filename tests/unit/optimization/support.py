@@ -176,6 +176,7 @@ def _file_new(nx):
             elif name.endswith(".sim"):
                 _sim(nx, part)
             part.application = getattr(self, "ApplicationName", None)
+            part.cae = name.endswith((".fem", ".sim"))  # Parts.Display/Work refuse it, as NX
             return part
 
     return lambda: CaeFileNew(nx)

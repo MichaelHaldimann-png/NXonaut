@@ -233,6 +233,10 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
+  display and work part reads there ("Part file is not a .prt file"), which failed every
+  call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
+  activate instead.
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.
