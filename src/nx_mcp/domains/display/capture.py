@@ -312,6 +312,15 @@ def nx_capture_view(
                 field="/path",
             )
     exact = width is not None or height is not None
+    if exact and path is None and inline is not False and quality == "viewport":
+        # a look for the agent: the window export takes under a second, while scaling it
+        # (sheets) or a Studio render at the size (shaded views) took 5 to 20 s
+        exact = False
+        tx.warn(
+            "NX_NOTE",
+            "An inline capture is the window export (under a second): width and height size "
+            "a capture saved to path (scaled or Studio-rendered, 5 to 20 s)",
+        )
     width, height = width or DEFAULT_SIZE[0], height or DEFAULT_SIZE[1]
     root = Path(tx.workspace.root)
     target = Path(path) if path else root / "captures" / f"view-{uuid.uuid4().hex[:12]}.png"

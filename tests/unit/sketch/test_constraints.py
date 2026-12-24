@@ -417,3 +417,17 @@ def test_the_geometry_is_checked_before_the_value():
     line = nx.line(sk, (0, 0, 0), (10, 0, 0))
     bad = _dimension(nx, sk, {"kind": "radius", "first": nx.cref(line), "value": -5})
     assert bad.error["code"] == "NX_WRONG_GEOMETRY", bad
+
+
+def test_an_angle_that_turns_a_line_far_is_noted():
+    """Live 2026-12-24: a line whose ends were swapped measured 135 deg; asking 45 turned
+    the shape over silently. The result now says so and names 180 - value."""
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.domains.sketch import constraints
+
+    notes: list = []
+    tx = NS(warn=lambda code, message: notes.append(message))
+    constraints._note_turn(tx, 135.0, 45.0, "/dimensions/0")
+    constraints._note_turn(tx, 50.0, 45.0, "/dimensions/1")  # a small change: no note
+    assert len(notes) == 1 and "ask for 135" in notes[0] and "/dimensions/0" in notes[0]

@@ -219,10 +219,11 @@ def test_compact_rows_give_id_name_box_and_hidden_bodies():
     }  # fmt: skip
     faces = run(nx, "nx_list_objects", kind="face", owner=blocks[0].ref, compact=True)
     assert set(faces.data["items"][0]) == {"id", "name", "min", "max"}
-    bad = run(nx, "nx_list_objects", kind="feature", compact=True)
-    assert bad.error["code"] == "NX_UNSUPPORTED_OPTION" and bad.error["field"] == "/compact"
+    # compact where it does not apply: listed in full with a note, not a refusal to retry
+    full = run(nx, "nx_list_objects", kind="feature", compact=True)
+    assert full.ok and "listed in full" in full.warnings[0]["message"], full
     mixed = run(nx, "nx_list_objects", kind="face", compact=True, include="adjacency")
-    assert mixed.error["field"] == "/include"
+    assert mixed.ok and "listed in full" in mixed.warnings[0]["message"], mixed
 
 
 def test_pattern_copies_carry_their_pattern_and_instance():

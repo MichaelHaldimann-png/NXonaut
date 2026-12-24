@@ -1332,7 +1332,7 @@ def driven_features(tx, expressions) -> list[result.Row]:
 @tool(
     effect="model",
     label="Set expression",
-    summary="Set {name} = {formula}",
+    summary=lambda a, say: f"Set {a.get('name')} = {a.get('formula', a.get('value'))}",
     keywords=("expression", "parameter", "variable", "formula", "design table", "p0"),
     requires=("work_part",),
     cost="heavy",
@@ -1344,11 +1344,18 @@ def nx_set_expression(
     tx: Tx,
     *,
     name: ExpressionName,
-    formula: Formula,
+    formula: Formula | None = None,
+    value: Annotated[Formula, Doc("Same as formula (as nx_create_sketch_dimensions)")]
+    | None = None,
     units: Literal["mm", "in", "deg", "rad", "unitless"] | None = None,
 ) -> ExpressionData:
     """Create a named Number expression or change its formula ('10 mm' converts to the
     expression's units). units apply to a new one only. Lists the features it drives."""
+    if formula is None and value is None:
+        fail("NX_INVALID_ARGUMENT", "/formula: required (or value)", field="/formula")
+    if formula is not None and value is not None and str(formula) != str(value):
+        fail("NX_INVALID_ARGUMENT", "Give formula or value, not both", field="/value")
+    formula = formula if formula is not None else value
     with tx.checks():
         existing = expr.find(tx, name)
         if existing is not None and not expr.editable(existing):
@@ -1377,12 +1384,12 @@ def nx_set_expression(
     update(tx)
     if existing is not None:
         solve_driven_sketch(tx, [exp])
-    value = expr.value(tx, exp)
+    got = expr.value(tx, exp)
     if number is not None:
-        readback.expect_close(value, number, "value")
+        readback.expect_close(got, number, "value")
     if number is None and plain is None:
         _fresh(tx, exp, "/formula")
-    if isinstance(value, float) and not math.isfinite(value):
+    if isinstance(got, float) and not math.isfinite(got):
         fail("NX_INVALID_FORMULA", f"{name} = {exp.RightHandSide} does not evaluate to a "
              "finite number", field="/formula", hint=FORMULA_HINT)  # fmt: skip
     detached = sorted(_names_in(tx, before) - _names_in(tx, str(exp.RightHandSide)) - {name})
@@ -1395,7 +1402,7 @@ def nx_set_expression(
     return {
         "expression": tx.ref(exp, kind="expression"),
         "formula": str(exp.RightHandSide),
-        "value": value,
+        "value": got,
         "units": expr.units(exp),
         "created": existing is None,
         "features": driven_features(tx, [exp]),
