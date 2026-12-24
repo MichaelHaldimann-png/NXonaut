@@ -492,7 +492,7 @@ class Router:
 
     # -- starting NX -------------------------------------------------------------------
 
-    def start(self, count: int, wait: int, *, popen=None, run=None, clock=time.monotonic,
+    def start(self, count: int, wait: int, *, popen=None, clock=time.monotonic,
               sleep=time.sleep) -> dict:  # fmt: skip
         """Start ``count`` more NX like a running one (module notes); wait up to ``wait``
         seconds for their bridges."""
@@ -529,7 +529,7 @@ class Router:
         pids, tied = [], 0
         for _ in range(count):
             try:
-                pid, free = spawn(command, env, Path(cwd), popen=popen, windows=windows, run=run)
+                pid, free = spawn(command, env, Path(cwd), popen=popen, windows=windows)
             except OSError as error:
                 raise NXError(
                     "NX_ERROR",
@@ -774,15 +774,13 @@ def _ours(value: str | None) -> bool:
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
-LAUNCH_SCRIPT = "start-nx.cmd"
 
 
-def spawn(command, env, cwd: Path, *, popen, windows: bool, run=None) -> tuple[Any, bool]:
+def spawn(command, env, cwd: Path, *, popen, windows: bool) -> tuple[Any, bool]:
     """Start one NX; ``(pid, free)``. ``free``: NX outlives the MCP client. A client may
     run this server inside a Windows job object that ends its processes with it, and a
-    detached child stays in that job. So: (1) leave the job (CREATE_BREAKAWAY_FROM_JOB),
-    (2) if the job forbids that, let Windows' WMI service start NX (outside every job)
-    through a small .cmd with NX's environment, (3) else start it detached but tied."""
+    detached child stays in that job: so leave the job (CREATE_BREAKAWAY_FROM_JOB), and
+    where the job forbids that, start it detached but tied (the caller warns)."""
     if not windows:
         return getattr(popen(command, env=env, cwd=str(cwd), close_fds=True), "pid", None), True
     detached = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
@@ -792,40 +790,8 @@ def spawn(command, env, cwd: Path, *, popen, windows: bool, run=None) -> tuple[A
         return getattr(process, "pid", None), True
     except OSError:
         pass  # the job forbids breakaway (access denied)
-    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
-        pid = _wmi_start(command, env, cwd, run=run or subprocess.run)
-        if pid is not None:
-            return pid, True
     process = popen(command, env=env, cwd=str(cwd), creationflags=detached, close_fds=True)
     return getattr(process, "pid", None), False
-
-
-def launch_script(command, env) -> str:
-    """A .cmd that sets ``env`` and starts ``command`` (``set "K=V"``; ``%`` doubled)."""
-    lines = ["@echo off"]
-    for key, value in sorted(env.items()):
-        if "=" in key or not key or "\n" in value or "\r" in value:
-            continue
-        lines.append(f'set "{key}={value.replace("%", "%%")}"')
-    quoted = " ".join(f'"{part}"' for part in command)
-    lines.append(f'start "" {quoted.replace("%", "%%")}')
-    return "\r\n".join(lines) + "\r\n"
-
-
-def _wmi_start(command, env, cwd: Path, *, run) -> int | None:
-    script = cwd / LAUNCH_SCRIPT
-    script.write_text(launch_script(command, env), encoding="utf-8")
-    line = f'cmd.exe /c "{script}"'.replace("'", "''")
-    folder = str(cwd).replace("'", "''")
-    ps = ("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
-          f"@{{CommandLine='{line}'; CurrentDirectory='{folder}'}}; "
-          "if ($r.ReturnValue -eq 0) { $r.ProcessId } else { exit 1 }")  # fmt: skip
-    done = run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps],
-               capture_output=True, text=True, timeout=60)  # fmt: skip
-    if done.returncode != 0:
-        return None
-    text = (done.stdout or "").strip().splitlines()
-    return int(text[-1]) if text and text[-1].strip().isdigit() else None
 
 
 def launch_plan(root, running: list[dict]) -> tuple[list[str], dict, Path, str]:

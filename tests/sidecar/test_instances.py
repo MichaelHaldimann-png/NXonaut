@@ -513,7 +513,7 @@ async def test_job_steps_pass_earlier_answers_on(registry, tmp_path):
 
 
 def test_started_nx_leaves_the_clients_job(tmp_path):
-    """An NX must outlive the MCP client: breakaway, else WMI, else tied with a warning."""
+    """An NX must outlive the MCP client: breakaway, else tied (the answer warns)."""
     calls = []
 
     class Process:
@@ -525,25 +525,13 @@ def test_started_nx_leaves_the_clients_job(tmp_path):
             raise PermissionError(5, "Access is denied")
         return Process()
 
-    class Done:
-        def __init__(self, code, out=""):
-            self.returncode, self.stdout = code, out
-
-    ran = []
-
-    def wmi(args, **options):
-        ran.append(args)
-        return Done(0, "4242\n")
-
-    env = {"UGII_X": "50%", "SPLM_LICENSE_SERVER": "28000@lic"}
-    pid, free = routing.spawn(["C:\\NX\\ugraf.exe"], env, tmp_path, popen=refusing,
-                              windows=True, run=wmi)  # fmt: skip
-    assert (pid, free) == (4242, True) and "Win32_Process" in ran[0][-1]
-    script = (tmp_path / routing.LAUNCH_SCRIPT).read_text(encoding="utf-8")
-    assert 'set "UGII_X=50%%"' in script and 'start "" "C:\\NX\\ugraf.exe"' in script
-    pid, free = routing.spawn(["ugraf"], env, tmp_path, popen=refusing, windows=True,
-                              run=lambda *a, **k: Done(1))  # fmt: skip
-    assert (pid, free) == (5, False) and not calls[-1] & routing.CREATE_BREAKAWAY_FROM_JOB
+    pid, free = routing.spawn(["ugraf"], {}, tmp_path, popen=refusing, windows=True)
+    assert (pid, free) == (5, False) and len(calls) == 2
+    assert (
+        calls[0] & routing.CREATE_BREAKAWAY_FROM_JOB
+        and not calls[1] & routing.CREATE_BREAKAWAY_FROM_JOB
+    )
+    assert not list(tmp_path.iterdir())  # nothing written to disk
 
 
 def test_a_jobs_part_goes_to_every_step_but_the_one_making_it(tmp_path):
