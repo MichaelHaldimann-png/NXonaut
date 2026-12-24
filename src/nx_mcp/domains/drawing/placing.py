@@ -342,7 +342,7 @@ def plan_view(
         plan.radials.append(Radial(
             {"view": view, "kind": kind},
             [_circle(f) for f in places],
-            length + (6 * CHAR if threaded else 0), count=len(places) if whole else 1,
+            length + (12 * CHAR if threaded else 0), count=len(places) if whole else 1,
             threaded=threaded and whole,
         ))  # fmt: skip
     _shaft(plan, edges, faced, scale, wants)

@@ -571,3 +571,19 @@ def test_a_repeated_job_list_is_refused_before_anything_runs(tmp_path):
         routing.check_jobs(jobs, set(), tmp_path)
     assert taken.value.code == "NX_NAME_CONFLICT" and "demo/disc.prt" in taken.value.message
     assert taken.value.field == "/jobs/1/steps/0/arguments" and "fresh folder" in taken.value.hint
+
+
+def test_a_reused_pid_does_not_hold_a_crashed_nx_slot(registry, monkeypatch):
+    """After an NX crash Windows gave its pid to another program: a process that started
+    after the slot was claimed or registered is not that NX, so the slot is free again."""
+    now = time.time()
+    started = {os.getpid(): now}  # the number's new owner started just now
+    monkeypatch.setattr(instances, "_started", lambda pid: started.get(int(pid)))
+    registry.mkdir(parents=True, exist_ok=True)
+    entry = {"instance": "1", "pid": os.getpid(), "started_at": now - 3600, "port": 1}
+    (registry / "nx-1.json").write_text(json.dumps(entry))
+    assert not instances.alive(os.getpid(), now - 3600)
+    assert instances.claim(4242) == "1"  # the crashed NX's slot is free again
+    started[os.getpid()] = now - 7200  # started before the claim: the same NX
+    assert instances.alive(os.getpid(), now - 3600)
+    assert instances.alive(os.getpid())  # no claim time: as before

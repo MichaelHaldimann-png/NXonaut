@@ -21,6 +21,8 @@ TITLE_WIDTH, TITLE_HEIGHT = view_plan.TITLE_BLOCK_MM
 TITLE_COLUMNS = (25.0, 65.0, 30.0, 60.0)
 TITLE_ROW = 7.0
 TITLE_ROWS = 5
+MARK_HALF, MARK_HIGH = 4.5, 7.0  # NX's centring arrow: 3.5 mm to each side, 6 mm in
+CELL_CHAR, CELL_PAD = 2.1, 3.0  # a table cell's text per character, and beside it
 VIEW_MARGIN = 14.0  # a view border stands out of its geometry
 INSIDE = 6.0  # from the frame: its centring marks reach 5 mm in
 SAME = 0.5  # mm: view centres closer than this along an axis are aligned
@@ -99,9 +101,32 @@ def pictorial(layout: dict, taken: Sequence[Sequence[float]]) -> tuple[list[floa
     return None
 
 
+def _marked(size: Sequence[float]) -> bool:
+    """Whether a full-width title block reaches the centring mark in the middle of the
+    bottom side (A4)."""
+    return size[0] - FRAME - TITLE_WIDTH < size[0] / 2 + MARK_HALF
+
+
 def title_box(size: Sequence[float]) -> list[float]:
-    """The room of a title block of :func:`title_rows`."""
-    return [size[0] - FRAME - TITLE_WIDTH, 0.0, size[0], FRAME + TITLE_ROWS * TITLE_ROW]
+    """The room of a title block of :func:`title_rows`, wherever :func:`title_place` puts it."""
+    top = FRAME + TITLE_ROWS * TITLE_ROW + (MARK_HIGH if _marked(size) else 0.0)
+    return [size[0] - FRAME - TITLE_WIDTH, 0.0, size[0], top]
+
+
+def title_place(size: Sequence[float], rows: list[list[str]]) -> tuple[list[float], list[float]]:
+    """``(position, widths)`` of the title block ``rows``: its lower right corner in the
+    frame's. Where the full width would cover the centring mark, the columns shrink to
+    their texts; texts too long for that leave the block full width, above the mark."""
+    corner = [size[0] - FRAME, FRAME]
+    if not _marked(size):
+        return corner, list(TITLE_COLUMNS)
+    room = corner[0] - size[0] / 2 - MARK_HALF
+    need = [max(len(row[i]) for row in rows) * CELL_CHAR + CELL_PAD for i in range(4)]
+    spare = room - sum(need)
+    if spare < 0:
+        return [corner[0], FRAME + MARK_HIGH], list(TITLE_COLUMNS)
+    widths = [math.floor(10 * (n + (i % 2) * spare / 2)) / 10 for i, n in enumerate(need)]
+    return corner, widths
 
 
 def free_place(
@@ -258,6 +283,10 @@ def toleranced(dimensions: list[dict], want: dict) -> tuple[list[dict], str]:
 def language(profile: str) -> str:
     """The title block's language for a design-rule profile (``ch``, ``de``: German)."""
     return "de" if profile in ("ch", "de") else "en"
+
+
+def through_word(profile: str) -> str:
+    return "durchgehend" if language(profile) == "de" else "through"
 
 
 def date_text(profile: str, day) -> str:

@@ -169,3 +169,13 @@ def test_views_left_outside_the_new_inner_frame_are_warned():
     assert moved.ok, moved
     warned = [w for w in moved.warnings if w["code"] == "NX_VIEW_OVERLAP"]
     assert len(warned) == 1 and view.Name in warned[0]["message"]
+
+
+def test_the_frame_names_the_format_instead_of_its_sides():
+    nx = borders_nx()
+    nx.sheet_obj.Open()
+    label = Note("297.0 x 420.0")
+    label.SetText = lambda text: setattr(label, "GetText", lambda: list(text))
+    nx.notes.append(label)
+    assert run(nx, "nx_set_sheet_borders").ok
+    assert label.GetText() == ["A3"] and nx.notes[0].GetText() == ["1"]

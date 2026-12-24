@@ -14,6 +14,11 @@ NX 2406 findings encoded here:
   prefix, value, suffix, line breaks); those values follow the feature after an edit.
 - NX gives a multi-hole package no count: ``<n>X`` is appended before the callout and
   stays as created; only when the whole package is selected (one instance or edge: no count).
+- NX 2512 writes a thread as ``M6 1.0 -6H``, right on its leader's stub, and nothing for
+  a through thread. The short callout shows the associative major diameter as ``M6`` for a
+  coarse pitch, leaves out the usual class 6H and lifts the text off the line. NX lists the
+  major diameter after three line breaks, so it moves to the front (``ReorderParameters``).
+- A shown ``ThreadPitch`` reads as an empty value, yet NX draws the pitch: see ``drawn``.
 - A hole table takes bodies with their view (``SelectedObjects.AddWithViews``); a view
   alone is "Invalid selected objects". Labels are numbered across the part; rows are a
   title, a header (``Hole No.``, X, Y, Z), group rows (size text) and hole rows.
@@ -26,6 +31,7 @@ NX 2406 findings encoded here:
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 
@@ -37,6 +43,7 @@ from nx_mcp.kit import builders, drawing, facts, geom, readback, result, select,
 from nx_mcp.kit.sketch import snake  # unknown parameter and feature names
 
 LINE_BREAK = "LineBreak"
+INSIDE = 1  # UF AskPointContainment
 PARAMETERS = {
     "Diameter": "diameter",
     "Depth": "depth",
@@ -61,6 +68,13 @@ FEATURE_TYPES = {
     "SymbolicThread": "symbolic_thread",
 }
 DIAMETER = "Ø"
+# ISO 261 coarse pitches: a thread of this pitch is named by its diameter alone.
+COARSE = {1.6: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 4: 0.7, 5: 0.8, 6: 1, 8: 1.25, 10: 1.5,
+          12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3, 27: 3, 30: 3.5,
+          33: 3.5, 36: 4}  # fmt: skip
+USUAL_CLASS = "6H"
+GAP_FACTOR = 0.4  # of the text height, between the callout and its leader's stub
+THROUGH_STEPS = 20
 
 
 # ---- pure helpers -------------------------------------------------------------------------
@@ -110,6 +124,39 @@ def compose(params, count=None):
     if count and count > 1 and lines:
         lines[0] = f"{count}X {lines[0]}"
     return lines
+
+
+def drawn(params):
+    """``params`` with the pitch NX draws for a shown ``ThreadPitch`` it reports empty; not
+    beside a thread size, whose value names the pitch already."""
+    at = {name: value for name, _shown, _prefix, value, _suffix in params}
+    size = any(name == "ThreadSize" and shown for name, shown, *_rest in params)
+    return [
+        (name, shown, prefix, at.get("Pitch") or "?", suffix)
+        if name == "ThreadPitch" and shown and not clean_value(value) and not size
+        else (name, shown, prefix, value, suffix)
+        for name, shown, prefix, value, suffix in params
+    ]
+
+
+def short_thread(params):
+    """``{index: shown}`` of the parameters that make a thread callout short, and the index
+    of the major diameter to put first as ``M6`` (None: the thread keeps its full name)."""
+    at = {name: i for i, (name, *_rest) in enumerate(params) if name != LINE_BREAK}
+    show = {}
+    size = clean_value(params[at["ThreadSize"]][3]) if "ThreadSize" in at else ""
+    named = re.fullmatch(r"M\s*(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)", size)
+    major = None
+    if named and COARSE.get(float(named[1])) == float(named[2]) and "MajorDiameter" in at:
+        value = to_number(clean_value(params[at["MajorDiameter"]][3]))
+        if value is not None and abs(value - float(named[1])) < 1e-6:
+            major = at["MajorDiameter"]
+            show[at["ThreadSize"]], show[major] = False, True
+            if "ThreadPitch" in at:
+                show[at["ThreadPitch"]] = False
+    if "ThreadTolerance" in at and clean_value(params[at["ThreadTolerance"]][3]) == USUAL_CLASS:
+        show[at["ThreadTolerance"]] = False
+    return show, major
 
 
 def values(params):
@@ -231,7 +278,43 @@ def circles(tx, feature, view):
     return out
 
 
+def through(tx, feature, package):
+    """Whether the hole runs right through its body: past both ends of its edges the axis
+    is in the open for a radius (a drill tip or a thin floor is material there). None when
+    NX cannot tell."""
+    try:
+        rims = [(facts.edge(tx, e), e) for e in feature.GetEdges()]
+        arcs = [(i, e) for i, e in rims if i["kind"] == "arc" and i.get("normal")]
+        axis = geom.xyz(next(iter(package.GetDirections())))
+        first = arcs[0][0]["center"]
+        same = [
+            (geom.dot(geom.sub(i["center"], first), axis), i["radius"], e.GetBody())
+            for i, e in arcs
+            if geom.norm(geom.cross(geom.sub(i["center"], first), axis)) < 1e-3 * i["radius"]
+        ]
+        ends = (min(same, key=lambda s: s[0]), max(same, key=lambda s: s[0]))
+        if ends[1][0] - ends[0][0] < 1e-6:
+            return None
+        for (at, radius, body), way in zip(ends, (-1, 1), strict=True):
+            for k in range(1, THROUGH_STEPS + 1):
+                along = at + way * radius * k / THROUGH_STEPS
+                point = [c + along * a for c, a in zip(first, axis, strict=True)]
+                if int(tx.uf.Modeling.AskPointContainment(point, body.Tag)) == INSIDE:
+                    return False
+        return True
+    except Exception:  # geometry NX cannot answer for: nothing is claimed
+        return None
+
+
 # ---- callouts -----------------------------------------------------------------------------
+
+
+def _asked(ask, feature_type, index):
+    """A parameter's text; None where NX answers none (some entries after a reorder)."""
+    try:
+        return ask(feature_type, index)
+    except Exception:
+        return None
 
 
 def _settings(tx, dimension):
@@ -253,12 +336,13 @@ def _settings(tx, dimension):
                 else (
                     name,
                     bool(hs.GetNthParameterDisplay(ft, i)),
-                    list(hs.GetNthParameterPrefix(ft, i) or []),
-                    str(hs.GetNthParameterValueString(ft, i) or ""),
-                    list(hs.GetNthParameterSuffix(ft, i) or []),
+                    list(_asked(hs.GetNthParameterPrefix, ft, i) or []),
+                    str(_asked(hs.GetNthParameterValueString, ft, i) or ""),
+                    list(_asked(hs.GetNthParameterSuffix, ft, i) or []),
                 )
                 for i, name in enumerate(listed)
             ]
+            params = drawn(params)
             if any(v for n, _s, _p, v, _x in params if n != LINE_BREAK):
                 kind = result.enum_name(ft, A.HoleCalloutSettingsBuilder.Featuretype)
                 found = (FEATURE_TYPES.get(kind, snake(kind)), params)
@@ -276,6 +360,48 @@ def _count(dimension):
         if m:
             return int(m.group(1))
     return None
+
+
+def _lift(tx, dimension):
+    """Lift the text off its leader's stub; a style NX does not take stays."""
+    with (
+        contextlib.suppress(Exception),
+        builders.build(tx, tx.part.Dimensions.CreateRadialDimensionBuilder, dimension) as b,
+    ):
+        style = b.Style.LineArrowStyle
+        for name in ("TextOverStubFactor", "TextOverLeaderGapFactor"):
+            with contextlib.suppress(Exception):
+                setattr(style, name, max(GAP_FACTOR, float(getattr(style, name))))
+        b.commit()
+
+
+def _shorten(tx, dimension, params):
+    """Name a thread the short way, on the callout's first line. All or nothing: what NX
+    refuses leaves the callout as NX drew it."""
+    show, major = short_thread(params)
+    if not show:
+        return
+    with (
+        contextlib.suppress(Exception),
+        builders.build(tx, tx.part.Dimensions.CreateRadialDimensionBuilder, dimension) as b,
+    ):
+        hs = b.Style.HoleCalloutSettings
+        for ft in hs.GetListOfFeatures():
+            listed = list(hs.GetListOfParameters(ft))
+            if len(listed) != len(params):
+                continue
+            order = list(range(len(listed)))
+            if major is not None:
+                order.remove(major)
+                order.insert(0, major)
+                hs.ReorderParameters(ft, [listed[i] for i in order])
+                now = [str(p) for p in hs.GetListOfParameters(ft)]
+                if now != [str(listed[i]) for i in order]:
+                    return  # NX kept another order: nothing is committed
+                hs.SetNthParameterPrefix(ft, 0, ["M"])
+            for i, shown in show.items():
+                hs.SetNthParameterDisplay(ft, order.index(i), shown)
+        b.commit()
 
 
 def callout_info(tx, dimension):
@@ -303,7 +429,7 @@ def _default_origin(tx, view, sh, info):
     return text_spot(tx, sh, view, c2, drawing.outward(drawing.borders(tx, view), c2))
 
 
-def create_callout(tx, view_ref, hole, first, origin):
+def create_callout(tx, view_ref, hole, first, origin, short=False):
     """A hole callout on a Hole feature (``hole``) or one of its edges (``first``)."""
     with tx.checks():
         view, sheet = drawing.view(tx, view_ref)
@@ -352,14 +478,23 @@ def create_callout(tx, view_ref, hole, first, origin):
                 b.AppendedText.SetBefore([f"{count}X"])
             b.Origin.OriginPoint = sh.point(origin)
             dimension = b.commit()
+        if short:
+            kind, params, _method = _settings(tx, dimension)
+            _lift(tx, dimension)
+            if kind == "threaded":
+                _shorten(tx, dimension, params)
         found = callout_info(tx, dimension)
+        runs = through(tx, target, package)
+        if runs is not None:
+            found["through"] = runs
         readback.expect(found["method"] == "hole_callout", "method",
                         "NX made a plain dimension, not a hole callout", method=found["method"])  # fmt: skip
         readback.expect(bool(found["text"]), "text", "The callout shows no hole parameters")
         if "diameter" in found["parameters"]:
             readback.expect_close(found["parameters"]["diameter"], 2.0 * smallest, "diameter")
         if found["feature_type"] == "threaded":
-            readback.expect("thread_size" in found["parameters"], "thread",
+            named = {"thread_size", "major_diameter"} & set(found["parameters"])
+            readback.expect(bool(named), "thread",
                             "The callout shows no thread size", **found["parameters"])  # fmt: skip
         row = tx.ref(dimension, "dimension")
         row["value"] = result.measured(dimension.ComputedSize)
