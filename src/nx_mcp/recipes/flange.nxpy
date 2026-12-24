@@ -1,0 +1,44 @@
+# name: flange
+# description: Round flange in one call: fully constrained circles on XY, named diameters, extruded, bolt circle
+# args: {"outer": "OD", "bore": "ID or 0", "thickness": "z", "bolts": "{count, pitch, diameter|thread}"}
+# NXonaut built-in recipe (nx_run_journal snippet 'flange'); built from NXonaut's own tools.
+import math
+
+outer, bore, thickness = float(ARGS["outer"]), float(ARGS.get("bore", 0)), float(ARGS["thickness"])
+if outer <= 0 or thickness <= 0 or not 0 <= bore < outer:
+    raise ValueError("outer and thickness must be positive and bore smaller than outer")
+prefix = ARGS.get("prefix", "flange_")
+
+sketch = nx.create_sketch(placement={"principal": "xy"})["sketch"]
+curves = [{"type": "circle", "center": [0, 0], "diameter": outer}]
+if bore:
+    curves.append({"type": "circle", "center": [0, 0], "diameter": bore})
+made = [row["curve"] for row in nx.create_sketch_curves(sketch=sketch, curves=curves)["curves"]]
+constraints = [{"type": "fixed", "points": [{"curve": made[0], "point": "center"}]}]
+dimensions = [{"kind": "diameter", "first": made[0], "value": outer, "name": f"{prefix}OD"}]
+if bore:
+    constraints.append({"type": "concentric", "curves": [made[0], made[1]]})
+    dimensions.append({"kind": "diameter", "first": made[1], "value": bore, "name": f"{prefix}ID"})
+nx.create_sketch_constraints(sketch=sketch, constraints=constraints)
+nx.create_sketch_dimensions(sketch=sketch, dimensions=dimensions)
+finished = nx.finish_sketch(sketch=sketch)
+extruded = nx.create_extrude(sketch=sketch, end=thickness)
+result.update(sketch=sketch, fully_constrained=finished.get("fully_constrained"),
+              free_curves=finished.get("free_curves"),
+              extrude=extruded, expressions=[d["name"] for d in dimensions])
+
+bolts = ARGS.get("bolts")
+if bolts:
+    count, pitch = int(bolts["count"]), float(bolts["pitch"])
+    if count < 1 or not bore / 2 < pitch / 2 < outer / 2:
+        raise ValueError("bolts: count >= 1 and the pitch circle between bore and outer")
+    start = math.radians(float(bolts.get("start_angle", 0)))
+    positions = [[pitch / 2 * math.cos(start + 2 * math.pi * k / count),
+                  pitch / 2 * math.sin(start + 2 * math.pi * k / count), thickness]
+                 for k in range(count)]
+    hole = {"face_normal": "z", "positions": positions, "depth": "through_all"}
+    if bolts.get("thread"):
+        hole.update(form="threaded", thread={"size": bolts["thread"]})
+    else:
+        hole["diameter"] = float(bolts["diameter"])
+    result["holes"] = nx.create_hole(**hole)

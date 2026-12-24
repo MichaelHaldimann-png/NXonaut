@@ -2,7 +2,8 @@
 
 ``Reader(tx).run()`` goes through the active features in order. Sketches give their curves,
 constraints and driving dimensions; features give their numbers through their edit builder,
-which is destroyed uncommitted. Nothing is guessed: a feature or option without a reader
+which is destroyed uncommitted; a number keeps the name of its NX expression
+(``core.types.Formula``), and ``Found.expressions`` says what each expression is. Nothing is guessed: a feature or option without a reader
 here becomes a ``fixed`` step, whose exact body is exported from NX (``states``).
 
 A ``Chain`` is one body on its way through the timeline. NX keeps the body's tag while
@@ -17,14 +18,28 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from nx_mcp.core.errors import NXError
-from nx_mcp.kit import builders, curve, features, freecad_constraints, geom, measure
+from nx_mcp.core.types import CountFormula, Formula
+from nx_mcp.kit import (
+    builders,
+    curve,
+    expr,
+    features,
+    freecad_constraints,
+    freecad_form,
+    geom,
+    measure,
+    readback,
+)
+from nx_mcp.kit import (
+    facts as kfacts,
+)
 from nx_mcp.kit import sketch as ksketch
+from nx_mcp.kit.freecad_expressions import MARKED, Book
 from nx_mcp.kit.freecad_sketch import H_AXIS, V_AXIS, point_of
 from nx_mcp.kit.result import enum_name
 
 # Features that hold no shape of their own.
 QUIET = re.compile(r"DATUM|CSYS|POINT|GROUP|NOTE|SYMBOL|THREAD", re.IGNORECASE)
-MARKED = re.compile(r"p\d+(_\w+)?$")  # NX's own expression names
 
 
 class NoReader(Exception):
@@ -45,10 +60,30 @@ class Found:
     chains: list[Chain] = field(default_factory=list)
     native: dict[str, Any] = field(default_factory=dict)  # step key -> NX feature
     dropped: list[str] = field(default_factory=list)
+    expressions: dict[str, dict] = field(default_factory=dict)
 
 
 def _value(expression) -> float:
-    return float(expression.Value)
+    """The number of a builder's expression, which remembers the expression's name."""
+    value, name = float(expression.Value), str(getattr(expression, "Name", "") or "")
+    return Formula(value, name) if expr.NAME.fullmatch(name) else value
+
+
+def _count(expression) -> int:
+    value = _value(expression)
+    text = getattr(value, "formula", None)
+    return CountFormula(round(value), text) if text else round(value)
+
+
+def expressions(tx) -> dict[str, dict]:
+    """``{name: {"formula", "value", "units"}}`` of the part's number expressions."""
+    out = {}
+    for e in getattr(tx.part, "Expressions", None) or []:
+        value = expr.value_or_none(tx, e)
+        if value is not None:
+            out[str(e.Name)] = {"formula": str(e.RightHandSide), "value": float(value),
+                                "units": expr.units(e)}  # fmt: skip
+    return out
 
 
 def _vector(v) -> list[float]:
@@ -60,14 +95,17 @@ def kind_of(f) -> str:
     names = {
         "Extrude": "extrude", "Revolve": "revolve", "HolePackage": "hole", "SketchFeature": "sketch",
         "BooleanFeature": "boolean", "EdgeBlend": "blend", "Chamfer": "chamfer",
-        "PatternFeature": "pattern", "Mirror": "mirror",
+        "PatternFeature": "pattern", "Mirror": "mirror", "Shell": "shell", "Draft": "draft",
+        "ThroughCurves": "loft", "SweepAlongGuide": "sweep",
     }  # fmt: skip
     types = {
         "SKETCH": "sketch", "EXTRUDE": "extrude", "REVOLVED": "revolve", "REVOLVE": "revolve",
         "SWP104": "revolve", "HOLE PACKAGE": "hole", "HOLE_PACKAGE": "hole", "UNITE": "boolean",
         "SUBTRACT": "boolean", "INTERSECT": "boolean", "BLEND": "blend", "CHAMFER": "chamfer",
         "PATTERN FEATURE": "pattern", "PATTERN_FEATURE": "pattern", "MIRROR": "mirror",
-        "MIRROR FEATURE": "mirror",
+        "MIRROR FEATURE": "mirror", "SHELL": "shell", "DRAFT": "draft", "TAPER": "draft",
+        "THROUGH_CURVES": "loft", "THROUGH CURVES": "loft", "THRU_CURVES": "loft",
+        "SWEEP_ALONG_GUIDE": "sweep", "SWEEP ALONG GUIDE": "sweep",
     }  # fmt: skip
     text = str(getattr(f, "FeatureType", "") or "").upper()
     return names.get(type(f).__name__) or types.get(text) or ""
@@ -97,6 +135,9 @@ class Reader:
         self.sheets = 0
 
     def run(self) -> Found:
+        self.found.expressions = expressions(self.tx)
+        book = Book(self.found.expressions)
+        self.told = {name for name in self.found.expressions if book.telling(name)}
         for tag, (f, suppressed, active) in features.states(self.tx, self.tx.part).items():
             if not active or suppressed:
                 continue
@@ -209,7 +250,7 @@ class Reader:
             self.note(f, "its sketch is not in the work part", "left_out")
             return
         frame = ksketch.frame(sk)
-        made, unread, dropped = SketchReader(self.tx, sk, frame).run()
+        made, unread, dropped = SketchReader(self.tx, sk, frame, self.told).run()
         label = str(getattr(sk, "Name", "") or "") or label_of(f)
         if dropped:
             self.found.dropped.append(f"{label}: {', '.join(sorted(set(dropped)))}"[:300])
@@ -224,16 +265,23 @@ class Reader:
                       "normal": frame["normal"]},
         })  # fmt: skip
 
+    def sketches(self, f) -> list[dict]:
+        """The steps of the sketches the feature uses."""
+        parents = [p for p in f.GetParents() if kind_of(p) == "sketch"]
+        if any(int(p.Tag) not in self.at for p in parents):
+            raise NoReader("a sketch of it is not in the work part")
+        keys = list(dict.fromkeys(self.at[int(p.Tag)] for p in parents))
+        steps = [next(s for s in self.found.steps if s["key"] == key) for key in keys]
+        if any(s["unread"] for s in steps):
+            raise NoReader("its sketch has a spline or an arc of an ellipse")
+        return steps
+
     def profile(self, f) -> str:
         """The key of the one sketch the feature sweeps."""
-        parents = [p for p in f.GetParents() if kind_of(p) == "sketch"]
-        if len(parents) != 1 or int(parents[0].Tag) not in self.at:
+        steps = self.sketches(f)
+        if len(steps) != 1:
             raise NoReader("its profile is not one sketch")
-        key = self.at[int(parents[0].Tag)]
-        step = next(s for s in self.found.steps if s["key"] == key)
-        if step["unread"]:
-            raise NoReader("its sketch has a spline or an arc of an ellipse")
-        return key
+        return steps[0]["key"]
 
     # -- features ----------------------------------------------------------------------
 
@@ -257,8 +305,8 @@ class Reader:
             start, end = end, start
         return start, end
 
-    def plain(self, b) -> None:
-        """Refuse offsets and drafts."""
+    def plain(self, b) -> float:
+        """The draft angle (0: none); offsets and drafts of another kind are refused."""
         gu = self.tx.nx.GeometricUtilities
         offsets = getattr(gu, "Type", None) or getattr(
             getattr(gu, "FeatureOffset", None), "Type", None
@@ -267,26 +315,30 @@ class Reader:
         if b.has("Offset") and offsets is not None and enum_name(
                 b.Offset.Option, offsets, ["NoOffset"], "other") != "NoOffset":  # fmt: skip
             raise NoReader("an offset")
-        if b.has("Draft") and drafts is not None and enum_name(
-                b.Draft.DraftOption, drafts, ["NoDraft"], "other") != "NoDraft":  # fmt: skip
-            raise NoReader("a draft")
+        if not b.has("Draft") or drafts is None:
+            return 0.0
+        kind = enum_name(b.Draft.DraftOption, drafts, ["NoDraft", "SimpleFromProfile"], "other")
+        if kind == "other":
+            raise NoReader("a draft that does not start at its sketch")
+        return _value(b.Draft.FrontDraftAngle) if kind == "SimpleFromProfile" else 0.0
 
     def _extrude(self, f) -> dict:
         if not solids_of(f) and not f.GetParents():
             raise NoReader("it has no solid body")
         sketch = self.profile(f)
         with self._edit("CreateExtrudeBuilder", f) as b:
-            self.plain(b)
+            draft = self.plain(b)
             start, end = self.limits(b)
             combine, chain = self.combine(f, b)
             direction = _vector(b.Direction.Vector)
         return {"op": "extrude", "sketch": sketch, "direction": direction, "start": start,
-                "end": end, "combine": combine, "chain": chain}  # fmt: skip
+                "end": end, "combine": combine, "chain": chain, "draft": draft}  # fmt: skip
 
     def _revolve(self, f) -> dict:
         sketch = self.profile(f)
         with self._edit("CreateRevolveBuilder", f) as b:
-            self.plain(b)
+            if self.plain(b):
+                raise NoReader("a draft")
             start, end = self.limits(b)
             if start is None or end is None:
                 raise NoReader("its limits")
@@ -294,6 +346,59 @@ class Reader:
             origin, direction = _line(b.Axis)
         return {"op": "revolve", "sketch": sketch, "origin": origin, "direction": direction,
                 "start": start, "end": end, "combine": combine, "chain": chain}  # fmt: skip
+
+    def _loft(self, f) -> dict:
+        steps = self.sketches(f)
+        with self._edit("CreateThroughCurvesBuilder", f) as b:
+            count = None
+            with contextlib.suppress(Exception):
+                count = len(b.SectionsList.GetContents())
+        if len(steps) < 2 or count not in (None, len(steps)):
+            raise NoReader("its sections are not all sketches")
+        if len(solids_of(f)) != 1:
+            raise NoReader("it leaves no body of its own")
+        if len(steps) > 2:  # NX does not say which parent is which section
+            n = steps[0]["frame"]["normal"]
+            if any(geom.norm(geom.cross(n, s["frame"]["normal"])) > 1e-6 for s in steps):
+                raise NoReader("the order of its sections is not clear")
+            steps = sorted(steps, key=lambda s: geom.dot(s["frame"]["origin"], n))
+        return {"op": "loft", "sketches": [s["key"] for s in steps], "combine": None,
+                "chain": None}  # fmt: skip
+
+    def _sweep(self, f) -> dict:
+        steps = self.sketches(f)
+        with self._edit("CreateSweepAlongGuideBuilder", f) as b:
+            if abs(_value(b.FirstOffset)) > 1e-9 or abs(_value(b.SecondOffset)) > 1e-9:
+                raise NoReader("an offset")
+            combine, chain = self.combine(f, b)
+        closed = [s for s in steps if freecad_form.one_loop(_drawn(s))]
+        guides = [s for s in steps if s not in closed]
+        if len(steps) != 2 or len(closed) != 1:
+            raise NoReader("its section and its path are not one sketch each")
+        return {"op": "sweep", "sketch": closed[0]["key"], "guide": guides[0]["key"],
+                "combine": combine, "chain": chain}  # fmt: skip
+
+    def _shell(self, f) -> dict:
+        with self._edit("CreateShellBuilder", f) as b:
+            size, outward = _value(b.DefaultThickness), not b.DefaultThicknessFlip
+            zones = b.FaceThicknesses.Length if b.has("FaceThicknesses") else 0
+        if zones:
+            raise NoReader("a shell with several thicknesses")
+        chain = self.host(f)
+        return {"op": "shell", "body": chain.key, "size": size, "outward": outward,
+                "faces": None, "chain": chain}  # fmt: skip
+
+    def _draft(self, f) -> dict:
+        with self._edit("CreateDraftBuilder", f) as b:
+            if b.TypeOfDraft != b.Type.Face or b.FaceSetAngleExpressionList.Length != 1:
+                raise NoReader("a draft of another kind or with several angles")
+            direction = _vector(b.Direction.Vector)
+        angle = _value(expr.alias(f, "angle"))
+        if not 0 < abs(angle) < 45:
+            raise NoReader("its angle")
+        chain = self.host(f)
+        return {"op": "draft", "body": chain.key, "direction": direction, "angle": angle,
+                "faces": None, "neutral": None, "chain": chain}  # fmt: skip
 
     def _hole(self, f) -> dict:
         got = hole(self.tx, f)
@@ -389,17 +494,17 @@ class Reader:
                     raise NoReader("a circular pattern with several rings")
                 origin, direction = _line(d.RotationAxis)
                 p: dict = {"axis": {"origin": origin, "direction": direction},
-                           "count": round(_value(d.AngularSpacing.NCopies)),
+                           "count": _count(d.AngularSpacing.NCopies),
                            "angle": pitch(d.AngularSpacing, "PitchAngle")}  # fmt: skip
             else:
                 if getattr(d, "XSymmetryToggle", False) is True:
                     raise NoReader("a symmetric pattern")
                 p = {"direction": _vector(d.XDirection.Vector),
-                     "count": round(_value(d.XSpacing.NCopies)),
+                     "count": _count(d.XSpacing.NCopies),
                      "spacing": pitch(d.XSpacing, "PitchDistance")}  # fmt: skip
                 if d.UseYDirectionToggle is True and round(_value(d.YSpacing.NCopies)) > 1:
                     p.update(direction2=_vector(d.YDirection.Vector),
-                             count2=round(_value(d.YSpacing.NCopies)),
+                             count2=_count(d.YSpacing.NCopies),
                              spacing2=pitch(d.YSpacing, "PitchDistance"))  # fmt: skip
         if p["count"] * p.get("count2", 1) < 2:
             raise NoReader("a pattern of one")
@@ -415,6 +520,12 @@ class Reader:
             origin, normal = geom.xyz(plane.Origin), _vector(plane.Normal)
         return {"op": "mirror", "features": keys, "body": chain.key, "origin": origin,
                 "normal": normal, "chain": chain}  # fmt: skip
+
+
+def _drawn(step: dict) -> list[dict]:
+    """The profile curves of a sketch step."""
+    made = step["made"]
+    return [c for i, c in enumerate(made["geometry"]) if i not in made["construction"]]
 
 
 def _line(axis) -> tuple[list[float], list[float]]:
@@ -479,8 +590,9 @@ class SketchReader:
     """The curves, constraints and driving dimensions of a sketch as the items of
     ``freecad_constraints.back``."""
 
-    def __init__(self, tx, sk, frame) -> None:
+    def __init__(self, tx, sk, frame, told=frozenset()) -> None:
         self.tx, self.sk, self.frame = tx, sk, frame
+        self.told = told  # expressions whose name matters
         self.curves: list[dict] = []
         self.construction: list[int] = []
         self.index: dict[int, int] = {}
@@ -589,7 +701,9 @@ class SketchReader:
     def size(self, kind: str, c, uses) -> dict:
         exp = getattr(c, "AssociatedExpression", None)
         name = str(getattr(exp, "Name", "") or "")
-        item: dict[str, Any] = {"name": "" if MARKED.match(name) else name}
+        item: dict[str, Any] = {
+            "name": "" if MARKED.match(name) and name not in self.told else name
+        }
         if kind in ("radius_dim", "diameter_dim") and uses:
             return {**item, "kind": SIZES[kind], "first": self.one(uses[0][0])}
         if kind in ANGLES and len(uses) >= 2:
@@ -641,6 +755,50 @@ def off_the_bodies(tx, points) -> list[list[float]]:
     ask = tx.uf.Modeling.AskPointContainment
     tags = [b.Tag for b in tx.part.Bodies if getattr(b, "IsSolidBody", True)]
     return [p for p in points if not any(int(ask(list(p), t)) == 3 for t in tags)]
+
+
+def flat_faces(tx) -> list[dict]:
+    """The flat faces of the solid bodies as they are now: ``normal``, a point inside
+    (``middle``), ``points`` on the outline and the middle of each ``edges`` by its tag."""
+    out = []
+    for body in tx.part.Bodies:
+        if not getattr(body, "IsSolidBody", True):
+            continue
+        for face in body.GetFaces():
+            frame = readback.face_frame(tx, face)
+            if frame is None or frame["type"] != readback.PLANE:
+                continue
+            points, edges = [], {}
+            for edge in face.GetEdges():
+                with curve.evaluator(tx, edge) as e:
+                    points += [e.at(k)[0] for k in (0.25, 0.75)]
+                    edges[int(edge.Tag)] = e.at(0.5)[0]
+            out.append({"normal": frame["dir"], "middle": kfacts.face_point(tx, face),
+                        "points": points[:: max(1, len(points) // 12)], "edges": edges})  # fmt: skip
+    return out
+
+
+def opened(tx, before: list[dict]) -> list[dict]:
+    """The faces a shell took away: their middle is no longer on a body."""
+    return [_face(f) for f in before if off_the_bodies(tx, [f["middle"]])]
+
+
+def tilted(tx, before: list[dict], direction) -> tuple[list[dict], dict | None]:
+    """``(walls, neutral)`` of a draft: the walls along the pull ``direction`` that moved,
+    and the face across it whose edges with them stayed where they were."""
+    walls = [f for f in before if abs(geom.dot(f["normal"], direction)) < 0.7
+             and off_the_bodies(tx, [f["middle"]])]  # fmt: skip
+    for f in before:
+        if geom.norm(geom.cross(f["normal"], direction)) > 1e-6:
+            continue
+        shared = [p for tag, p in f["edges"].items() if any(tag in w["edges"] for w in walls)]
+        if shared and not off_the_bodies(tx, shared):
+            return [_face(w) for w in walls], _face(f)
+    return [_face(w) for w in walls], None
+
+
+def _face(f: dict) -> dict:
+    return {"normal": f["normal"], "points": f["points"]}
 
 
 def facts(tx, body) -> dict:

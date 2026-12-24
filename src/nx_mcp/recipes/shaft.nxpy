@@ -1,0 +1,50 @@
+# name: shaft
+# description: Stepped or turned shaft in one call: fully constrained half profile on XY, named lengths and radii, revolved about X
+# args: {"sections": "[[diameter, length], ...] from x=0"}
+# NXonaut built-in recipe (nx_run_journal snippet 'shaft'); built from NXonaut's own tools.
+sections = [(float(d), float(length)) for d, length in ARGS["sections"]]
+if not sections:
+    raise ValueError("sections: give at least one [diameter, length]")
+for i, (d, length) in enumerate(sections):
+    if d <= 0 or length <= 0:
+        raise ValueError(f"sections[{i}]: diameter and length must be positive")
+    if i and d == sections[i - 1][0]:
+        raise ValueError(f"sections[{i - 1}] and [{i}] have the same diameter: join them")
+prefix = ARGS.get("prefix", "shaft_")
+
+points = [[0.0, 0.0]]
+x = 0.0
+for d, length in sections:
+    points.append([x, d / 2])
+    x += length
+    points.append([x, d / 2])
+points.append([x, 0.0])
+
+sketch = nx.create_sketch(placement={"principal": "xy"})["sketch"]
+made = nx.create_sketch_curves(
+    sketch=sketch, curves=[{"type": "polyline", "points": points, "closed": True}]
+)
+segments = [row["curve"] for row in made["curves"]]  # P0->P1 first, closing axis line last
+constraints = [{"type": "fixed", "points": [{"curve": segments[0], "point": "start"}]}]
+for i, curve in enumerate(segments):
+    constraints.append({"type": "vertical" if i % 2 == 0 else "horizontal", "curves": [curve]})
+nx.create_sketch_constraints(sketch=sketch, constraints=constraints)
+axis = segments[-1]
+dimensions = []
+for i, (d, length) in enumerate(sections):
+    top = segments[2 * i + 1]
+    dimensions.append({"kind": "length", "first": top, "value": length, "name": f"{prefix}L{i + 1}"})
+    dimensions.append({"kind": "perpendicular_distance", "first": axis,
+                       "second": {"curve": top, "point": "start"},
+                       "value": d / 2, "name": f"{prefix}R{i + 1}"})
+nx.create_sketch_dimensions(sketch=sketch, dimensions=dimensions)
+finished = nx.finish_sketch(sketch=sketch)
+revolved = nx.create_revolve(sketch=sketch, axis="x")
+result.update(
+    sketch=sketch,
+    fully_constrained=finished.get("fully_constrained"),
+    free_curves=finished.get("free_curves"),
+    revolve=revolved,
+    length=x,
+    expressions=[d["name"] for d in dimensions],
+)

@@ -5,6 +5,7 @@
     got["construction"]  # indices of construction curves
     got["constraints"]   # nx_create_sketch_constraints items; a curve is its index
     got["dimensions"]    # nx_create_sketch_dimensions items; a curve is its index
+                         # (plus "formula" and "key", the caller's own, where FreeCAD has them)
     got["dropped"]       # ["angle at an arc", ...]: what has no NX form here
 
 FreeCAD measures from the sketch axes and the origin, and may name points where NX wants
@@ -310,6 +311,9 @@ class _Sketch:
         if name and name.casefold() not in self.names:
             self.names.add(name.casefold())
             item["name"] = name
+        shown = abs(math.degrees(c["value"]) if item["kind"] == "angle" else c["value"])
+        if abs(shown - value) <= SOLVED * max(1.0, value):  # the same number in NX
+            item.update({k: c[k] for k in ("formula", "key") if c.get(k)})
         self.dimensions.append(item)
 
     def _radius(self, c, a, _b, _third) -> None:
