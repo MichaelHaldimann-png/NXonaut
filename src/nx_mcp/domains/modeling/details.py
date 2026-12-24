@@ -478,6 +478,7 @@ def _zones(tx, alternate, target, removed) -> list:
     requires=("work_part", "no_active_sketch"),
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_import_freecad and scripts call it (2026-12-23)
     example={"body": "b:3", "thickness": 2, "remove_faces": ["fc:9"]},
 )
 def nx_create_shell(
@@ -535,6 +536,7 @@ class DraftData(common.FeatureData):
     requires=("work_part", "no_active_sketch"),
     cost="heavy",
     previewable=True,
+    batchable=True,  # nx_import_freecad and scripts call it (2026-12-23)
     example={"faces": ["fc:4"], "stationary_face": "fc:2", "direction": [0, 0, 1], "angle": 5},
 )
 def nx_create_draft(

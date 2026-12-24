@@ -54,6 +54,7 @@ class Obj:
     props: dict[str, Any] = field(default_factory=dict)
     enums: dict[str, list[str]] = field(default_factory=dict)
     shapes: dict[str, str] = field(default_factory=dict)  # property -> ZIP member
+    types: dict[str, str] = field(default_factory=dict)  # property -> FreeCAD's type of it
 
     def get(self, name: str, default: Any = None) -> Any:
         value = self.props.get(name)
@@ -283,6 +284,9 @@ def _value(e, kind: str) -> Any:
         return [_geometry(g) for g in e.iter("Geometry")]
     if kind == "Sketcher::PropertyConstraintList":
         return [_constraint(c) for c in e.iter("Constrain")]
+    if kind == "Spreadsheet::PropertySheet":
+        return [(c.get("address") or "", c.get("content") or "", c.get("alias") or "")
+                for c in e.iter("Cell")]  # fmt: skip
     if kind == "App::PropertyExpressionEngine":
         return [(x.get("path") or "", x.get("expression") or "") for x in e.iter("Expression")]
     for child in e:
@@ -305,6 +309,7 @@ def _object(e, kind: str) -> Obj:
     obj = Obj(name=e.get("name") or "", type=kind)
     for prop in e.iter("Property"):
         name, type_ = prop.get("name") or "", prop.get("type") or ""
+        obj.types[name] = type_
         part = prop.find("Part")
         if part is None:
             part = prop.find("FilletEdges")

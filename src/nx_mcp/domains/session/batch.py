@@ -82,16 +82,23 @@ def _at(index: int, error: NXError, tool_name: str | None) -> NXError:
 
 
 def _admitted(spec, mode: str) -> bool:
-    return spec.runs == "nx" and (spec.batchable if mode == "batch" else spec.previewable)
+    """A batch runs the batchable tools and, since 2026-12-24, the NX reads between them
+    (find, list, measure: one call instead of one per component); a preview runs the
+    previewable tools."""
+    if mode == "batch":
+        return spec.runs == "nx" and (spec.batchable or spec.effect == "read")  # kernel.scriptable
+    return spec.runs == "nx" and spec.previewable
 
 
 def admitted_tools(registry, mode: str) -> list[str]:
-    """Names of the tools a batch (``mode`` ``"batch"``) or a preview runs."""
-    return sorted(n for n, s in registry.items() if _admitted(s, mode))
+    """Names of the changing tools a batch (``mode`` ``"batch"``) or a preview runs; a
+    batch runs the NX reads too, which this list leaves out."""
+    return sorted(n for n, s in registry.items() if _admitted(s, mode) and s.effect != "read")
 
 
 def _unknown(name: str, registry, mode: str) -> NoReturn:
-    near = difflib.get_close_matches(name, admitted_tools(registry, mode), n=3, cutoff=0.6)
+    names = sorted(n for n, s in registry.items() if _admitted(s, mode))
+    near = difflib.get_close_matches(name, names, n=3, cutoff=0.6)
     hint = f"Did you mean {', '.join(near)}?" if near else f"details.{mode}able lists them"
     fail("NX_UNKNOWN_TOOL", f"Unknown tool {name}", field="/tool", hint=hint,
          details={f"{mode}able": admitted_tools(registry, mode)})  # fmt: skip
@@ -103,7 +110,7 @@ def _refuse(spec, registry, mode: str) -> NoReturn:
     if mode == "batch":
         why = (
             "a batch runs sketches, datums, common features, components and assembly "
-            "constraints, materials, annotations, rename and delete only"
+            "constraints, materials, annotations, rename, delete and NX reads only"
         )
         if spec.previewable:
             hint = (
@@ -213,8 +220,8 @@ def nx_run_batch(
     """Run 1-100 calls under one undo mark; a failure undoes all. Batchable: sketch tools,
     datums, common features (extrude, revolve, hole, blend, chamfer, tube, sweep, pattern,
     mirror, boolean), splines, materials, components, their patterns and assembly
-    constraints, drawing annotations, nx_set_name, nx_delete_objects; a refusal lists them
-    all. "$0.data.sketch" names step 0's result. A sketch takes at most 500 curves."""
+    constraints, drawing annotations, nx_set_name, nx_delete_objects, and NX reads (find,
+    list, measure). "$0.data.sketch" names step 0's result. A sketch takes at most 500 curves."""
     with tx.checks():  # a refused step changes nothing
         _preflight(operations, services=tx.services)
     total = len(operations)

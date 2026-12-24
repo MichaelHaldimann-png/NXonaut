@@ -16,6 +16,10 @@ Rules:
   later one is written as ``a_igs.<suffix>``.
 - STL holds triangles and DXF/DWG are read as curves, not solids: NX can only keep them in
   a ``.prt``. An assembly is written as one file, a STEP assembly read as one part.
+- A FreeCAD document becomes a ``.prt`` with its feature tree (``nx_import_freecad``) and
+  any other format from its exact geometry. ``to`` ``fcstd`` is ``nx_export_freecad``: a file
+  that would hold none of the part's bodies (FreeCAD is needed for bodies without features)
+  is a failure, and whatever else is missing in it is in the file's ``note``.
 - The display and work parts come back after every file.
 
 A new source format needs a row in :data:`SOURCES` and, when ``nx_import_model`` cannot read
@@ -28,32 +32,37 @@ import contextlib
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, NoReturn, TypedDict
 
 from nx_mcp.core import evidence
 from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, classify, fail
+from nx_mcp.core.target import _target as _part_target
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Items, PathTo
 from nx_mcp.domains.parts_files import _saving
 from nx_mcp.domains.parts_files.exchange import nx_export_model
+from nx_mcp.domains.parts_files.freecad import nx_import_freecad
+from nx_mcp.domains.parts_files.freecad_export import nx_export_freecad
 from nx_mcp.domains.parts_files.importing import INFERRED, nx_import_model
-from nx_mcp.domains.parts_files.parts import _open_base
-from nx_mcp.kit import args, files, parts
+from nx_mcp.domains.parts_files.parts import _open_base, new_part
+from nx_mcp.kit import args, files, freecad_app, parts
 
 MAX_FILES = 500
-Target = Literal["step", "iges", "x_t", "x_b", "stl", "jt", "dxf", "dwg", "prt"]
+Target = Literal["step", "iges", "x_t", "x_b", "stl", "jt", "dxf", "dwg", "prt", "fcstd"]
 SUFFIX_OF = {
     "step": ".step", "iges": ".igs", "x_t": ".x_t", "x_b": ".x_b", "stl": ".stl",
     "jt": ".jt", "dxf": ".dxf", "dwg": ".dwg", "prt": ".prt",
+    "fcstd": ".FCStd",
 }  # fmt: skip
 SAME = {".stp": ".step", ".iges": ".igs"}  # spellings of one format
-# Source suffix -> loader kind: ``prt`` or a format of nx_import_model.
+# Source suffix -> loader kind: ``prt``, ``freecad`` or a format of nx_import_model.
 SOURCES: dict[str, str] = {
     ".prt": "prt",
     **INFERRED,
     ".catpart": "catia_v5",
     ".catproduct": "catia_v5",
+    ".fcstd": "freecad",
 }
 # Kinds without solids or surfaces: only ``to`` prt can hold them.
 ONLY_PRT = {
@@ -63,7 +72,7 @@ ONLY_PRT = {
 # CAD files a folder may hold that NX cannot read here: counted in ``unreadable``.
 OTHER_CAD = (
     ".jt", ".sldprt", ".sldasm", ".ipt", ".iam", ".asm", ".par", ".psm", ".3dm", ".3mf",
-    ".obj", ".sat", ".fcstd", ".f3d", ".ifc",
+    ".obj", ".sat", ".f3d", ".ifc",
 )  # fmt: skip
 
 
@@ -140,7 +149,7 @@ def _plan(tx, sources: list[Path], base: Path | None, out: Path | None, to: str)
         row: NotConverted = {"source": files.relative(source, root)}
         own = source.suffix.lower()
         kind = _kind(source)
-        if SAME.get(own, own) == suffix:
+        if SAME.get(own, own) == suffix.lower():
             skipped.append({**row, "reason": "already_in_format"})
             continue
         if to != "prt" and kind in ONLY_PRT:
@@ -178,7 +187,7 @@ def _using(tx, function, **arguments) -> dict:
     """Run a single-file tool's handler inside this call; a licence NX refuses is remembered
     for that tool as the kernel does for a call of its own."""
     spec = function.spec
-    _allowed(tx, spec, format=arguments["format"])
+    _allowed(tx, spec, **arguments)
     try:
         return function(tx, **arguments)
     except Exception as error:
@@ -187,7 +196,7 @@ def _using(tx, function, **arguments) -> dict:
         raise
 
 
-def _load_prt(tx, source: Path, kind: str, temp: Path) -> tuple[Any, dict]:
+def _load_prt(tx, source: Path, kind: str, temp: Path, to: str) -> tuple[Any, dict]:
     """The part of a .prt file with every component loaded (an incomplete assembly is
     refused, never exported with parts missing)."""
     part = parts.loaded(tx, source)
@@ -212,7 +221,7 @@ def _load_prt(tx, source: Path, kind: str, temp: Path) -> tuple[Any, dict]:
     return part, facts
 
 
-def _load_import(tx, source: Path, kind: str, temp: Path) -> tuple[Any, dict]:
+def _load_import(tx, source: Path, kind: str, temp: Path, to: str) -> tuple[Any, dict]:
     """A new part at ``temp`` holding what ``nx_import_model`` read from ``source``."""
     data = _using(
         tx, nx_import_model, path=str(source), format=kind, target="new_part",
@@ -228,23 +237,107 @@ def _load_import(tx, source: Path, kind: str, temp: Path) -> tuple[Any, dict]:
     return parts.loaded(tx, temp), facts
 
 
-Loader = Callable[[Any, Path, str, Path], tuple[Any, dict]]
+def _load_freecad(tx, source: Path, kind: str, temp: Path, to: str) -> tuple[Any, dict]:
+    """A new mm part at ``temp`` holding the FreeCAD document: its features for ``to`` prt,
+    else its exact geometry (all the other formats can hold)."""
+    importer: Any = nx_import_freecad
+    _allowed(tx, importer.spec)  # before a part is made for it
+    part = new_part(tx, temp, "mm", display=False)
+    tx.services.own(part)  # the import's own steps change it (gate 6)
+    # The import runs its steps as child calls, which need a mark: a call of its own under
+    # this one keeps their rows and the mark out of this file tool's result. Their part is
+    # the top-level call's target: without it gate 3t asks which of the agent's parts is meant.
+    call = Tx(tx.services, importer.spec, operation_id=tx.operation_id, parent=tx)
+    with _displayed(tx, part, source.name):
+        call.snapshot_part = part
+        tx.target = _part_target(tx.services, part, "work", len(list(tx.session.Parts)))
+        call.mark = tx.services.set_mark("NX MCP: convert FreeCAD file", visible=False)
+        try:
+            data = _using(
+                call, importer, path=str(source),
+                mode="features" if to == "prt" else "geometry",
+            )  # fmt: skip
+        finally:
+            tx.target = None
+            tx.warnings.extend(call.warnings)
+            with contextlib.suppress(Exception):  # closing the part drops it too
+                tx.services.delete_mark(call.mark)
+    notes = []
+    plain = [o["object"] for o in data["objects"] if o["result"] != "features"]
+    if to == "prt" and plain:
+        notes.append(f"not (all) native features: {_some(plain)}")
+    if data["left_out"]:
+        notes.append(f"left out: {_some([n['object'] for n in data['left_out']])}")
+    facts: dict = {"bodies": len(list(part.Bodies))}
+    if notes:
+        facts["note"] = "; ".join(notes)
+    return part, facts
+
+
+def _some(names: list[str]) -> str:
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+Loader = Callable[[Any, Path, str, Path, str], tuple[Any, dict]]
 # Loader per kind of :data:`SOURCES`; the rest go through nx_import_model.
-LOADERS: dict[str, Loader] = {"prt": _load_prt}
+LOADERS: dict[str, Loader] = {"prt": _load_prt, "freecad": _load_freecad}
 
 
-def _export(tx, part, output: Path, to: str) -> dict:
-    """Write ``part`` to ``output`` with ``nx_export_model``, displayed meanwhile."""
-    formats = {"x_t": "parasolid", "x_b": "parasolid"}
+@contextlib.contextmanager
+def _displayed(tx, part, name: str):
+    """``part`` as the displayed and work part for the block."""
     switch = tx.services.switch(part, "display")
     if switch is None:
         parts.activate(tx, part)
     try:
-        return _using(tx, nx_export_model, path=str(output), format=formats.get(to, to))
+        yield
     finally:
         problem = switch.restore() if switch is not None else None
         if problem:
-            tx.warn("NX_UPDATE_WARNING", f"After {output.name}: {problem}")
+            tx.warn("NX_UPDATE_WARNING", f"After {name}: {problem}")
+
+
+def _export(tx, part, output: Path, to: str) -> dict:
+    """Write ``part`` to ``output`` with ``nx_export_model`` or ``nx_export_freecad``,
+    displayed meanwhile; ``bodies`` and perhaps a ``note``."""
+    formats = {"x_t": "parasolid", "x_b": "parasolid"}
+    with _displayed(tx, part, output.name):
+        if to == "fcstd":
+            return _export_freecad(tx, part, output)
+        data = _using(tx, nx_export_model, path=str(output), format=formats.get(to, to))
+        return {"bodies": data["bodies"]}
+
+
+def _needs_freecad() -> NoReturn:
+    fail("NX_UNSUPPORTED_OPTION",
+         "A body without features can only be put into a FreeCAD file by FreeCAD itself, "
+         "and it did not run on this computer",
+         hint="Install FreeCAD (or set NXONAUT_FREECAD to its freecadcmd), or convert to step: "
+         "FreeCAD opens it")  # fmt: skip
+
+
+def _export_freecad(tx, part, output: Path) -> dict:
+    if parts.components(part):
+        fail("NX_UNSUPPORTED_OPTION", "An assembly cannot become one FreeCAD file",
+             hint="Convert its component parts, or the assembly to step")  # fmt: skip
+    published = tx.files.published
+    data = _using(tx, nx_export_freecad, path=str(output))
+    bodies = sum(1 for b in part.Bodies if getattr(b, "IsSolidBody", True))
+    if bodies and not data["checked"] and not data["features"]:
+        output.unlink(missing_ok=True)  # just written by this call, without any body
+        files.forget_created(tx.workspace.root, output)
+        tx.files.published = published
+        _needs_freecad()
+    notes = []
+    lost = [n["feature"] for n in data["not_carried"] if n["came_as"] == "left_out"]
+    if lost:
+        notes.append(f"left out: {_some(lost)}")
+    wrong = [b["body"] for b in data["bodies"] if not b["matches"]]
+    if wrong:
+        notes.append(f"FreeCAD computes these bodies differently: {_some(wrong)}")
+    if not data["checked"]:
+        notes.append("not checked by FreeCAD; recompute it there once (F5) to see its bodies")
+    return {"bodies": bodies, **({"note": "; ".join(notes)} if notes else {})}
 
 
 def _unload(tx, before: set[int]) -> None:
@@ -266,6 +359,8 @@ def _convert(tx, source: Path, output: Path, to: str, scratch: Path) -> Converte
     kind = str(_kind(source))
     if output.exists():  # written by someone since the plan
         fail("NX_ALREADY_EXISTS", f"{output.name} already exists; files are never overwritten")
+    if to == "fcstd" and kind != "prt" and freecad_app.find() is None:
+        _needs_freecad()  # an imported body has no features
     session_parts = tx.session.Parts
     before = {int(p.Tag) for p in session_parts}
     display, work = session_parts.Display, session_parts.Work
@@ -277,7 +372,9 @@ def _convert(tx, source: Path, output: Path, to: str, scratch: Path) -> Converte
     warned = len(tx.warnings)
     saving = done = False
     try:
-        part, facts = LOADERS.get(kind, _load_import)(tx, source, kind, temp)
+        part, facts = LOADERS.get(kind, _load_import)(tx, source, kind, temp, to)
+        if to == "fcstd" and int(part.Tag) in before:
+            tx.require_owned(part)  # reading its timeline marks a loaded part modified
         if to == "prt":
             saving = True
             _saving.verified_save(tx, part)
@@ -285,7 +382,11 @@ def _convert(tx, source: Path, output: Path, to: str, scratch: Path) -> Converte
         else:
             if to == "jt" and kind != "prt":
                 _saving.verified_save(tx, part)  # NX writes JT only from a saved part
-            facts = {"bodies": _export(tx, part, output, to)["bodies"], **facts}
+            made = _export(tx, part, output, to)
+            notes = [n for n in (facts.get("note"), made.get("note")) if n]
+            facts = {"bodies": made["bodies"], **facts}
+            if notes:
+                facts["note"] = "; ".join(notes)
         done = True
     finally:
         tx.files.discard()  # a failed export's staged file must not block the next one
@@ -330,7 +431,7 @@ def _summary(a, say) -> str:
         "prt to step",
         "translate cad files",
         "file converter",
-        "mass export",
+        "freecad to step",
     ),
     variants="to",
     requires=("no_active_sketch",),
@@ -351,10 +452,10 @@ def nx_convert_files(
     | None = None,
 ) -> ConvertData:
     """Convert CAD files, or a whole folder, to another format in one call. Reads .prt, STEP,
-    IGES, Parasolid, CATIA V5; STL and DXF/DWG only become prt. Never overwrites or changes
+    IGES, Parasolid, CATIA V5, FreeCAD; STL and DXF/DWG only become prt. Never overwrites or changes
     a file: an existing output is skipped, so a repeat converts only what is missing. A file
     that fails is listed under failed with its error and the others go on. Assemblies become
-    one file."""
+    one file (not fcstd)."""
     args.exactly_one(files=files, folder=folder)
     if recursive and folder is None:
         fail("NX_INVALID_ARGUMENT", "recursive applies to folder", field="/recursive")
