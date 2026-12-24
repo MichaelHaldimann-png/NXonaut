@@ -5,6 +5,11 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Realistic materials in one call: `nx_set_looks` gives a part or a whole assembly looks such
+  as chrome, brushed steel, cast iron, rubber or red paint, by ref or by component name
+  (`SCREW*`), with one look for the `rest`. The materials come from the library of the
+  installed NX; components take them in the assembly, so their files stay unmodified.
+  `nx_set_visual_material` understands the same everyday words.
 - Sketch conflicts are clearer: a dimension NX cannot build on existing curves is reported as
   a conflict (`NX_SKETCH_OVERCONSTRAINED`, solver_failed) with the constraints to relieve,
   instead of a geometry failure, and a relation NX refuses at once names the constraints the

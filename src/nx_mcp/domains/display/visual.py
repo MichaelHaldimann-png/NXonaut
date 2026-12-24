@@ -61,6 +61,7 @@ from nx_mcp.core.catalogue import restorer, tool
 from nx_mcp.core.errors import fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Items, Offset, PageLimit, RefTo, Text
+from nx_mcp.domains.display import look_names
 from nx_mcp.domains.display.common import kind_of, targets
 from nx_mcp.kit import display, readback, result, select, switching
 from nx_mcp.kit.result import Row
@@ -190,6 +191,9 @@ def resolve_material(tx, text, field="/material") -> tuple[str, str | None]:
             "NX's visual material library was not found (UGII_BASE_DIR/UGPHOTO/SVM/Materials)",
             field=field,
         )
+    look = look_names.find(text, entries)  # an everyday word: 'chrome', 'red paint'
+    if look is not None:
+        return look
     close = close_materials(text, [n for _, n in entries])
     fail(
         "NX_NOT_FOUND",

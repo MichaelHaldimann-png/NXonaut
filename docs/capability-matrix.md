@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `1bae5f3460bf3fefe1ef942d11d6d8f8e14128ce380fd13377806e55086e87d1`.
+Canonical SHA-256 (catalogue evidence): `a2943b579d27f911a0cc7731d1c469a6d2456581b879c41a5f199fde643845c4`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
 | Native-tested | 278 |
-| Experimental | 22 |
+| Experimental | 23 |
 
 ## Catalogue tools
 
@@ -299,6 +299,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_set_license_borrowing | Experimental | session | session | no acceptance evidence: hidden and refused in production |
 | nx_set_light | Native-tested | display | model | v2406: tested; 39 checks in acceptance/display/lights_background.json |
 | nx_set_lighting_preset | Native-tested | display | model | v2406: tested; 39 checks in acceptance/display/lights_background.json |
+| nx_set_looks | Experimental | display | model | no acceptance evidence: hidden and refused in production |
 | nx_set_material | Native-tested | modeling | model | v2406: tested; 5 checks in acceptance/modeling/material_undo.json |
 | nx_set_name | Native-tested | session | model | v2406: tested; 99 checks in acceptance/session/history.json |
 | nx_set_sheet_borders | Native-tested | drawing | model | v2406: tested; 36 checks in acceptance/drawing/borders.json |

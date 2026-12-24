@@ -1,0 +1,34 @@
+{
+ "covers": {
+  "nx_set_looks": []
+ },
+ "part": "new",
+ "steps": [
+  {"call": "nx_create_part", "setup": true, "save": "lk_block", "args": {"path": "$run/lk/lk_block.prt", "units": "mm"}},
+  {"call": "nx_create_primitive", "setup": true, "args": {"part": "$lk_block.data.part.id", "shape": "block", "length": 80, "width": 60, "height": 20}},
+  {"call": "nx_save_part", "setup": true, "args": {"part": "$lk_block.data.part.id"}},
+  {"call": "nx_create_part", "setup": true, "save": "lk_pin", "args": {"path": "$run/lk/lk_pin.prt", "units": "mm"}},
+  {"call": "nx_create_primitive", "setup": true, "args": {"part": "$lk_pin.data.part.id", "shape": "cylinder", "diameter": 20, "height": 60}},
+  {"call": "nx_save_part", "setup": true, "args": {"part": "$lk_pin.data.part.id"}},
+  {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm"}},
+  {"call": "nx_create_component", "setup": true, "save": "base", "args": {"part": "$part", "path": "$run/lk/lk_block.prt", "name": "LK_BASE"}},
+  {"call": "nx_create_component", "setup": true, "args": {"part": "$part", "path": "$run/lk/lk_pin.prt", "name": "LK_PIN_A", "pose": {"translation": [20, 30, 20]}}},
+  {"call": "nx_create_component", "setup": true, "args": {"part": "$part", "path": "$run/lk/lk_pin.prt", "name": "LK_PIN_B", "pose": {"translation": [60, 30, 20]}}},
+  {"call": "nx_save_part", "setup": true, "args": {"part": "$part"}},
+  {"call": "nx_capture_view", "setup": true, "args": {"part": "$part", "path": "$run/lk/before.png", "style": "studio", "view_from": [1, -1, 0.8]}},
+  {"call": "nx_set_looks", "save": "looks", "args": {"part": "$part", "looks": [{"look": "chrome", "components": ["lk_pin*"]}, {"look": "black rubber", "components": ["LK_PIN_B"]}], "rest": "cast iron"},
+   "intent": "Acceptance: three components take three looks in one call, in the assembly",
+   "expect": {"mutation_outcome": "committed", "data.count": 3, "data.looks": {"count": 3}, "data.looks.0.objects": 1, "data.looks.1.objects": 1, "data.looks.2.objects": 1, "warnings": {"count": 0}}},
+  {"call": "nx_list_parts", "args": {"path_prefix": "$run"},
+   "intent": "Acceptance: the component files stay unmodified",
+   "expect": {"data.items": {"contains": {"part": {"name": "lk_pin"}, "modified": false}}}},
+  {"call": "nx_capture_view", "save": "shown", "args": {"part": "$part", "path": "$run/lk/after.png", "style": "studio", "view_from": [1, -1, 0.8]},
+   "intent": "Acceptance: the Studio picture with the looks is written (compare with before.png by eye)",
+   "expect": {"ok": true, "data.style": "studio"}},
+  {"call": "nx_set_looks", "args": {"part": "$part", "looks": [{"look": "red paint", "objects": ["$base.data.component.id"]}]},
+   "intent": "Acceptance: a component ref takes a look too",
+   "expect": {"mutation_outcome": "committed", "data.count": 1, "data.looks.0.objects": 1}},
+  {"call": "nx_set_looks", "args": {"part": "$part", "looks": [{"look": "steel", "components": ["NO_SUCH*"]}]},
+   "expect": {"error.code": "NX_NOT_FOUND", "error.field": "/looks/0/components/0", "mutation_outcome": "not_started"}}
+ ]
+}
