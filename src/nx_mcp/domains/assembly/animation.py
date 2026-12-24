@@ -107,21 +107,22 @@ def _check_solids(tx, entries) -> None:
             f"in the frames): {names}")  # fmt: skip
 
 
-def _corners(low, high) -> list:
+def corners(low, high) -> list:
     return [[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1])
             for z in (low[2], high[2])]  # fmt: skip
 
 
-def _motion_points(tx, entries) -> list:
-    """Box corners of every component's solids at its assembled and exploded poses."""
+def motion_points(tx, entries, *, assembled: bool = True) -> list:
+    """Box corners of every component's solids at its exploded (and ``assembled``) pose."""
     points: list = []
     for child, c, _n, _h in entries:
         solids = _solids(c)
         if not solids:
             continue
-        box = _corners(*measure.bounds(tx, solids))
+        box = corners(*measure.bounds(tx, solids))
         t, r = kpose.compose(exploded.exploded_pose(child), kpose.inverse(structure.pose(c)))
-        points.extend(box)
+        if assembled:
+            points.extend(box)
         points.extend(geom.add(geom.matvec(r, p), t) for p in box)
     return points
 
@@ -134,15 +135,16 @@ def _extents(points, axes) -> list[float]:
     return out
 
 
-def _fit_motion(tx, view, points) -> None:
-    """Frame the assembled model, then zoom out until ``points`` fit too."""
+def fit_points(tx, view, points, *, assembled: bool = False) -> None:
+    """Fit the assembled model, which NX can measure, then centre and scale for ``points``
+    (``assembled``: for both)."""
     shown = display.shown_bodies(tx)
     if not shown or not points:
         return
     display.fit(tx, view)
     cam = display.camera(tx, view)
-    base = _corners(*measure.bounds(tx, shown))
-    every = base + points
+    base = corners(*measure.bounds(tx, shown))
+    every = base + points if assembled else points
     axes = display.view_axes(cam["rotation"])
     ratios = [
         a / b for a, b in zip(_extents(base, axes), _extents(every, axes), strict=True) if b > 1e-9
@@ -150,13 +152,13 @@ def _fit_motion(tx, view, points) -> None:
     low = [min(p[i] for p in every) for i in range(3)]
     high = [max(p[i] for p in every) for i in range(3)]
     centre = [(a + b) / 2.0 for a, b in zip(low, high, strict=True)]
-    scale = cam["scale"] * min([1.0, *ratios]) * FIT_MARGIN
+    scale = cam["scale"] * min(ratios or [1.0]) * FIT_MARGIN
     display.set_camera(tx, view, cam["rotation"], display.origin_for(cam["rotation"], centre),
                        scale)  # fmt: skip
 
 
 @contextlib.contextmanager
-def _clean_view(tx, part, view, hide):
+def clean_view(tx, part, view, hide):
     """Datums, sketches and the WCS hidden for the block (the scratch undo restores the
     blanking too)."""
     clutter = display.capture_clutter(tx, part) if hide else []
@@ -234,7 +236,7 @@ def nx_export_explosion_animation(
             fail("NX_INVALID_ARGUMENT", "The explosion has no unsuppressed component",
                  field="/explosion")  # fmt: skip
         _check_solids(tx, entries)
-    points = _motion_points(tx, entries) if fit else []
+    points = motion_points(tx, entries) if fit else []
     trace_count = len(exploded.traces(tx, part, ex))
     poses = [
         (int(c.Tag), structure.pose(c), exploded.exploded_pose(child))
@@ -251,7 +253,7 @@ def nx_export_explosion_animation(
     images: list[str] = []
     report: list[Frame] = []
     try:
-        with tx.scratch(), _clean_view(tx, part, view, hide_datums):
+        with tx.scratch(), clean_view(tx, part, view, hide_datums):
             with native(default="NX_BUILD_FAILED"):
                 api.SetViewExplosion(view.Tag, ex.Tag)
             for index in range(frames):
@@ -266,7 +268,7 @@ def nx_export_explosion_animation(
                 exploded.refresh_traces(tx, ex, mark)
                 exploded.regenerate(tx)
                 if index == 0 and points:
-                    _fit_motion(tx, view, points)
+                    fit_points(tx, view, points, assembled=True)
                 frame = folder / f"{index:03d}.png"
                 capture.studio_png(tx, frame, width, height, style="shaded_with_edges")
                 data = frame.read_bytes()

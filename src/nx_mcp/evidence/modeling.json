@@ -249,6 +249,17 @@
       "variants": []
     }
   },
+  "nx_create_grooves": {
+    "v2512": {
+      "checks": 25,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-24T15:10:12Z",
+      "scenario": "acceptance/modeling/grooves.json",
+      "scenario_sha256": "a422c21e8fa4e904b8e32575c94dbab8db9eaf69a94c4edbab94ca986c86d918",
+      "source_sha256": "60b1267133d5161fe5a3fccb6f48ab2bca36cde581fb06e98f6b812cb3cae7e7",
+      "variants": []
+    }
+  },
   "nx_create_helix": {
     "v2406": {
       "checks": 9,

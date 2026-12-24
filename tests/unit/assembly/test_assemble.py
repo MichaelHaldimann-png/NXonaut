@@ -315,3 +315,60 @@ def test_centering_takes_a_pair_in_one_text(world):
     one = run(world.nx, "nx_create_assembly", components=[],
               constraints=[{"type": "center_2_2", "a": "SMALL/-x", "b": "BASE/-x|+x"}])  # fmt: skip
     assert "second geometry in a" in one.error["message"]
+
+
+def test_an_explosion_by_itself_uses_the_occurrences_faces(world, monkeypatch):
+    from nx_mcp.domains.assembly import taking_apart
+
+    nx = world.nx
+    low, top = world.there("BASE"), world.there("LID", (0, 0, 10))
+    sizes = {}
+
+    def box(tag):
+        row, p, d = world.posed(tag)
+        half, height, _holes = world.shapes[row["owner"].Name]
+        at = row["owner"].t
+        whole = [at[0] - half, at[1] - half, at[2], at[0] + half, at[1] + half, at[2] + height]
+        if row["r"]:
+            r = row["r"]
+            return [p[0] - r, p[1] - r, at[2], p[0] + r, p[1] + r, at[2] + height]
+        i = max(range(3), key=lambda k: abs(d[k]))
+        whole[i] = whole[i + 3] = p[i]
+        return whole
+
+    def face_data(tag):
+        row, p, d = world.posed(tag)
+        return row["code"], p, d, box(tag), row["r"], 0, -1 if row["r"] else 1
+
+    def bounds(tx, bodies, exact=False):
+        boxes = [box(f.Tag) for b in bodies for f in b.GetFaces()]
+        return ([min(b[i] for b in boxes) for i in range(3)],
+                [max(b[i + 3] for b in boxes) for i in range(3)])  # fmt: skip
+
+    monkeypatch.setattr(nx.uf.Modeling, "AskFaceData", face_data)
+    monkeypatch.setattr(taking_apart.measure, "bounds", bounds)
+    shots = []
+    monkeypatch.setattr(taking_apart, "frame", lambda tx, part, points: sizes.update(n=len(points)))
+    monkeypatch.setattr(taking_apart, "picture", lambda tx, part, path: shots.append(path) or path)
+    ok = run(nx, "nx_create_explosion", name="AUTO", auto="components", picture="out/a.png")
+    assert ok.ok and not ok.warnings, ok
+    assert [s["name"] for s in ok.data["order"]] == ["BASE", "LID"]
+    assert ok.data["order"][1]["offset"][:2] == [0, 0] and ok.data["order"][1]["offset"][2] > 0
+    assert ok.data["moved_count"] == 1 and ok.data["components"] == []
+    assert len(shots) == 1 and Path(shots[0]).parts[-2:] == ("out", "a.png")
+    assert sizes["n"] == 16
+    ex = nx.assembly.explosions[0]
+    lift = ok.data["order"][1]["offset"][2]
+    assert ex.pose(top)[0] == pytest.approx([0, 0, 10 + lift], abs=1e-3)
+    assert ex.pose(low)[0] == [0, 0, 0] and top.t == [0, 0, 10]
+    # The fixed component stays; a placement moves on top of the automatic offsets.
+    fix = run(
+        nx, "nx_create_assembly_constraint", type="fix", component=nx.ref_of(top, "component")
+    )
+    assert fix.ok, fix
+    held = run(nx, "nx_create_explosion", name="HELD", auto="parts", placements=[
+        {"component": nx.ref_of(low, "component"), "offset": [0, 0, -99]}])  # fmt: skip
+    assert held.ok and held.data["order"][0]["name"] == "LID", held
+    assert nx.assembly.explosions[1].pose(low)[0] == [0, 0, -99]
+    bad = run(nx, "nx_create_explosion", name="X", auto="parts", picture="x.png", display=False)
+    assert bad.error["field"] == "/picture" and bad.mutation_outcome == "not_started"

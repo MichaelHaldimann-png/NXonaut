@@ -1,0 +1,411 @@
+{
+ "covers": {
+  "nx_create_grooves": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "shaft",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "direction": "x",
+    "diameter": 25,
+    "height": 60
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "sf",
+   "args": {
+    "owner": "$shaft.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     30,
+     0,
+     12.5
+    ]
+   }
+  },
+  {
+   "call": "nx_create_grooves",
+   "save": "g",
+   "args": {
+    "grooves": [
+     {
+      "kind": "retaining_ring",
+      "face": "$sf.data.items.0.id",
+      "distance": 3,
+      "name": "RA"
+     },
+     {
+      "kind": "retaining_ring",
+      "face": "$sf.data.items.0.id",
+      "distance": 3,
+      "from_end": "end",
+      "name": "RB"
+     },
+     {
+      "kind": "keyway",
+      "face": "$sf.data.items.0.id",
+      "name": "KEY"
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.grooves": {
+     "count": 3
+    },
+    "data.grooves.0.groove_diameter": {
+     "close": 23.9,
+     "tol": 1e-06
+    },
+    "data.grooves.2.width": {
+     "close": 8,
+     "tol": 1e-06
+    },
+    "data.grooves.2.length": {
+     "close": 36,
+     "tol": 1e-06
+    },
+    "data.volume_removed": {
+     "close": 1150.205,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$g.data.grooves.0.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$g.data.grooves.2.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "RA_d2",
+    "value": "23"
+   },
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "bodies": [
+     "$g.data.bodies.0.id"
+    ]
+   },
+   "expect": {
+    "data.volume": {
+     "close": 28259.129,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "data.healthy": true
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "block",
+   "args": {
+    "shape": "block",
+    "origin": [
+     75,
+     -25,
+     0
+    ],
+    "length": 50,
+    "width": 50,
+    "height": 30
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "hub",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     100,
+     0,
+     0
+    ],
+    "diameter": 25,
+    "height": 30,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$block.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "hf",
+   "args": {
+    "owner": "$hub.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     112.5,
+     0,
+     15
+    ]
+   }
+  },
+  {
+   "call": "nx_create_grooves",
+   "save": "h",
+   "args": {
+    "grooves": [
+     {
+      "kind": "keyway",
+      "face": "$hf.data.items.0.id"
+     },
+     {
+      "kind": "retaining_ring",
+      "face": "$hf.data.items.0.id",
+      "distance": 5
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.grooves.0.side": "bore",
+    "data.grooves.0.depth": {
+     "close": 3.3,
+     "tol": 1e-06
+    },
+    "data.grooves.1.standard": "DIN 472 - 25 x 1.2",
+    "data.volume_removed": {
+     "close": 900.402,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$h.data.grooves.0.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "block2",
+   "args": {
+    "shape": "block",
+    "origin": [
+     175,
+     -25,
+     0
+    ],
+    "length": 50,
+    "width": 50,
+    "height": 30
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "blind",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     200,
+     0,
+     10
+    ],
+    "diameter": 25,
+    "height": 20,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$block2.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "bf",
+   "args": {
+    "owner": "$blind.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     212.5,
+     0,
+     20
+    ]
+   }
+  },
+  {
+   "call": "nx_create_grooves",
+   "args": {
+    "grooves": [
+     {
+      "kind": "keyway",
+      "face": "$bf.data.items.0.id"
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.grooves.0.length": {
+     "close": 20,
+     "tol": 1e-06
+    },
+    "data.volume_removed": {
+     "close": 562.678,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "pin",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     300,
+     10,
+     0
+    ],
+    "diameter": 20,
+    "height": 50
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "pf",
+   "args": {
+    "owner": "$pin.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     310,
+     10,
+     25
+    ]
+   }
+  },
+  {
+   "call": "nx_create_grooves",
+   "save": "p",
+   "args": {
+    "grooves": [
+     {
+      "kind": "keyway",
+      "face": "$pf.data.items.0.id",
+      "direction": [
+       1,
+       1,
+       0
+      ]
+     },
+     {
+      "kind": "groove",
+      "face": "$pf.data.items.0.id",
+      "distance": 3,
+      "width": 2,
+      "depth": 1
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.grooves.0.length": {
+     "close": 28,
+     "tol": 1e-06
+    },
+    "data.volume_removed": {
+     "close": 657.047,
+     "tol": 0.5
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$p.data.grooves.0.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "data.healthy": true
+   }
+  }
+ ]
+}

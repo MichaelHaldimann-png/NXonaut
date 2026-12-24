@@ -137,7 +137,7 @@ class FileNew(NS):
                for p in fake.session.Parts):  # fmt: skip
             raise NXException(5, "File already exists")
         parts = fake.session.Parts
-        display, work = parts.Display, parts.Work
+        display, work = parts.BaseDisplay, parts.BaseWork
         part = FilePart(fake, self.NewFileName, "mm" if self.Units == "mm" else "in")
         part.template = self.TemplateFileName
         fake.file_news.append(self)
@@ -172,7 +172,7 @@ class StepCreator(NS):
         fake = self._fake
         if fake.export_error is not None:
             raise fake.export_error
-        part = fake.session.Parts.Display
+        part = fake.session.Parts.BaseDisplay
         bodies = self.selected or [b for b in part.Bodies if b.IsSolidBody]
         out = Path(self.OutputFile)
         schema = "AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 1 }"
@@ -223,7 +223,7 @@ class Translator(NS):
         fake = self._fake
         if fake.export_error is not None:
             raise fake.export_error
-        part = fake.session.Parts.Display
+        part = fake.session.Parts.BaseDisplay
         boxes = [list(b.box) for b in (self.selected or list(part.Bodies))]
         out = Path(self._output())
         if fake.export_writes:
@@ -303,7 +303,7 @@ class StepImporter(NS):
         if self.OutputFile is None:  # NX 2406: refuses a work-part import without it
             raise NXException(4625016, "Unable to import selected file to work part")
         Path(self.OutputFile).with_suffix(".log").write_text("import log\n")
-        part = fake.session.Parts.Work
+        part = fake.session.Parts.BaseWork
         for _ in range(fake.import_bodies):
             part.Bodies.append(Body("IMPORTED"))
         part.IsModified = True
