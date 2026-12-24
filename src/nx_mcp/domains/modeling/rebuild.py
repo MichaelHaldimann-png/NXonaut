@@ -5,7 +5,8 @@ A STEP or Parasolid import is a dumb body: no sketches, no features, nothing to 
 tool reads each body's faces (``kit.recognize``), recognises a turned part (one half-profile
 about one axis) or a prismatic part (one profile along one direction) and rebuilds it beside
 the original under the call's one undo mark: a fully constrained sketch, one revolve or
-extrude, one subtracting extrude per pocket floor level and per cross hole, then the fillets (``blends`` ``add``: the sharp edges at the corners the original
+extrude, one subtracting extrude per pocket floor or ceiling level and per cross hole, one subtracting
+revolve per stepped hole (drill point, countersink, counterbore), then the chamfers and fillets (``blends`` ``add``: the sharp edges at the corners the original
 rounded get ``nx_create_blend``, one call per radius). The rebuilt volume is compared with
 the original's.
 
@@ -43,6 +44,12 @@ class Blend(TypedDict):
     corner: Annotated[list[float], Doc("The sharp corner the fillet rounds (part coordinates)")]
 
 
+class Chamfer(TypedDict):
+    corner: Annotated[list[float], Doc("A point on the sharp edge (part coordinates)")]
+    offset: float
+    offset2: float
+
+
 class Rebuilt(TypedDict, total=False):
     original: result.Row
     kind: Literal["turned", "prismatic"]
@@ -57,6 +64,8 @@ class Rebuilt(TypedDict, total=False):
     matches: Annotated[bool, Doc("Volumes agree within 0.1 %")]
     blends: Annotated[list[Blend], Doc("Fillets: added (blends add) or to add yourself")]
     blended: Annotated[int, Doc("Fillet edges blended")]
+    chamfers: Annotated[list[Chamfer], Doc("Chamfers rebuilt on sharp edges")]
+    chamfered: Annotated[int, Doc("Edges chamfered")]
 
 
 class Skipped(TypedDict):
@@ -161,6 +170,28 @@ def _add_blends(tx, made_ref, blends, tol) -> tuple[int, dict | None]:
     return count, last
 
 
+def _add_chamfers(tx, made_ref, chamfers, tol) -> tuple[int, dict | None]:
+    """Chamfer the sharp edges through each chamfer's corner, one nx_create_chamfer per
+    pair of offsets; returns the edges chamfered and the last chamfer's result (or None)."""
+    by_size: dict[tuple, list] = {}
+    for c in chamfers:
+        key = (round(c["offset"], 6), round(c["offset2"], 6))
+        by_size.setdefault(key, []).append(c)
+    count, last = 0, None
+    for (offset, offset2), group in sorted(by_size.items(), reverse=True):
+        body = tx.resolve(made_ref, "body")
+        edges = [e for e in body.GetEdges()
+                 if any(_near(tx, e, c["corner"], tol, c.get("along")) for c in group)]  # fmt: skip
+        if not edges:
+            continue
+        args: dict = {"edges": [tx.ref(e, kind="edge")["id"] for e in edges], "offset": offset}
+        if abs(offset - offset2) > tol:
+            args["offset2"] = offset2
+        last = tx.run("nx_create_chamfer", args, mode="batch")
+        count += len(edges)
+    return count, last
+
+
 def _rebuild(tx, solid, shape, name, blends_mode) -> Rebuilt:
     steps = recognize.plan(shape, name)
     blends = [Blend(radius=b["radius"], corner=b["corner"]) for b in shape["blends"]]
@@ -173,6 +204,12 @@ def _rebuild(tx, solid, shape, name, blends_mode) -> Rebuilt:
     sketch, base, made = mine[0]["data"], features[0]["data"], features[-1]["data"]
     rows = made.get("bodies") or base.get("bodies") or []
     blended, after = 0, float(made.get("volume") or 0.0)
+    chamfers = shape.get("chamfers") or []
+    chamfered = 0
+    if chamfers and blends_mode == "add" and rows:
+        chamfered, last = _add_chamfers(tx, rows[0]["id"], chamfers, shape["tol"] * 100)
+        if last is not None:
+            after = float(last["data"].get("volume") or after)
     if blends and blends_mode == "add" and rows:
         blended, last = _add_blends(tx, rows[0]["id"], shape["blends"], shape["tol"] * 100)
         if last is not None:
@@ -191,6 +228,10 @@ def _rebuild(tx, solid, shape, name, blends_mode) -> Rebuilt:
         "matches": deviation <= MATCH_REL,
         "blends": blends,
         "blended": blended,
+        "chamfers": [
+            Chamfer(corner=c["corner"], offset=c["offset"], offset2=c["offset2"]) for c in chamfers
+        ],  # fmt: skip
+        "chamfered": chamfered,
     }
 
 
@@ -222,7 +263,7 @@ def nx_create_features_from_body(
     | None = None,
     build: Annotated[bool, Doc("false: return the plans (nx_run_batch steps) only")] = True,
     blends: Annotated[
-        Literal["add", "list"], Doc("add: blend the fillets too; list: only list them")
+        Literal["add", "list"], Doc("add: also blend fillets and chamfer edges; list: only list")
     ] = "add",
     name: Name | None = None,
 ) -> RebuildData:

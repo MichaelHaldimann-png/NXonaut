@@ -5,6 +5,11 @@
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
+- Reverse engineering: drilled holes with their point, countersinks and counterbores (one
+  revolved cut each), parts milled from both sides (cuts from the top and from the base)
+  and chamfers between an end face and a wall (rebuilt sharp, then chamfered) are now
+  rebuilt by `nx_create_features_from_body` as well; the sketch goes on the part's largest
+  face.
 - Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
   parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
   extrude, then one cut per floor level) and round cross holes in milled and turned parts
