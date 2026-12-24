@@ -25,6 +25,12 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
   standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance
   no longer fails because NX moved the text.
+- A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
+  the same call: parallel sides, equal ends, and named dimensions of the end diameter and
+  the distance between the end centres (a slot held by one fixed constraint read "fully
+  constrained" with no dimension at all). Position and angle stay the caller's.
+- `nx_run_journal` refuses a script that calls `nx.<tool>` for a tool that cannot run in a
+  script (or does not exist) before NX runs anything, instead of rolling back after the work.
 - An angle dimension more than 60 degrees from the angle the lines are drawn at is refused
   before NX solves, with the drawn value and the supplement to ask for (seen live: drawn 45,
   asked 135; the shape flipped silently and the build failed two features later, 180 s lost).
@@ -222,6 +228,20 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
+  Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
+  slot.
+- An angle dimension NX measured on the other side of the crossing point (210 for a drawn 30)
+  is made again with its two lines swapped.
+- A sketch on a face or datum plane with `x_direction` along global Z no longer fails in NX
+  ("the horizontal reference is the sketch plane's normal").
+- A sketch `x_direction` along the plane's normal is refused with the normal and a
+  direction that works; one slightly out of the plane is projected onto it, with a note.
+- A sketch constraint that already exists, or that the geometry and the constraints on its
+  curves imply (a tangent a slot already has), is a note and the item is kept, instead of
+  rolling back the whole call or script.
+- A sketch curve without any constraint that a constraint or dimension call moved anyway is
+  named in a note with where it was and where it is now.
 - After an NX crash, a new NX no longer becomes "NX 2" because Windows gave the crashed
   NX's process number to another program: a process that started after the slot was taken
   does not hold it.

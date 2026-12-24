@@ -1009,6 +1009,7 @@ Place a surface-finish or weld symbol with a leader to an edge or face shown in 
 | `removal` | `any` \| `required` \| `prohibited` | `"required"` |  |
 | `process` | string | optional | Surface: how it is made, such as ground |
 | `standard` | `part` \| `iso_21920` | `"part"` | Surface: the part's drafting standard, or ISO 21920 |
+| `leader_at` | array[2] of number | optional | Surface: where on object the leader ends |
 | `weld` | `fillet` \| `square_butt` \| `v_butt` | optional |  |
 | `size` | number | optional |  |
 | `side` | `arrow` \| `other` \| `both` | `"arrow"` |  |
@@ -1082,6 +1083,7 @@ Create GD&T as PMI on faces, or as a drafting annotation with a leader to view g
 | `view` | Ref or string | optional | View ref v:N, or name 'TOP@1' |
 | `object` | Ref | optional | Ref: edge/face |
 | `origin` | array[2] of number | optional | [x, y] on the sheet, sheet units |
+| `leader_at` | array[2] of number | optional | View kinds: where on object the leader ends |
 | `letter` | string | optional |  |
 | `frame` | object {characteristic, tolerance, datums, material, zone, datum_material, projected_height, tangent_plane, free_state, comma} | optional |  |
 | `target` | object {type, index, diameter, inner_diameter, width, height} | optional |  |

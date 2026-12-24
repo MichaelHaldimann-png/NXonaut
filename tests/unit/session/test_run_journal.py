@@ -260,7 +260,9 @@ def test_a_script_cannot_call_tools_a_batch_would_refuse():
 
     nx = sketch_nx()
     bad = run(nx, "nx_run_journal", code="nx.save_part()")
-    assert not bad.ok and "cannot run from a script" in bad.error["message"], bad
+    assert not bad.ok and "cannot run in it: nx_save_part" in bad.error["message"], bad
+    hidden = run(nx, "nx_run_journal", code="getattr(nx, 'save_part')()")  # found at run time
+    assert "cannot run from a script" in hidden.error["message"], hidden
     assert kernel.scriptable(catalogue.load()["nx_find_geometry"])
     assert not kernel.scriptable(catalogue.load()["nx_save_part"])
 
@@ -445,3 +447,12 @@ def test_a_sketch_of_a_part_nx_does_not_display_is_never_activated_by_the_check(
     assert scripts._loose_sketches(tx, part, set()) == []
     assert len(warnings) == 1 and "nx_check_sketch" in warnings[0][1], warnings
     assert scripts._loose_sketches(tx, part, {902}) == [] and len(warnings) == 1
+
+
+def test_a_tool_that_cannot_run_in_a_script_is_refused_before_nx(nx):
+    """Live: nx.set_appearance failed only after 31 s of building; now nothing runs."""
+    code = BLOCK + "\nnx.set_appearance(objects=[], color='red')\nnx('nx_no_such_tool')\n"
+    bad = run_with_intent(nx, "block and colour", code=code, args={"size": 1})
+    assert bad.error["code"] == "NX_UNSUPPORTED_OPTION" and bad.mutation_outcome == "not_started"
+    assert set(bad.error["details"]["tools"]) == {"nx_set_appearance", "nx_no_such_tool"}
+    assert list(nx.part.Bodies) == []
