@@ -160,11 +160,11 @@ def _near(tx, edge, corner, tol, along=None, around=None) -> bool:
 def _add_blends(tx, made_ref, blends, tol) -> tuple[int, dict | None]:
     """Blend the sharp edges at each fillet corner, one nx_create_blend per radius; returns
     the edges blended and the last blend's result (or None)."""
-    by_radius: dict[float, list] = {}
-    for b in blends:
-        by_radius.setdefault(round(b["radius"], 6), []).append(b)
+    by_radius: dict[tuple, list] = {}
+    for b in blends:  # edges along the extrusion (order 0) before the end faces' (1)
+        by_radius.setdefault((-b.get("order", 0), round(b["radius"], 6)), []).append(b)
     count, last = 0, None
-    for radius, group in sorted(by_radius.items(), reverse=True):
+    for (_order, radius), group in sorted(by_radius.items(), reverse=True):
         body = tx.resolve(made_ref, "body")  # edge refs expire after each feature
         edges = [e for e in body.GetEdges()
                  if any(_near(tx, e, b["corner"], tol, b.get("along"), b.get("around"))

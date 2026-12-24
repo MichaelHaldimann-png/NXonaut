@@ -91,6 +91,24 @@ def test_keyways_and_flats_are_cut_into_the_turned_part(name, cuts):
     assert rz.plan(shape)[-1]["tool"] == "nx_create_extrude"
 
 
+def test_chained_fillets_round_the_corners_first_then_the_top_edges():
+    shape = rz.recognise(solid("chained_fillets"))
+    corners = [b for b in shape["blends"] if not b.get("order")]
+    top = [b for b in shape["blends"] if b.get("order") == 1]
+    assert len(corners) == 4 and {b["radius"] for b in corners} == {5.0}
+    assert len(top) == 8 and {b["radius"] for b in top} == {2.0}
+    around = [b for b in top if "around" in b]  # the top edge around each corner round
+    assert len(around) == 4 and all(b["around"]["origin"][2] == pytest.approx(20) for b in around)
+
+
+def test_box_chamfered_on_every_edge():
+    shape = rz.recognise(solid("all_edge_chamfers"))
+    (base,) = shape["features"]
+    assert len(base["loops"][0]) == 4  # the sharp rectangle
+    assert len(shape["chamfers"]) == 12
+    assert {round(c["offset"], 6) for c in shape["chamfers"]} == {1.0}
+
+
 def test_inches_and_the_surface_check():
     mm, inch = solid("countersink"), solid("countersink", "in")
     big = max(f["box"][3] for f in mm)
