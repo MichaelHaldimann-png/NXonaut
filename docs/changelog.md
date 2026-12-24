@@ -19,10 +19,12 @@ live NX.
   executed. Acceptance:
   `parts_files/import_freecad*`.
 - `nx_convert_files`: converts CAD files, or a whole folder with its subfolders, to one
-  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence), STL
-  and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG and .prt (STL and DXF/DWG
-  sources only become .prt). Originals are never changed or overwritten, an output that
-  exists is skipped, and a file that fails is listed with its error while the others go on.
+  format in one call. Reads .prt, STEP, IGES, Parasolid, CATIA V5 (own NX licence),
+  FreeCAD, STL and DXF/DWG; writes STEP, IGES, Parasolid, STL, JT, DXF, DWG, FreeCAD and
+  .prt (STL and DXF/DWG sources only become .prt). FreeCAD to .prt keeps the feature tree;
+  bodies without features need an installed FreeCAD to become a .FCStd. Originals are never
+  changed or overwritten, an output that exists is skipped, and a file that fails is listed
+  with its error while the others go on.
 - Task buttons on the NXonaut tab in NX. They run in NX itself, without an agent and
   without tokens: Finish Part (check, drawing with dimensions, STEP and PDF in one
   folder), Create Drawing, Dimension and Fill In, Check Part, FEM Analysis, Explode
