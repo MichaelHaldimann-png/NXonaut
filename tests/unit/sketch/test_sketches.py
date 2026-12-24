@@ -499,6 +499,15 @@ def test_a_reused_status_is_dropped_when_the_sketch_changed():
     assert ksketch.known_status(child, sk) == first
     nx.line(sk, (0, 5, 0), (10, 5, 0))  # new geometry: the remembered status is dropped
     assert ksketch.known_status(child, sk)["native_dof"] == 1
+    nx.status = (2, 3)
+    ksketch.status(root, sk)
+    exp = NS(Value=10.0)
+    dim = NS(Tag=9001, AssociatedExpression=exp, curves=[])
+    sk.constraints.append(dim)
+    ksketch.status(root, sk)
+    nx.status = (2, 0)
+    exp.Value = 12.0  # an edited value: the remembered status is dropped too
+    assert ksketch.known_status(child, sk)["native_dof"] == 0
 
 
 def test_one_call_curve_slots_pass_through_a_batch():

@@ -322,10 +322,19 @@ def _root(tx):
 
 
 def _signature(tx, s) -> tuple:
+    """The objects, and the values of its dimensions: the degrees of freedom follow the
+    objects, but a value can make the sketch unsolvable (inconsistent) with the same ones."""
+    found = constraints(tx, s)
+    values = []
+    for c in found:
+        exp = getattr(c, "AssociatedExpression", None)
+        if exp is not None:
+            values.append((int(c.Tag), float(exp.Value)))
     return (
         int(s.Tag),
-        frozenset(int(c.Tag) for c in constraints(tx, s)),
+        frozenset(int(c.Tag) for c in found),
         frozenset(int(c.Tag) for c in s.GetAllGeometry()),
+        frozenset(values),
     )
 
 
