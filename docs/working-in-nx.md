@@ -63,4 +63,7 @@ soon as it is finished (built, saved and closed in another NX), while the others
 ]}
 ```
 
+A step can use an earlier step's answer of the same job, as in `nx_run_batch`:
+`"$0.data.result.c0"` is that field of step 0's answer (list items by number).
+
 More about the panel: [The panel in detail](panel.md).

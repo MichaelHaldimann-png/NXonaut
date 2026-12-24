@@ -471,3 +471,41 @@ def test_start_refuses_without_enough_free_memory(registry, tmp_path, monkeypatc
     with pytest.raises(NXError) as refused:
         routing.Router(tmp_path, enabled=True).start(2, 0, popen=lambda *a, **k: None)
     assert "memory" in refused.value.message and refused.value.code == "NX_TOO_MANY_OBJECTS"
+
+
+async def test_job_steps_pass_earlier_answers_on(registry, tmp_path):
+    router = fleet_of(tmp_path, 1)
+    seen = []
+
+    async def runner(instance, tool, arguments):
+        seen.append(arguments)
+        return {"ok": True, "data": {"result": {"c0": "b:7", "list": ["b:8"]}}}
+
+    jobs = routing.check_jobs(
+        [
+            {
+                "steps": [
+                    {"tool": "nx_run_journal"},
+                    {
+                        "tool": "nx_set_appearance",
+                        "arguments": {
+                            "objects": ["$0.data.result.c0", "$0.data.result.list.0"],
+                            "color": "red",
+                        },
+                    },
+                    {
+                        "tool": "nx_set_appearance",
+                        "arguments": {"objects": ["$1.data.result.nope"]},
+                    },
+                ]
+            }
+        ],  # fmt: skip
+        set(),
+    )
+    row = (await router.run_jobs("me", jobs, runner, rescan=0.01))[0]
+    assert seen[1] == {"objects": ["b:7", "b:8"], "color": "red"} and len(seen) == 2
+    assert not row["ok"] and row["steps"][2]["error"]["code"] == "NX_INVALID_ARGUMENT"
+    # A reference to the step itself or a later one is refused before anything runs.
+    with pytest.raises(NXError) as refused:
+        routing.check_jobs([{"steps": [{"tool": "a", "arguments": {"x": "$0.data"}}]}], set())
+    assert refused.value.field == "/jobs/0/steps/0/arguments"

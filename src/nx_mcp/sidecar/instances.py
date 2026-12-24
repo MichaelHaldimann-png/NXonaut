@@ -105,7 +105,7 @@ SCHEMA: dict[str, Any] = {
             "type": "array",
             "maxItems": JOBS_MAX,
             "items": {"type": "object"},
-            "description": "{tool, arguments} or {steps}; name, instance, after: [earlier job]",
+            "description": "{tool, arguments} or {steps}; name, instance, after: [earlier job]; \"$0.data.x\" in a step = step 0's answer",
         },
     },
     "additionalProperties": False,
@@ -460,13 +460,17 @@ class Router:
             self.enter(ident)
             began, started_at = clock(), _utc()
             steps: list[dict] = []
+            done: list[dict] = []  # earlier steps' envelopes, for "$N.data..." references
             try:
                 for tool, arguments in job["steps"]:
                     try:
-                        envelope = await runner(ident, tool, arguments)
+                        envelope = await runner(ident, tool, resolve_refs(arguments, done))
+                    except NXError as error:  # a "$N..." reference that names nothing
+                        envelope = {"ok": False, "error": error.as_dict()}
                     except Exception as error:  # a sidecar fault: this job stops
                         envelope = {"ok": False, "error": {"code": "NX_ERROR",
                                     "message": f"{type(error).__name__}: {error}"}}  # fmt: skip
+                    done.append(envelope)
                     steps.append({"tool": tool, **_essentials(envelope)})
                     if not envelope.get("ok"):
                         break
@@ -579,6 +583,44 @@ def _job_row(index: int, job: dict, instance, *, seconds=None, error=None) -> di
     return row
 
 
+_REF = re.compile(r"^\$([0-9]+)((?:\.[A-Za-z0-9_]+)*)$")
+
+
+def _step_refs(value: Any):
+    """The step numbers ``"$N.data.x"`` strings in ``value`` name."""
+    if isinstance(value, str):
+        if match := _REF.match(value):
+            yield match.group(1)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _step_refs(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _step_refs(item)
+
+
+def resolve_refs(value: Any, done: list[dict]) -> Any:
+    """``value`` with each ``"$N.data.x.0"`` string replaced by that part of step N's
+    answer (as nx_run_batch does); NX_INVALID_ARGUMENT when the answer has no such part."""
+    if isinstance(value, dict):
+        return {key: resolve_refs(item, done) for key, item in value.items()}
+    if isinstance(value, list):
+        return [resolve_refs(item, done) for item in value]
+    match = _REF.match(value) if isinstance(value, str) else None
+    if match is None:
+        return value
+    found: Any = done[int(match.group(1))]
+    for key in match.group(2).split(".")[1:]:
+        if isinstance(found, list) and key.isdigit() and int(key) < len(found):
+            found = found[int(key)]
+        elif isinstance(found, dict) and key in found:
+            found = found[key]
+        else:
+            raise NXError("NX_INVALID_ARGUMENT", f"{value}: step {match.group(1)}'s answer has no {key}",
+                          hint="Name a field the earlier step returned, e.g. $0.data.part")  # fmt: skip
+    return found
+
+
 def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
     """``jobs`` as ``[{steps: [(tool, arguments)], instance, name, hints}]``, or
     NX_INVALID_ARGUMENT naming the first bad field. ``refused``: tools a job may not call
@@ -617,6 +659,12 @@ def check_jobs(jobs: Any, refused: set[str]) -> list[dict]:
                 )
             if not isinstance(arguments, dict):
                 raise bad("an object", f"{at}/arguments")
+            for ref in _step_refs(arguments):
+                if int(ref) >= number:
+                    raise bad(
+                        f"${ref} names a step that has not run yet ($0 is the job's first)",
+                        f"{at}/arguments",
+                    )
             arguments, inner, named = split(arguments)
             explicit = explicit if explicit is not None else inner
             hints += named
