@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `32cb61ed200e69cc22c7f8b56f25f0ba625f1735a4d0fcfab1d8ae148bb20982`.
+Canonical SHA-256 (catalogue evidence): `775c6c11472743535ae2dc4929a162dc29106a7b748756165a6ef2d56a368d41`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -70,7 +70,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_draft_body | Native-tested | modeling | model | v2406: tested; 15 checks in acceptance/modeling/draft_body.json |
 | nx_create_drawing_dimension | Native-tested | drawing | model | v2406: all variants; 56 checks in acceptance/drawing/view_edges_bounds.json |
 | nx_create_drawing_sheet | Native-tested | drawing | model | v2406: tested; 23 checks in acceptance/drawing/inch_units.json |
-| nx_create_drawing_symbol | Native-tested | drawing | model | v2406: all variants; 24 checks in acceptance/drawing/create_drawing_symbol.json |
+| nx_create_drawing_symbol | Native-tested | drawing | model | v2406: all variants; 24 checks in acceptance/drawing/create_drawing_symbol.json; v2512: surface_finish (untested: weld); 14 checks in acceptance/drawing/surface_symbols.json |
 | nx_create_drawing_table | Native-tested | drawing | model | v2406: all variants; 57 checks in acceptance/drawing/title_block.json |
 | nx_create_drawing_view | Native-tested | drawing | model | v2406: all variants; 38 checks in acceptance/drawing/view_visibility.json |
 | nx_create_emboss | Native-tested | modeling | model | v2406: all variants; 28 checks in acceptance/modeling/refusals_before_nx.json |
@@ -87,7 +87,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_features_from_body | Native-tested | modeling | model | v2512: tested; 17 checks in acceptance/modeling/features_from_body.json |
 | nx_create_fill_hole | Native-tested | freeform | model | v2406: all variants; 29 checks in acceptance/freeform/fill_hole.json |
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
-| nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json |
+| nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json; v2512: view_datum_feature, view_fcf (untested: datum_feature, fcf, view_datum_target); 14 checks in acceptance/drawing/surface_symbols.json |
 | nx_create_general_conic | Native-tested | freeform | model | v2406: all variants; 42 checks in acceptance/freeform/curve_law.json |
 | nx_create_hatch | Native-tested | drawing | model | v2406: tested; 61 checks in acceptance/drawing/sheet_sketch_hatch.json |
 | nx_create_helix | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/shape_checks.json |
@@ -112,7 +112,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_offset_emboss | Native-tested | modeling | model | v2406: tested; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_offset_surface | Native-tested | freeform | model | v2406: tested; 41 checks in acceptance/freeform/surface_checks.json |
 | nx_create_part | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
-| nx_create_part_drawing | Native-tested | drawing | model | v2512: tested; 13 checks in acceptance/drawing/part_drawing_plate.json |
+| nx_create_part_drawing | Native-tested | drawing | model | v2512: tested; 10 checks in acceptance/drawing/part_drawing_surfaces.json |
 | nx_create_part_family | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
 | nx_create_part_family_table | Native-tested | drawing | model | v2406: tested; 16 checks in acceptance/drawing/family_table.json |
 | nx_create_part_variants | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
