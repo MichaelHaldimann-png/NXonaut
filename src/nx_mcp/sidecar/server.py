@@ -28,6 +28,7 @@ import contextlib
 import logging
 import os
 import re
+import time
 from typing import Any, cast
 
 from mcp.server.lowlevel.server import NotificationOptions
@@ -268,7 +269,7 @@ class Surface:
         token = proxy.CALLER.set(caller)  # who sends it (core/busy.py)
         try:
             if name == nx_instances.NAME:
-                return await asyncio.to_thread(self.router.call, caller, arguments)
+                return await self._instances(caller, arguments)
             # Which NX window the call goes to (sidecar/instances.py).
             arguments, explicit, hints = nx_instances.split(arguments)
             sessions = nx_instances.ref_sessions(arguments)
@@ -286,6 +287,54 @@ class Surface:
                 nx_instances.ROUTE.reset(route)
         finally:
             proxy.CALLER.reset(token)
+
+    async def _instances(self, caller: str, arguments) -> CallToolResult:
+        """``nx_instances``: list, use and start (sidecar/instances.py), then any ``jobs``
+        in parallel on the free NX instances."""
+        arguments = dict(arguments) if isinstance(arguments, dict) else {}
+        jobs = arguments.pop("jobs", None)
+        if jobs is not None:
+            refused = {*gateways.NAMES, *design_rules.NAMES, *nx_instances.NAMES}
+            try:
+                checked = nx_instances.check_jobs(jobs, refused)
+            except NXError as problem:
+                return result(failure(nx_instances.NAME, problem, "not_started"))
+            if arguments.get("start"):
+                arguments["wait"] = 0  # the new NX join the jobs once they run NXonaut
+        answer = await asyncio.to_thread(self.router.call, caller, arguments)
+        envelope = answer.structuredContent or {}
+        if jobs is None or not envelope.get("ok"):
+            return answer
+        began, started_at = time.monotonic(), nx_instances._utc()
+
+        async def runner(instance, tool, args):
+            route = nx_instances.ROUTE.set(instance)
+            try:
+                return (await self._call_tool(tool, dict(args))).structuredContent or {}
+            finally:
+                nx_instances.ROUTE.reset(route)
+
+        rows = await self.router.run_jobs(caller, checked, runner)
+        data = envelope["data"]
+        data["jobs"] = rows
+        data["summary"] = {
+            "jobs": len(rows),
+            "ok": sum(1 for r in rows if r.get("ok")),
+            "instances": sorted({r["instance"] for r in rows if r.get("instance")}, key=int),
+            "started_at": started_at,
+            "ended_at": nx_instances._utc(),
+            "seconds": round(time.monotonic() - began, 1),
+            "busy_seconds": round(sum(r.get("seconds") or 0 for r in rows), 1),
+        }
+        data["instances"] = self.router.rows(caller)
+        committed = any(
+            (s.get("mutation_outcome") == "committed")
+            for r in rows
+            for s in (r.get("steps") or [r])
+        )
+        envelope["mutation_outcome"] = "committed" if committed else envelope["mutation_outcome"]
+        envelope["ok"] = all(r.get("ok") for r in rows)
+        return result(envelope)
 
     def caller(self) -> str:
         """The caller id of the MCP request being handled (``proxy.caller_id``)."""

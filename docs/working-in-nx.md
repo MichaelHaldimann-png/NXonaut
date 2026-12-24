@@ -39,6 +39,28 @@ licence server and NX settings). Every NX gets a number, shown in its panel titl
   `"instance": "2"` in its arguments. `nx_instances` lists every NX: busy or idle, the
   running step, the loaded parts.
 - At most 4 NX by default: set `NXONAUT_MAX_INSTANCES` or `"max_nx_instances"` in
-  `<workspace>/.nxonaut/config.json` (see [Settings](settings.md)).
+  `<workspace>/.nxonaut/config.json` (see [Settings](settings.md)). A new NX starts only
+  while about 3.5 GB of memory are free for it (`NXONAUT_NX_MEMORY_GB`).
+- An NX you work in (your own parts are open there, or you used it in the last 10
+  minutes) is never picked for new agents or parallel jobs.
+
+### Many jobs in one call
+
+The fastest way is one call for many jobs: Claude hands `nx_instances` a list of
+independent jobs (a whole part per `nx_run_batch` or script, a drawing, a conversion),
+and every free NX takes the next one until all are done; the answer has each job's
+result and start and end time. One NX can do the assembly: a job with `after` starts
+when the jobs it waits for are done, so that NX inserts and constrains each part as
+soon as it is finished (built, saved and closed in another NX), while the others go on.
+
+```json
+{"start": 2, "jobs": [
+  {"name": "asm", "tool": "nx_create_part", "arguments": {"path": "ass_demo.prt"}, "instance": "1"},
+  {"name": "disc", "steps": [{"tool": "nx_run_batch", "arguments": {"steps": ["..."]}},
+                             {"tool": "nx_save_part"}, {"tool": "nx_close_part"}]},
+  {"tool": "nx_create_component", "arguments": {"part": "ass_demo", "path": "disc.prt"},
+   "instance": "1", "after": ["asm", "disc"]}
+]}
+```
 
 More about the panel: [The panel in detail](panel.md).

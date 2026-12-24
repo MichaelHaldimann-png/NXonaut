@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -312,3 +313,161 @@ def test_config_file_sets_the_limit(tmp_path, monkeypatch):
     (tmp_path / ".nxonaut" / "config.json").write_text('{"max_nx_instances": 2}')
     assert routing.max_instances(tmp_path) == 2
     assert routing.max_instances(tmp_path / "none") == routing.DEFAULT_MAX
+
+
+# -- parallel jobs -------------------------------------------------------------------------
+
+
+def test_check_jobs_reads_tools_steps_names_and_after():
+    jobs = routing.check_jobs(
+        [
+            {"name": "disc", "tool": "nx_run_batch", "arguments": {"steps": []}},
+            {
+                "steps": [
+                    {"tool": "nx_create_part", "arguments": {"path": "shaft.prt"}},
+                    {"tool": "nx_save_part"},
+                ]
+            },
+            {"tool": "nx_add_component", "instance": "nx1", "after": ["disc", 1]},
+        ],  # fmt: skip
+        {"nx_invoke"},
+    )
+    assert jobs[0]["steps"] == [("nx_run_batch", {"steps": []})] and jobs[0]["name"] == "disc"
+    assert jobs[1]["hints"] == ["shaft.prt"] and len(jobs[1]["steps"]) == 2
+    assert jobs[2]["instance"] == "1" and jobs[2]["after"] == [0, 1]
+    for bad, field in (
+        ([{"tool": "a", "steps": []}], "/jobs/0"),
+        ([{"tool": "nx_invoke"}], "/jobs/0/tool"),
+        ([{"tool": "a", "after": ["later"]}, {"name": "later", "tool": "b"}], "/jobs/0/after"),
+        ([{"tool": "a", "colour": 1}], "/jobs/0"),
+        ([], "/jobs"),
+    ):
+        with pytest.raises(NXError) as refused:
+            routing.check_jobs(bad, {"nx_invoke"})
+        assert refused.value.field == field
+
+
+def fleet_of(tmp_path, count, engineer=()):
+    for ident in map(str, range(1, count + 1)):
+        register(ident, tmp_path)
+        beat(tmp_path, ident, engineer_parts=1 if ident in engineer else 0, loaded_files=[])
+    return routing.Router(tmp_path, enabled=True)
+
+
+class Recorder:
+    """A runner that takes ``delay`` per call and records the calls and the overlap."""
+
+    def __init__(self, delay=0.05, fail=()):
+        self.calls, self.now, self.most, self.delay, self.fail = [], 0, 0, delay, set(fail)
+
+    async def __call__(self, instance, tool, arguments):
+        import asyncio
+
+        self.now += 1
+        self.most = max(self.most, self.now)
+        self.calls.append((instance, tool))
+        await asyncio.sleep(self.delay)
+        self.now -= 1
+        if tool in self.fail:
+            return {"ok": False, "error": {"code": "NX_ERROR", "message": "broke"}}
+        return {"ok": True, "mutation_outcome": "committed", "data": {"tool": tool}}
+
+
+async def test_jobs_run_in_parallel_but_never_where_the_engineer_works(registry, tmp_path):
+    router = fleet_of(tmp_path, 3, engineer={"1"})
+    runner = Recorder()
+    jobs = routing.check_jobs([{"tool": f"part_{n}"} for n in range(4)], set())
+    rows = await router.run_jobs("me", jobs, runner, rescan=0.01)
+    assert [r["job"] for r in rows] == [0, 1, 2, 3] and all(r["ok"] for r in rows)
+    assert {r["instance"] for r in rows} == {"2", "3"} and runner.most == 2
+    assert rows[0]["data"] == {"tool": "part_0"} and rows[0]["started_at"].endswith("Z")
+    # A job may still name the engineer's NX itself (they allowed it).
+    named = routing.check_jobs([{"tool": "x", "instance": "1"}], set())
+    assert (await router.run_jobs("me", named, runner, rescan=0.01))[0]["instance"] == "1"
+
+
+async def test_one_nx_assembles_each_part_as_it_finishes(registry, tmp_path):
+    router = fleet_of(tmp_path, 3)
+    runner = Recorder()
+    jobs = routing.check_jobs(
+        [
+            {"name": "asm", "tool": "nx_create_part", "instance": "1"},
+            {"name": "a", "tool": "part_a"},
+            {"name": "b", "tool": "part_b"},
+            {"tool": "add_a", "instance": "1", "after": ["asm", "a"]},
+            {"tool": "add_b", "instance": "1", "after": ["asm", "b"]},
+        ],
+        set(),
+    )
+    rows = await router.run_jobs("me", jobs, runner, rescan=0.01)
+    by = {r["job"]: r for r in rows}
+    assert all(r["ok"] for r in rows)
+    assert by[1]["instance"] != "1" and by[2]["instance"] != "1"  # parts elsewhere
+    assert by[3]["instance"] == by[4]["instance"] == "1"
+    order = [tool for _instance, tool in runner.calls]
+    assert order.index("add_a") > order.index("part_a") and order.index("add_b") > order.index(
+        "part_b"
+    )
+
+
+async def test_a_failed_job_cancels_what_waits_for_it(registry, tmp_path):
+    router = fleet_of(tmp_path, 2)
+    jobs = routing.check_jobs(
+        [
+            {"name": "a", "steps": [{"tool": "broken"}, {"tool": "never"}]},
+            {"tool": "add_a", "after": ["a"]},
+            {"tool": "other"},
+        ],  # fmt: skip
+        set(),
+    )
+    runner = Recorder(fail={"broken"})
+    rows = await router.run_jobs("me", jobs, runner, rescan=0.01)
+    assert not rows[0]["ok"] and rows[0]["skipped"] == 1 and rows[0]["steps"][0]["error"]
+    assert rows[1]["error"]["code"] == "NX_CANCELLED" and rows[2]["ok"]
+    assert ("any", "never") not in runner.calls and all(t != "add_a" for _i, t in runner.calls)
+
+
+async def test_jobs_without_a_free_nx_are_not_run(registry, tmp_path):
+    router = fleet_of(tmp_path, 1, engineer={"1"})
+    rows = await router.run_jobs("me", routing.check_jobs([{"tool": "x"}], set()), Recorder(),
+                                 rescan=0.01)  # fmt: skip
+    assert rows[0]["error"]["code"] == "NX_BRIDGE_UNAVAILABLE"
+    assert "engineer" in rows[0]["error"]["message"]
+
+
+def test_engineer_windows_are_skipped_by_automatic_routing(registry, tmp_path):
+    router = fleet_of(tmp_path, 2, engineer={"1"})
+    assert router.choose("new-agent") == "2"
+    beat(tmp_path, "2", engineer_active_at=time.time())  # the engineer used it just now
+    assert router.engineers() == {"1", "2"}
+    assert router.choose("another") in {"1", "2"}  # all are theirs: least busy anyway
+
+
+async def test_nx_instances_jobs_through_the_server(registry, tmp_path, listed):
+    register("1", tmp_path)
+    register("2", tmp_path)
+    fleet = Fleet()
+    server = create_server(fleet, Workspace(tmp_path), surface="agent", build="v2406")
+    answer = await server.call_tool(
+        "nx_instances",
+        {
+            "jobs": [
+                {"name": "p1", "tool": "nx_list_parts"},
+                {"tool": "nx_list_parts", "arguments": {"instance": "2"}},
+            ]
+        },  # fmt: skip
+    )
+    data = answer.structuredContent["data"]
+    assert answer.structuredContent["ok"] and data["summary"]["jobs"] == 2
+    assert data["jobs"][1]["instance"] == "2" and data["jobs"][0]["name"] == "p1"
+    assert {i for i, m in fleet.calls if m == "nx_list_parts"} <= {"1", "2"}
+    refused = await server.call_tool("nx_instances", {"jobs": [{"tool": "nx_invoke"}]})
+    assert refused.structuredContent["error"]["field"] == "/jobs/0/tool"
+
+
+def test_start_refuses_without_enough_free_memory(registry, tmp_path, monkeypatch):
+    register("1", tmp_path, launch={"exe": "ugraf.exe", "env": {}})
+    monkeypatch.setattr(routing, "free_memory_gb", lambda: 5.0)
+    with pytest.raises(NXError) as refused:
+        routing.Router(tmp_path, enabled=True).start(2, 0, popen=lambda *a, **k: None)
+    assert "memory" in refused.value.message and refused.value.code == "NX_TOO_MANY_OBJECTS"
