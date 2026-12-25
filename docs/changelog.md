@@ -2,7 +2,9 @@
 
 ## 1.7.0 (unreleased)
 
-**Fixed**
+### Fixed
+
+- A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
 - A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
   turned over to the other side of the line, or from touching outside to inside) is rolled
   back with the centre it had and the one NX moved it to. Live, a fillet centre jumped from
