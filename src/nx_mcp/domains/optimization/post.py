@@ -128,7 +128,7 @@ def _limits(tx, manager, what):
     """Plotted (min, max, unit): stress in MPa, displacement in part units."""
     with native():
         low, high, unit = manager.GetContourLimits(0)
-    name = str(getattr(unit, "Name", "") or "") if unit is not None else ""
+    name = common.unit_id(unit)
     low, high = float(low), float(high)
     if what == "safety_factor":  # a ratio; NX caps it where nothing is stressed
         if high >= SAFETY_CAP:

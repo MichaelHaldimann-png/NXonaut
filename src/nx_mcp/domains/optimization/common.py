@@ -318,17 +318,34 @@ def _cancel(environment) -> None:
         environment.Exit()
 
 
+def unit_id(unit) -> str:
+    """An NX ``Unit``'s English name: its ``JournalIdentifier``, because ``Name`` is
+    localised (``Kilogramm`` in a German NX)."""
+    for attr in ("JournalIdentifier", "Name"):
+        text = getattr(unit, attr, None)
+        if isinstance(text, str) and text:
+            return text
+    return ""
+
+
 def mass_of(analysis_body) -> float | None:
     """An analysis body's mass in kilograms (NX reports it in the part's base units)."""
     try:
         value, unit = analysis_body.GetMass()
     except Exception:
         return None
-    name = str(getattr(unit, "Abbreviation", None) or getattr(unit, "Name", "") or "kg")
-    factor = {"kg": 1.0, "Kilogram": 1.0, "lbm": 0.45359237, "PoundMass": 0.45359237}.get(name)
+    factor = UNIT_FACTORS["mass"].get(unit_id(unit))
+    if factor is None:  # by abbreviation (NX 2512 writes "Kg"); never a guess
+        short = str(getattr(unit, "Abbreviation", "") or "").strip().casefold()
+        factor = MASS_ABBREVIATIONS.get(short)
     if factor is None:
-        factor = 1.0 if "kilo" in name.casefold() or name == "kg" else 0.45359237
+        fail("NX_INCOMPLETE_RESULT", f"NX gave the mass in a unit NXonaut does not know: "
+             f"{unit_id(unit) or getattr(unit, 'Abbreviation', None)!r}",
+             details={"value": float(value)})  # fmt: skip
     return float(value) * factor
+
+
+MASS_ABBREVIATIONS = {"kg": 1.0, "g": 1e-3, "lbm": 0.45359237, "lb": 0.45359237}
 
 
 # NX unit names of the study expressions -> SI-ish value per unit (N, MPa, kg, mm).
@@ -359,8 +376,7 @@ G_MM = 9806.65  # mm/s^2 in one standard g
 
 
 def _unit_name(expression) -> str:
-    unit = getattr(expression, "Units", None)
-    return str(getattr(unit, "Name", "") or "")
+    return unit_id(getattr(expression, "Units", None))
 
 
 def drive(tx, expression, value, dim):
@@ -627,8 +643,7 @@ def yield_strength(tx, material) -> float | None:
         value = float(value)
     except Exception:
         return None
-    name = str(getattr(unit, "Name", "") or "")
-    factor = UNIT_FACTORS["pressure"].get(name)
+    factor = UNIT_FACTORS["pressure"].get(unit_id(unit))
     if factor is None:
         try:
             collection = tx.part.UnitCollection
