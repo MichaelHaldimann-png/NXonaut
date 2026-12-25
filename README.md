@@ -68,7 +68,8 @@ About 290 tools; *(experimental)* = built, not yet confirmed on live NX.
 - **Several NX windows at once:** routing between NX sessions
 - **Safety:** undo per call, checkpoints, preview; refuses the engineer's parts unless allowed; workspace-only files
 - **Topology optimisation**
-- **FEM:** Simcenter/Nastran analysis *(not available yet)*
+- **Gears and machine parts in one call:** spur, helical, internal and bevel gears, racks, sprockets, V-belt pulleys, bearing blocks
+- **FEM:** Simcenter/Nastran analysis of one part under forces, with a stress picture (needs your own Simcenter licence)
 - **FreeCAD import and export:** `.FCStd` files with their feature tree, both ways *(experimental)*
 - **Reverse engineering:** STEP file or body to native NX features
 - **Per-part change log** *(experimental)*
@@ -108,11 +109,11 @@ panel, and only uses files in the workspace folder.
 
 | ✅ Just shipped | 🛠️ In progress |
 | :-- | :-- |
-| **Whole parts, assemblies and drawings in one step** | FEM with Simcenter/Nastran |
-| Keyways and grooves, screws and nuts, bearings, cables | FreeCAD to NX and back, with the feature tree |
-| Exploded views by themselves | Part variants from parameters |
-| STEP to native NX features | |
-| Converting CAD files in batches | |
+| **Gears, racks, sprockets, pulleys and bearing blocks in one call** | FreeCAD to NX and back, with the feature tree |
+| FEM with Simcenter/Nastran: forces, stress picture | Part variants from parameters |
+| Linkages that move as a whole, with collision check | FEM with pressure and gravity |
+| O-ring grooves, undercuts, T-slots | Section views for keyways in drawings |
+| Whole parts, assemblies and drawings in one step | |
 | One-click buttons in the NXonaut tab *(experimental)* | |
 
 ## Bugs and feedback
