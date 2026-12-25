@@ -455,6 +455,61 @@ def test_one_call_makes_a_constrained_dimensioned_finished_profile():
     assert bad.mutation_outcome == "rolled_back", bad
 
 
+def _one_call_status_count(monkeypatch, reuse: bool) -> int:
+    from nx_mcp.kit import sketch as ksketch
+    from tests.unit.sketch import fakes
+
+    if not reuse:
+        monkeypatch.setattr(ksketch, "known_status", ksketch.status)
+    calls: list = []
+    base = fakes.Sketch.CalculateStatus
+    monkeypatch.setattr(fakes.Sketch, "CalculateStatus", lambda s: calls.append(1) or base(s))
+    ok = run(sketch_nx(), "nx_create_sketch", placement={"principal": "xy"},
+             curves=[{"type": "polyline", "points": [[0, 0], [40, 0], [40, 20], [0, 20]],
+                      "closed": True}],
+             constraints=[{"type": "fixed", "points": [{"curve": "$0", "point": "start"}]},
+                          {"type": "horizontal", "curves": ["$0"]}],
+             dimensions=[{"kind": "length", "first": "$0", "value": 40}],
+             finish=True)  # fmt: skip
+    assert ok.ok, ok
+    return len(calls)
+
+
+def test_a_one_call_sketch_reuses_the_status_it_already_knows(monkeypatch):
+    """The dimension pre-check and the finish reuse the status an earlier step computed
+    for the same constraints and geometry (0.23 s per status, live NX 2512)."""
+    fresh = _one_call_status_count(monkeypatch, reuse=False)
+    monkeypatch.undo()
+    assert _one_call_status_count(monkeypatch, reuse=True) == fresh - 2  # dimensions, finish
+
+
+def test_a_reused_status_is_dropped_when_the_sketch_changed():
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.kit import sketch as ksketch
+
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    nx.line(sk, (0, 0, 0), (10, 0, 0))
+    root = NS(parent=None, session=nx.session, nx=nx.nx, part=nx.part)
+    child = NS(parent=root, session=nx.session, nx=nx.nx, part=nx.part)
+    nx.status = (2, 3)
+    first = ksketch.status(root, sk)
+    nx.status = (2, 1)  # NX would now answer differently: a reuse must not ask it
+    assert ksketch.known_status(child, sk) == first
+    nx.line(sk, (0, 5, 0), (10, 5, 0))  # new geometry: the remembered status is dropped
+    assert ksketch.known_status(child, sk)["native_dof"] == 1
+    nx.status = (2, 3)
+    ksketch.status(root, sk)
+    exp = NS(Value=10.0)
+    dim = NS(Tag=9001, AssociatedExpression=exp, curves=[])
+    sk.constraints.append(dim)
+    ksketch.status(root, sk)
+    nx.status = (2, 0)
+    exp.Value = 12.0  # an edited value: the remembered status is dropped too
+    assert ksketch.known_status(child, sk)["native_dof"] == 0
+
+
 def test_one_call_curve_slots_pass_through_a_batch():
     """A bare "$0" (a curve of this call) is no batch placeholder ("$0.data.x" is), so
     nx_run_batch hands it to nx_create_sketch untouched."""
