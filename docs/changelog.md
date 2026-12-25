@@ -81,6 +81,13 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
   standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance
   no longer fails because NX moved the text.
+- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
+  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
+  sketches. Every size is a named expression, so tooth count, module, bore or centre height
+  can be changed afterwards; chamfers and fillets are included and the answer names the fits
+  for the drawing. The finished solid is compared with the volume worked out beforehand.
+  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
+  Acceptance: `modeling/basic_part_*` (not yet run on live NX).
 - A section view can cut through a model point (`center`): the part's arc centre or edge end
   there sets the cut; none there names the nearest such points.
 - A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
