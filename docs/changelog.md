@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 (unreleased)
+
+**Changed**
+- Helical, internal and bevel gears of `nx_create_basic_part` take fewer steps: one cut shapes
+  bore, hub, outside and all edge breaks on the toothed body, where each step costs seconds.
+  Nearly flat bevel gears are refused with a clear message.
+
 ## 1.6.0 (2026-12-25)
 
 **Machine parts, mechanisms and strength.** Gears and other machine parts come in one call, linkages move as a whole, and NXonaut calculates stresses with Simcenter.
