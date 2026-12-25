@@ -59,7 +59,21 @@ NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; confirmed on live NX
   relative), ``PostviewSetLegend(view, True, PostLegend.Detailed)``, isometric fit at
   0.72 of the scale centred on the body, ``ImageExportBuilder`` with
   ``SetCustomBackgroundColor`` (the property does not exist on 2512), then
-  ``PostviewDelete``. A failed picture is a note; the numbers stand.
+  ``PostviewDelete``. A failed picture is a note; the numbers stand. NX marks the
+  maximum (``PostviewSetMarker(view, True, Post.Marker.MaximumOnly)``).
+- Picture ``<sim>_setup.png`` (before the solve): NX's own symbols for the supports and
+  loads, each named with its value (``F1 200 N``): ``SimBC.GetDisplay()`` with
+  ``GraphicSymbolDisplayFlag``, ``NameDisplayFlag``, ``ShadeGraphicSymbol``, then
+  ``UpdateDisplay``. Supports collapsed (``DisplayMode = SimBCDisplay.Mode.Collapse``,
+  ``Scale`` 100): NX's default 5 x 5 thin symbols per face read as a mesh (live probe).
+- The views (module ``framing``), without the triad: the stress picture faces the maximum
+  and the supports, the setup picture the loads and supports (across the span when no
+  corner sees both). ``Orient(Matrix3x3)`` then ``Fit`` turns the view (``Rotate`` turns
+  relative to the present view). NX exports the whole graphics window at its own size;
+  ``DeviceWidth``/``DeviceHeight`` do not set the picture size and read 0 x 0 with a SIM
+  in front, so the window size comes from a first whole-window export's PNG header, then
+  the export takes a 16:9 ``RegionMode`` region from the left edge with the body beside
+  NX's legend (a refused region: the whole window).
 """
 
 from __future__ import annotations
@@ -74,7 +88,7 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import AxisName, BodyRef, Doc, FaceRef, Items, Length, PathTo, Range, Vec3
-from nx_mcp.domains.optimization import common
+from nx_mcp.domains.optimization import common, framing
 from nx_mcp.kit import files, licenses, massprops, measure, parts, readback, select, units
 
 # CAE licenses (NXOpen reference of the constraint classes: nx_masterfem or nx_design_sim).
@@ -105,10 +119,11 @@ DESCRIPTORS = {
     "gravity": ("gravity", "Gravity", "gravityLoad"),
 }
 STRESS_LOCATION, CORNER = "Stress - Location", 1  # output request: STRESS(...,CORNER)
-PICTURE = (1920, 1080)  # px of the stress picture
+SUPPORT_SCALE = 100  # support symbol size (NX 2512's default 80); collapsed, as probed live
 DEFORMATION = 10.0  # % of the model size the picture's deformation is drawn at
 FRAME = 0.72  # of the fitted view scale: room for NX's result header and legend
 SHIFT = (-0.09, 0.04)  # view origin from the body's centre, in body sizes (view x, y)
+SYMBOL = {"force": "F", "pressure": "p", "gravity": "G"}  # name prefixes in the pictures
 READY = frozenset({"fixed", "pinned", "force"})  # names NX 2512 takes (module notes)
 # Property names: the candidates first, then any listed property whose name holds a key
 # word (``BasePropertyTable.GetPropertyCount`` / ``GetPropertyNameByIndex``).
@@ -169,6 +184,7 @@ class FemData(TypedDict):
     safety_factor: float | None
     conditions: list[Condition]
     picture: str | None
+    setup_picture: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -511,7 +527,98 @@ def _condition(tx, sim, simulation, occurrence, kind, label, cae_faces, magnitud
         with contextlib.suppress(Exception):
             builder.Destroy()
     readback.expect(made is not None, "condition", f"NX made no {kind}")
-    return descriptor
+    return descriptor, made
+
+
+def label(kind: str, i: int, magnitude: float | None = None) -> str:
+    """The name NX shows beside a condition's symbol: ``F1 200 N``, ``Fixed 1``."""
+    if kind in ("fixed", "pinned"):
+        return f"{kind.capitalize()} {i}"
+    unit = {"force": "N", "pressure": "MPa", "gravity": "g"}[kind]
+    return f"{SYMBOL[kind]}{i} {magnitude:g} {unit}"
+
+
+def _show(tx, condition, support: bool) -> None:
+    """NX's symbol for a condition, shaded and named; a support's symbols collapsed to a
+    few single ones, a little bigger. Each setting is best effort."""
+    with contextlib.suppress(Exception):
+        display = condition.GetDisplay()
+        for flag in ("GraphicSymbolDisplayFlag", "NameDisplayFlag", "ShadeGraphicSymbol"):
+            with contextlib.suppress(Exception):
+                setattr(display, flag, True)
+        if support:  # NX's 5 x 5 thin symbols per face read as a mesh: a few single ones
+            with contextlib.suppress(Exception):
+                display.DisplayMode = _cae(tx).SimBCDisplay.Mode.Collapse
+            with contextlib.suppress(Exception):
+                display.Scale = SUPPORT_SCALE
+        display.UpdateDisplay()
+
+
+MEMORY = ((200_000, "2gb"), (1_000_000, "4gb"))  # nodes up to -> Nastran's memory
+MEMORY_MAX = "8gb"
+
+
+def solver_memory(nodes: int | None) -> str:
+    """Nastran's memory for a mesh: without a value it asked 14 GB on a 32 GB PC and stopped
+    with 5 GB free (live); a small static mesh needs far less."""
+    if nodes is None:  # NX gave no count: the middle size
+        return MEMORY[-1][1]
+    for most, memory in MEMORY:
+        if nodes <= most:
+            return memory
+    return MEMORY_MAX
+
+
+def _limit_memory(tx, solution, nodes) -> None:
+    """The solution's solver option ``memory`` (string, empty by default on NX 2512; the
+    value goes to Nastran's ``memory=`` keyword, which takes sizes like ``2gb``)."""
+    memory = solver_memory(nodes)
+    try:
+        solution.SolverOptionsPropertyTable.SetStringPropertyValue("memory", memory)
+    except Exception as error:  # noqa: BLE001 - Nastran's own choice then
+        tx.warn("NX_NOTE", f"Nastran's memory left to Nastran ({error})")
+
+
+def _check_output(folder: Path, since: float) -> None:
+    """Nastran wrote a result file, or the call fails with what its log says: NX reports a
+    solve that Nastran stopped (memory) as solved, then cannot find the results."""
+
+    def new(pattern):
+        found = []
+        with contextlib.suppress(OSError):
+            found = [f for f in folder.glob(pattern) if f.stat().st_mtime >= since - 2]
+        return sorted(found, key=lambda f: f.stat().st_mtime)
+
+    if new("*.op2"):
+        return
+    said = solver_trouble([*new("*.log"), *new("*.f06")])
+    memory = "memory" in said.casefold() or "open core" in said.casefold()
+    fail(
+        "NX_BUILD_FAILED",
+        "Nastran wrote no results" + (f": {said}" if said else ""),
+        hint=("Close other programs or NX windows to free memory, or use a coarser mesh "
+              "(element_size)") if memory else
+        "Open the .f06 beside the SIM file for Nastran's messages",
+        details={"solver_log": said} if said else None,
+    )  # fmt: skip
+
+
+TROUBLE = ("unable to allocate", "requested size", "open core", "fatal", "insufficient",
+           "error code =")  # fmt: skip
+
+
+def solver_trouble(logs: list[Path], lines: int = 80) -> str:
+    """Nastran's own words for why it stopped, from the ends of its .log and .f06: the
+    lines naming memory or a fatal message, folded into one short sentence."""
+    said: list[str] = []
+    for log in logs:
+        with contextlib.suppress(OSError):
+            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+            for line in tail:
+                text = " ".join(line.split())
+                if text and any(w in text.casefold() for w in TROUBLE) and text not in said:
+                    said.append(text)
+    return "; ".join(said)[:300]
 
 
 def _solve(tx, solution) -> None:
@@ -576,7 +683,7 @@ def _peak(tx, sim, result, quantity, component, unit_name):
     return float(high), where
 
 
-def _picture(tx, sim, result, png: Path, box) -> None:
+def _picture(tx, sim, result, png: Path, box, towards) -> None:
     """A PNG of the von Mises colours on the deformed body (10 % of the model size), with
     NX's legend, isometric, white background (module notes)."""
     cae = _cae(tx)
@@ -598,22 +705,109 @@ def _picture(tx, sim, result, png: Path, box) -> None:
             post.PostviewSetDeformed(view, True)
         with contextlib.suppress(Exception):
             post.PostviewSetLegend(view, True, cae.PostLegend.Detailed)
+        with contextlib.suppress(Exception):
+            post.PostviewSetMarker(view, True, cae.Post.Marker.MaximumOnly)
         post.PostviewUpdate(view)
-        _frame(tx, sim, box)
-        builder = sim.Views.CreateImageExportBuilder()
-        try:
-            builder.FileName = str(png)
-            builder.FileFormat = builder.FileFormats.Png
-            builder.DeviceWidth, builder.DeviceHeight = PICTURE
-            builder.BackgroundOption = builder.BackgroundOptions.CustomColor
-            builder.SetCustomBackgroundColor([1.0, 1.0, 1.0])
-            builder.Commit()
-        finally:
-            with contextlib.suppress(Exception):
-                builder.Destroy()
+        _shoot(tx, sim, png, box, towards)
     finally:
         with contextlib.suppress(Exception):
             post.PostviewDelete(view)
+
+
+def _setup_picture(tx, sim, conditions, png: Path, box, spots) -> None:
+    """A PNG of the body with NX's support and load symbols, each named with its value."""
+    for condition, support in conditions:
+        _show(tx, condition, support)
+    towards = None
+    if box is not None:
+        towards = framing.broadside(box, [p for p, _w in spots["held"]],
+                                    [p for p, _w in spots["pushed"]])  # fmt: skip
+    _shoot(tx, sim, png, box, towards)
+
+
+def _towards(box, spots):
+    return None if box is None else framing.direction(box, spots)
+
+
+def _shoot(tx, sim, png: Path, box, towards) -> None:
+    """Frame the body (module ``framing``) and export a 16:9 PNG, white, no triad."""
+    view = sim.ModelingViews.WorkView
+    triad = None
+    with contextlib.suppress(Exception):
+        triad = bool(view.TriadVisibility)
+        view.TriadVisibility = False
+    try:
+        if box is None:
+            _frame(tx, sim, box)
+            _export(sim, png)
+            return
+        region = _aim(tx, view, box, towards, _window(sim, png))
+        try:
+            _export(sim, png, region)
+        except Exception:
+            if region is None:
+                raise
+            _export(sim, png)  # the whole window rather than no picture
+    finally:
+        if triad is not None:
+            with contextlib.suppress(Exception):
+                view.TriadVisibility = triad
+
+
+def _window(sim, png: Path) -> tuple[int, int] | None:
+    """The graphics window's size in pixels: the export builder's device size, which is 0
+    with a SIM in front on NX 2512, else the size of a first whole-window export."""
+    with contextlib.suppress(Exception):
+        builder = sim.Views.CreateImageExportBuilder()
+        try:
+            size = (int(builder.DeviceWidth), int(builder.DeviceHeight))
+        finally:
+            builder.Destroy()
+        if min(size) > 0:
+            return size
+    with contextlib.suppress(Exception):
+        _export(sim, png)
+        return files.png_size(png)
+    return None
+
+
+def _export(sim, png: Path, region: tuple[int, int] | None = None) -> None:
+    builder = sim.Views.CreateImageExportBuilder()
+    try:
+        builder.FileName = str(png)
+        builder.FileFormat = builder.FileFormats.Png
+        builder.BackgroundOption = builder.BackgroundOptions.CustomColor
+        builder.SetCustomBackgroundColor([1.0, 1.0, 1.0])
+        if region is not None:
+            builder.RegionMode = True
+            builder.SetRegionTopLeftPoint([0, 0])
+            builder.RegionWidth, builder.RegionHeight = region
+        builder.Commit()
+    finally:
+        with contextlib.suppress(Exception):
+            builder.Destroy()
+
+
+def _aim(tx, view, box, towards, window):
+    """Look from ``towards`` and fit; with the window's size, scale and
+    pan the body into the free part of a 16:9 region and return that region (else None:
+    the whole window, the body a little smaller than fitted)."""
+    nx = tx.nx
+    axes = framing.axes(towards)
+    matrix = nx.Matrix3x3()
+    for row, axis in zip("XYZ", axes, strict=True):
+        for column, value in zip("xyz", axis, strict=True):
+            setattr(matrix, row + column, value)
+    view.Orient(matrix)
+    view.Fit()
+    if window is None:
+        with contextlib.suppress(Exception):
+            view.SetScale(float(view.Scale) * FRAME)
+        return None
+    plan = framing.layout(box, axes, float(view.Scale), window)
+    view.SetScale(plan.scale)
+    view.SetOrigin(nx.Point3d(*plan.origin))
+    return plan.region
 
 
 def _frame(tx, sim, box) -> None:
@@ -636,6 +830,31 @@ def _frame(tx, sim, box) -> None:
         view.SetOrigin(
             nx.Point3d(*(c + a * dx + b * dy for c, a, b in zip(centre, x, y, strict=True)))
         )
+
+
+def _spots(tx, held, pushed) -> dict:
+    """Face centres the pictures should show (weight 1): supports and loaded faces."""
+
+    def centres(groups, weight):
+        out = []
+        for faces in groups:
+            with contextlib.suppress(Exception):
+                low, high = measure.bounds(tx, faces)
+                out.append((tuple((a + b) / 2 for a, b in zip(low, high, strict=True)), weight))
+        return out
+
+    return {"held": centres(held, 1.0), "pushed": centres([f for f in pushed if f], 1.0)}
+
+
+def _snapshot(tx, what: str, draw, png: Path) -> Path | None:
+    """``draw(png)``; a failure is a note, the numbers stand without the picture."""
+    try:
+        with native(default="NX_CAPTURE_FAILED"):
+            draw(png)
+        return png if png.is_file() else None
+    except Exception as error:  # noqa: BLE001
+        tx.warn("NX_NOTE", f"No {what} picture: {error}")
+        return None
 
 
 def _unload(tx, part) -> None:
@@ -689,12 +908,12 @@ def nx_run_fem_analysis(
     supports: Annotated[list[Support], Items(1, 20)],
     loads: Annotated[list[Load], Items(1, 20)],
     body: BodyRef | None = None,
-    element_size: Annotated[Length, Doc("Default: NX auto size")] | None = None,
+    element_size: Annotated[Length, Doc("Default: auto")] | None = None,
     path: Annotated[str, PathTo("new", ".sim"), Doc("Default fem/<part>/")] | None = None,
 ) -> FemData:
     """Linear static FEM of one solid body with Simcenter NX Nastran (SOL 101), meshed and solved.
-    Makes FEM and SIM files, applies supports and loads, solves; returns max von Mises
-    (MPa), max displacement, safety factor vs yield and a stress PNG. The body needs a material
+    Makes FEM+SIM files, applies supports and loads, solves; returns max von Mises
+    (MPa), max displacement, safety factor vs yield, PNGs of loads and stress. The body needs a material
     (nx_set_material); its part is not changed. NX is blocked while Nastran runs."""
     with tx.checks():
         master = tx.part
@@ -727,6 +946,7 @@ def nx_run_fem_analysis(
         with contextlib.suppress(Exception):  # no box: NX's automatic size as it is
             box = measure.bounds(tx, solid)
             thinnest = min(b - a for a, b in zip(*box, strict=True)) * units.MM_PER[unit]
+        spots = _spots(tx, held, pushed)  # what the pictures should show
     started = time.monotonic()
     session_parts = tx.session.Parts
     display, work = session_parts.Display, session_parts.Work
@@ -777,22 +997,32 @@ def nx_run_fem_analysis(
             requests.PropertyTable.SetIntegerPropertyValue(STRESS_LOCATION, CORNER)
             solution.PropertyTable.SetNamedPropertyTablePropertyValue("Output Requests", requests)
             occurrence = simulation.Femodel
+        _limit_memory(tx, solution, nodes)
+        shown = []  # the SimBCs, for the setup picture
         for i, (support, faces) in enumerate(zip(supports, held, strict=True)):
-            label = f"{support['kind'].capitalize()}({i + 1})"
             with native():
-                name = _condition(tx, sim, simulation, occurrence, support["kind"], label,
-                                  mapped(faces, f"/supports/{i}/faces"), 0.0, None)  # fmt: skip
+                name, bc = _condition(tx, sim, simulation, occurrence, support["kind"],
+                                      label(support["kind"], i + 1),
+                                      mapped(faces, f"/supports/{i}/faces"), 0.0, None)  # fmt: skip
+            shown.append((bc, True))
             descriptors.append({"kind": support["kind"], "faces": len(faces), "descriptor": name})
         for i, (load, faces, vector) in enumerate(zip(loads, pushed, vectors, strict=True)):
-            label = f"{load['kind'].capitalize()}({i + 1})"
             cae_faces = mapped(faces, f"/loads/{i}/faces") if faces else []
+            magnitude = float(load["magnitude"])
             with native():
-                name = _condition(tx, sim, simulation, occurrence, load["kind"], label,
-                                  cae_faces, float(load["magnitude"]), vector)  # fmt: skip
+                name, bc = _condition(tx, sim, simulation, occurrence, load["kind"],
+                                      label(load["kind"], i + 1, magnitude),
+                                      cae_faces, magnitude, vector)  # fmt: skip
+            shown.append((bc, False))
             descriptors.append({"kind": load["kind"], "faces": len(faces), "descriptor": name})
         tx.checkpoint(3, STEPS)
+        setup = _snapshot(tx, "setup",
+                          lambda png: _setup_picture(tx, sim, shown, png, box, spots),
+                          sim_path.with_name(sim_path.stem + "_setup.png"))  # fmt: skip
+        solving = time.time()
         with native():
             _solve(tx, solution)
+        _check_output(sim_path.parent, solving)  # before a rollback deletes Nastran's log
         tx.checkpoint(4, STEPS)
         with native():
             result = tx.session.ResultManager.CreateSolutionResult(solution)
@@ -804,14 +1034,11 @@ def nx_run_fem_analysis(
             fail("NX_INCOMPLETE_RESULT", "Nastran wrote no stress or displacement result",
                  hint="Open the SIM in NX and check the solution's output requests")  # fmt: skip
         _save(tx, sim)
-        png = sim_path.with_name(sim_path.stem + "_stress.png")
-        picture = None
-        try:
-            with native(default="NX_CAPTURE_FAILED"):
-                _picture(tx, sim, result, png, box)
-            picture = png if png.is_file() else None
-        except Exception as error:  # noqa: BLE001 - the numbers stand without the picture
-            tx.warn("NX_NOTE", f"No stress picture: {error}")
+        peak = [] if stress_at is None else [(tuple(stress_at), 2.0)]
+        picture = _snapshot(tx, "stress",
+                            lambda png: _picture(tx, sim, result, png, box,
+                                                 _towards(box, peak + spots["held"])),
+                            sim_path.with_name(sim_path.stem + "_stress.png"))  # fmt: skip
     except BaseException:
         if display is not None:
             with contextlib.suppress(Exception):
@@ -848,6 +1075,7 @@ def nx_run_fem_analysis(
         "safety_factor": _factor(yielding, stress),
         "conditions": descriptors,
         "picture": None if picture is None else _relative(picture, root),
+        "setup_picture": None if setup is None else _relative(setup, root),
     }
 
 

@@ -83,10 +83,10 @@
     "v2512": {
       "checks": 7,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-25T10:04:41Z",
-      "scenario": "acceptance/optimization/fem_picture.json",
-      "scenario_sha256": "0e89807ce646acc0ff2f4fdb484f8af6cb820dd1f47002e43ec15b816851beb5",
-      "source_sha256": "d1d2188807085f6bf1e0c02999afe8028b56be933bf5ce85ed3c4b9a674544af",
+      "recorded": "2026-12-25T14:49:02Z",
+      "scenario": "acceptance/optimization/fem_symbols.json",
+      "scenario_sha256": "1722ffe217cb2f2094d2def6fcb8da4ae3577753d1957169f71c8cb9550c97b1",
+      "source_sha256": "b43228f7344f25830b81791c92b5693e629f13dc397717514ca2e83e044e2198",
       "variants": []
     }
   },
