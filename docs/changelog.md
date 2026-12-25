@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 (unreleased)
+
+### Fixed
+
+- A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
+
 ## 1.6.0 (2026-12-25)
 
 **Machine parts, mechanisms and strength.** Gears and other machine parts come in one call, linkages move as a whole, and NXonaut calculates stresses with Simcenter.
