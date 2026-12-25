@@ -210,8 +210,6 @@ def t_slot_sketch(slot: TSlotSizes) -> dict:
          "value": f"{n}_b"},
         {"kind": "vertical", "first": _at(5, "start"), "second": _at(5, "end"),
          "value": f"{n}_c"},
-        {"kind": "vertical", "first": _at(7, "start"), "second": _at(7, "end"),
-         "value": f"{n}_c"},
         {"kind": "vertical", "first": _at(6, "start"), "second": _at(0, "start"),
          "value": f"{n}_h"},
     ]  # fmt: skip

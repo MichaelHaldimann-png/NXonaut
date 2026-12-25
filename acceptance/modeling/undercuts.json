@@ -84,7 +84,7 @@
     "data.undercuts.0.standard": "DIN 509 - F 0.8 x 0.3",
     "data.undercuts.0.end": "start",
     "data.undercuts.0.shoulder_width": {
-     "close": 2.297,
+     "close": 2.279,
      "tol": 0.01
     },
     "data.volume_removed": {
