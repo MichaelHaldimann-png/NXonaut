@@ -17,7 +17,7 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
-from nx_mcp.domains.drawing import legible, placing, undrawn
+from nx_mcp.domains.drawing import legible, placing, undrawn, worth
 from nx_mcp.domains.drawing.common import (
     LEADER_STUB_MM,
     SheetArg,
@@ -64,7 +64,8 @@ class MissingSize(TypedDict, total=False):
 
 class OpenSize(TypedDict):
     kind: Annotated[
-        Literal["diameter", "radius", "step"], Doc("step: a plane's distance to the next one")
+        Literal["diameter", "radius", "slot", "chamfer", "step"],
+        Doc("slot: its width; chamfer: 45 degrees; step: a plane's distance to the next one"),
     ]
     size: float
     faces: int
@@ -77,7 +78,7 @@ class CheckDrawingData(TypedDict, total=False):
     fixes: Annotated[list[Move], Doc("nx_edit_annotation arguments, in this order")]
     missing: Annotated[list[MissingSize], Doc("Sizes no dimension gives")]
     undimensioned: Annotated[
-        list[OpenSize], Doc("Bores, slot ends and plane faces of the part no dimension gives")
+        list[OpenSize], Doc("Bores, slots, chamfers and plane faces of the part no dimension gives")
     ]
     unread: Annotated[int, Doc("Dimensions whose text NX does not locate")]
 
@@ -449,7 +450,14 @@ class Sheet:
                  if type(d).__name__ == "HoleDimension" for _e, r in rows]  # fmt: skip
         sizes: dict[tuple[str, float], list[tuple[int, Any, dict]]] = {}
         for tag, rows in self.flat.items():
+            # What a shape with fillets and drafts needs no size for, as when it was drawn.
+            left = worth.choose(
+                [{"id": str(i), **r} for i, (_e, r) in enumerate(rows)],
+                drawing.borders(self.tx, self.views[tag]),
+            ).left
             for edge, row in rows:
+                if worth.size_of(row) in left or undrawn.breaks(self.tx, edge, row):
+                    continue
                 if "diameter" in row:
                     sizes.setdefault(("diameter", round(row["diameter"], 3)), []).append(
                         (tag, edge, row))  # fmt: skip

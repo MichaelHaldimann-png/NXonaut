@@ -7,10 +7,11 @@
   tie to a turning or sliding part follows, closed loops included, so a crank drives its
   linkage through a full turn. Every step is watched for collisions between moving parts (with
   the value they start at), and positions and angles come back without naming points first.
-- The drawing check names what the sheet leaves open from the part's own faces: bores, slot
-  ends and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
-  and the one-call drawing lists them in its report. Eyes split by slots get their diameter,
-  and leaders on one surface keep apart. Acceptance: `drawing/undimensioned_sizes`.
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slots,
+  chamfers and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
+  The symbols of a view are placed together, so their leaders keep apart and do not cross.
+  Acceptance: `drawing/undimensioned_sizes`.
 
 **Fixed**
 - `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one

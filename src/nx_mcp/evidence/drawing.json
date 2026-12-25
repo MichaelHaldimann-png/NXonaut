@@ -14,10 +14,10 @@
     "v2512": {
       "checks": 2,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-25T09:53:49Z",
+      "recorded": "2026-12-25T10:34:25Z",
       "scenario": "acceptance/drawing/undimensioned_sizes.json",
       "scenario_sha256": "0766c11ee377d89e0815d86823fcb89b85a666bcfcb691ad380bfbc13fd564cc",
-      "source_sha256": "674f556d270b185a7edd809aebffa1e54165e7f687fe5b0226c0dba5a344ec3f",
+      "source_sha256": "40845919efca38761bcb30a0c2eccd3a01f398c8744057d174564523cf9ffbd9",
       "variants": []
     }
   },
