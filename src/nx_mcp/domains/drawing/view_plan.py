@@ -25,6 +25,7 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
+from nx_mcp.domains.drawing import sections
 from nx_mcp.domains.drawing.sheets import SIZES
 from nx_mcp.kit import bodies as kbodies
 from nx_mcp.kit import measure
@@ -45,10 +46,27 @@ class ViewRow(TypedDict):
     size: list[float]
 
 
+class _SectionRequired(TypedDict):
+    kind: Literal["keyway"]
+    width: float
+    depth: float
+    diameter: float
+    axis: list[float]
+    opens: Annotated[list[float], Doc("Way out of the keyway")]
+    edges: Annotated[list[str], Doc("Both edges of its floor: dimension the width here")]
+    count: int
+
+
+class SectionRow(_SectionRequired, total=False):
+    center: Annotated[list[float], Doc("Cut here (nx_create_drawing_view center)")]
+    toward: Annotated[list[float], Doc("Model direction of the section arrows")]
+
+
 class PlanData(TypedDict):
     shape: str
     extents: list[float]  # mm, x y z
     views: list[ViewRow]
+    sections: Annotated[list[SectionRow], Doc("Section views it needs, part units")]
     sheet: str
     scale: str
     scale_value: float
@@ -170,7 +188,8 @@ def nx_get_drawing_plan(
 ) -> PlanData:
     """Suggest the views, sheet size and ISO 5455 scale for drawing the work part. From the
     extents of its solids: front = largest projected area; turned parts one view, flat parts
-    two, prismatic three, plus a shaded isometric. Reads only."""
+    two, prismatic three, plus a shaded isometric. sections: the keyways to cut through.
+    Reads only."""
     solids = [b for b in kbodies.scope(tx) if getattr(b, "IsSolidBody", True)]
     if not solids:
         fail("NX_NOT_FOUND", "The work part has no solid body to draw", hint="Model a body first")
@@ -193,6 +212,7 @@ def nx_get_drawing_plan(
         "shape": shape,
         "extents": [round(e, 3) for e in ext],
         "views": plan_rows,  # type: ignore[typeddict-item]
+        "sections": sections.keyways(tx),  # type: ignore[typeddict-item]
         "sheet": name,
         "scale": _ratio(scale),
         "scale_value": scale,

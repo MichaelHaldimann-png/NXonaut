@@ -19,6 +19,7 @@ from nx_mcp.core.errors import NXError
 from nx_mcp.domains.drawing import layout as plan
 from nx_mcp.domains.drawing import marks as symbols
 from nx_mcp.domains.drawing import placing
+from nx_mcp.domains.drawing import sections as cuts
 from nx_mcp.kit import layers
 
 PRINCIPAL = ("front", "back", "top", "bottom", "left", "right")
@@ -180,7 +181,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     views = yield from _on(sheet, "drawing_view")
     dims = yield from _on(sheet, "dimension")
     free = {v["id"] for v in plan.undimensioned(views, dims)}
-    flat, scales = [], {}
+    flat, scales, shown = [], {}, {}
     for view in views:
         if view.get("type") not in ("base", "projected"):
             continue
@@ -188,6 +189,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         if read.get("orientation") in PRINCIPAL:
             flat.append(view)
             scales[view["id"]] = float(read.get("scale") or 1.0)
+            shown[view["id"]] = read["orientation"]
     todo = [v for v in flat if v["id"] in free]
     if not todo:
         run.say("Dimensions: nothing to do, every view has some" if flat else
@@ -234,8 +236,61 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
                     ", too many for one view")  # fmt: skip
     if any(p.simplified for p in plans):
         _simplified(run)
+    if own:
+        around = [placing.extent([p]) for p in plans]
+        yield from _sections(run, list(shown.items()), scales, part_mm, around)
     yield from _tolerances(run)
     yield from _place_marks(run, wanted, plans, edges, size)
+
+
+def _sections(run: Report, views, scales, part_mm: float, around) -> Recipe:
+    """A section view through each keyway, with its width. ``around``: the views with the
+    room for their dimensions."""
+    title = "Cutting the keyways"
+    found = yield Step("nx_get_drawing_plan", {}, title, optional=True)
+    for row in (found or {}).get("sections") or []:
+        name = f"Keyway {row['width']:g} wide on ⌀{row['diameter']:g}"
+        cut = cuts.cut_of(row, views)
+        if cut is None:
+            run.problem(f"{name}: no section view, add one across the shaft")
+            continue
+        parent, arrow = cut
+        scale = scales[parent] * part_mm
+        w, h = cuts.room(row, scale)
+        place = plan.free_place(run.inputs["size"], [*run.taken, *around], w, h)
+        if place is None:
+            run.problem(f"{name}: no room for its section view, take a larger sheet")
+            continue
+        made = yield Step(
+            "nx_create_drawing_view",
+            {"type": "section", "parent": parent, "center": row["center"],
+             "arrow_direction": arrow, "position": [place[0], place[1] + cuts.LABEL / 2]},
+            title,
+            optional=True,
+        )  # fmt: skip
+        if made is None:
+            run.problem(f"{name}: NX refused its section view")
+            continue
+        run.taken.append(placing.around(place, w, h))
+        yield from _keyway_width(run, row, made, scale, name)
+
+
+def _keyway_width(run: Report, row: dict, view: dict, scale: float, name: str) -> Recipe:
+    spot = cuts.width_place(row, view.get("orientation") or "", view["center"], scale)
+    made = None
+    if spot is not None:
+        way, point = spot
+        text = f"{row['width']:g}"
+        origin = placing.corner(point, len(text) * placing.CHAR, 0 if way == "horizontal" else 90)
+        asked = {"view": view["view"]["id"], "kind": "linear", "orientation": way,
+                 "first": row["edges"][0], "second": row["edges"][1], "origin": origin}  # fmt: skip
+        made = yield Step("nx_create_drawing_dimension", asked, "Dimensioning", optional=True)
+    if made is None:
+        run.problem(f"{name}: dimension its width in the section view")
+        return
+    size = made["dimension"]
+    run.dimensions.append({"id": size.get("id"), "kind": "length", "value": size.get("value")})
+    run.say(f"Section view of the keyway on ⌀{row['diameter']:g}")
 
 
 def _simplified(run: Report) -> None:

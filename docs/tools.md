@@ -1292,7 +1292,7 @@ Read a drawing dimension: measured value, format, tolerance and sheet position. 
 
 **Get drawing plan (views, sheet, scale)** · effect `read` · NX 2406: untested (refused in production)
 
-Suggest the views, sheet size and ISO 5455 scale for drawing the work part. From the extents of its solids: front = largest projected area; turned parts one view, flat parts two, prismatic three, plus a shaded isometric. Reads only.
+Suggest the views, sheet size and ISO 5455 scale for drawing the work part. From the extents of its solids: front = largest projected area; turned parts one view, flat parts two, prismatic three, plus a shaded isometric. sections: the keyways to cut through. Reads only.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |

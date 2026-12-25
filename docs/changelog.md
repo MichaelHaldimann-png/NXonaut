@@ -8,6 +8,10 @@
   and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
   The symbols of a view are placed together, so their leaders keep apart and do not cross.
   Acceptance: `drawing/undimensioned_sizes`.
+- The one-call drawing cuts a section view through each keyway of a shaft and dimensions its
+  width there, so a fit such as P9 can be given with the call; `nx_get_drawing_plan` names the
+  keyways (`sections`) with their sizes and where to cut. Not run on live NX yet. Acceptance:
+  `drawing/part_drawing_keyway`.
 
 **Fixed**
 - `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
