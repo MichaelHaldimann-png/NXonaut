@@ -88,7 +88,7 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   can be changed afterwards; chamfers and fillets are included and the answer names the fits
   for the drawing. The finished solid is compared with the volume worked out beforehand.
   Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
-  Acceptance: `modeling/basic_part_*` (not yet run on live NX).
+  Acceptance: `modeling/basic_part_*`.
 - Keyways and circlip grooves in one call: `nx_create_grooves` takes the cylindrical face of
   a shaft or bore and picks the size from its diameter: parallel keys DIN 6885-1, retaining
   rings DIN 471 and DIN 472, or your own width and depth for any turned groove. Turned
