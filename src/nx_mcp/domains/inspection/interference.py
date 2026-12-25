@@ -28,22 +28,18 @@ from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
 from nx_mcp.core.catalogue import tool
-from nx_mcp.core.errors import NXError, classify, counted, fail, native
+from nx_mcp.core.errors import counted, fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Items, Length, PathTo, PlaneByNormal, Range, RefTo
 from nx_mcp.domains.inspection import common, health
 from nx_mcp.kit import bodies as kbodies
 from nx_mcp.kit import capture as kcapture
+from nx_mcp.kit import clash, files, geom, measure, result, select
 from nx_mcp.kit import display as kdisplay
-from nx_mcp.kit import files, geom, measure, result, select
 
 # NX 2512 measured: 222 native pairs of a 52-component assembly took 4.5 s (20 ms each).
 DEFAULT_PAIRS = 2000
 MAX_PAIRS = 10000
-CONTACT = 1e-7  # part units: at or below this minimum distance a pair touches
-# Part units cubed: NX reports coincident faces as an interference whose bodies have no
-# volume (or none at all); at or below this overlap volume the pair touches (contact).
-CONTACT_VOLUME = 1e-6
 MAX_CLOSEUPS = 8
 FLAGGED = ("penetration", "contact", "below_clearance")
 SKIPPED_REASON = (
@@ -81,72 +77,6 @@ class InterferenceData(_InterferenceData, total=False):
     skipped_reason: str  # why skipped pairs were not checked (with skipped_pairs > 0)
 
 
-def _envelope_gap(a, b):
-    return math.sqrt(sum(max(a[i] - b[i + 3], b[i] - a[i + 3], 0.0) ** 2 for i in range(3)))
-
-
-@contextlib.contextmanager
-def temporary(tx):
-    """``tx.scratch()`` that keeps the body's own error when the rollback also fails."""
-    original = None
-    try:
-        with tx.scratch():
-            try:
-                yield
-            except BaseException as error:
-                original = error
-                raise
-    except NXError as error:
-        if original is None or error is original or error.code != "NX_ROLLBACK_FAILED":
-            raise
-        own = classify(original)
-        error.details = {
-            **(error.details or {}),
-            "original_error": {"code": own.code, "message": own.message, "nx_code": own.nx_code},
-        }
-        raise error from original
-
-
-def _overlap(tx, a, b):
-    """``(classification, overlap volume, overlap box)`` of a touching pair (solid
-    interference); the box bounds the interference bodies. An interference without
-    volume (faces lying on each other) is contact, not penetration."""
-    part = tx.part
-    outcome = tx.nx.GeometricAnalysis.SimpleInterference.Result
-    with temporary(tx):
-        with native():
-            check = part.AnalysisManager.CreateSimpleInterferenceObject()
-        try:
-            with native():
-                check.InterferenceType = (
-                    tx.nx.GeometricAnalysis.SimpleInterference.InterferenceMethod.InterferenceSolid
-                )
-                check.FirstBody.Value = a
-                check.SecondBody.Value = b
-                found = check.PerformCheck()
-            if found == outcome.InterferenceExists:
-                # NX 2406: GetInterferenceResults raises "Cannot finish operation" (820022)
-                # unless an interference exists.
-                with native():
-                    solids = [r for r in check.GetInterferenceResults() if r.IsSolidBody]
-                if not solids:
-                    return "contact", 0.0, None
-                low, high = measure.bounds(tx, solids)
-                volume = measure.volume(tx, solids)
-                kind = "penetration" if volume > CONTACT_VOLUME else "contact"
-                return kind, volume, {"min": low, "max": high}
-            if found == outcome.OnlyEdgesOrFacesInterfere:
-                return "contact", 0.0, None
-            if found == outcome.NoInterference:
-                return "clear", 0.0, None
-            fail("NX_INCOMPLETE_RESULT", "NX could not classify this pair")
-        finally:
-            with contextlib.suppress(Exception):
-                check.Reset()
-            with contextlib.suppress(Exception):
-                check.Destroy()
-
-
 def analyze(
     tx, found, pairs, *, clearance, max_pairs, include_clear, include_contact, sheets=(),
     check_all=CHECK_ALL,
@@ -160,7 +90,7 @@ def analyze(
         (a, b)
         for a, b in pairs
         if include_clear
-        or _envelope_gap(boxes[int(a.Tag)], boxes[int(b.Tag)]) <= clearance + CONTACT
+        or clash.box_gap(boxes[int(a.Tag)], boxes[int(b.Tag)]) <= clearance + clash.CONTACT
     ]
     skipped = len(pairs) - len(checked)
     if len(checked) > max_pairs:
@@ -180,7 +110,9 @@ def analyze(
         with native():
             distance, p1, p2, _accuracy = tx.session.Measurement.GetMinimumDistance(a, b)
         distance = result.measured(distance)
-        kind, volume, box = _overlap(tx, a, b) if distance <= CONTACT else ("clear", 0.0, None)
+        kind, volume, box = (
+            clash.overlap(tx, a, b) if distance <= clash.CONTACT else ("clear", 0.0, None)
+        )
         if kind == "clear" and distance < clearance:
             kind = "below_clearance"
         counts[kind] += 1
@@ -361,7 +293,7 @@ def _capture(tx, folder, name, fit=True):
 def _closeup(tx, folder, name, pair_bodies, everything):
     """Isolate and highlight one pair, capture it; blanking is undone by the scratch."""
     keep = {int(b.Tag) for b in pair_bodies}
-    with temporary(tx):
+    with clash.temporary(tx):
         with native():
             for body in everything:
                 if int(body.Tag) not in keep:
@@ -409,7 +341,7 @@ def _section(tx, folder, name, plane):
         kdisplay.pivot(tx, view, kdisplay.rotation_from(_tilted(normal)))
     except Exception as error:  # the capture keeps the current camera
         tx.warn("NX_NOTE", f"{name}: the camera could not turn to the cut face ({error})")
-    with temporary(tx):
+    with clash.temporary(tx):
         with native():
             # A new section (DynamicSection.Null): CreateSectionBuilder(view) alone edits the
             # view's active section, which may be the engineer's (NX 2406).

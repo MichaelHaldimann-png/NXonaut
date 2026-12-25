@@ -29,13 +29,16 @@ from nx_mcp.core.types import (
     Name,
     Offset,
     PageLimit,
+    PathTo,
     Point3,
     Pose,
+    Range,
     RefTo,
     forbid_extra,
 )
-from nx_mcp.domains.assembly import common, exploded, structure
+from nx_mcp.domains.assembly import animation, common, exploded, spread, structure, taking_apart
 from nx_mcp.kit import display, drawing, readback, result, select
+from nx_mcp.kit import display as kdisplay
 from nx_mcp.kit import parts as kparts
 from nx_mcp.kit import pose as kpose
 
@@ -85,6 +88,8 @@ class _ExplosionRequired(TypedDict):
 class ExplosionData(_ExplosionRequired, total=False):
     placed: list[ExplodedRow]
     moved_count: int
+    order: Annotated[list[taking_apart.Step], Doc("auto: order of assembly, offsets")]
+    picture: str
 
 
 def _targets(placements) -> list:
@@ -169,28 +174,46 @@ def _explode(tx, ex, tags, targets, resets):
     effect="model",
     label="Create explosion",
     summary="Create explosion {name}",
-    keywords=("exploded view", "explosion", "explode assembly", "new explosion"),
+    keywords=(
+        "exploded view",
+        "explosion",
+        "explode assembly",
+        "new explosion",
+        "automatic explosion",
+        "assembly order",
+        "Explosionsansicht",
+    ),  # fmt: skip
     requires=("work_part", "no_active_sketch", "assembly"),
     cost="light",
     invalidates="deleted",
     refresh_annotations=False,
-    example={"name": "EXPLODED", "placements": [{"component": "o:4", "offset": [0, 0, 40]}]},
+    example={"name": "EXPLODED", "auto": "components", "picture": "out/exploded.png"},
 )
 def nx_create_explosion(
     tx: Tx,
     *,
     name: Name,
     placements: Annotated[list[Placement], Items(1, 1000)] | None = None,
+    auto: Annotated[taking_apart.Level, Doc("parts: subassemblies apart too")] | None = None,
+    spacing: Annotated[float, Range(gt=0, le=10), Doc("Scales the gaps of auto")] = 1.0,
+    picture: Annotated[str, Doc("New .png, isometric"), PathTo("new", ".png")] | None = None,
     display: Display = True,
 ) -> ExplosionData:
-    """Create a named explosion of the work assembly and show it in its work view.
-    placements (as in nx_edit_explosion) move components at once; the others stay assembled."""
+    """Create a named explosion of the work assembly and show it in its work view. auto takes
+    any assembly apart by itself: screws along their axes, parts in assembly order (returned),
+    the fixed or largest one stays. placements (as in nx_edit_explosion) move components, also
+    after auto; the others stay assembled."""
     if name != name.strip():
         fail("NX_INVALID_ARGUMENT", "The name has leading or trailing spaces", field="/name")
     placements = placements or []
     targets = _targets(placements)
+    if picture is not None and not display:
+        fail("NX_INVALID_ARGUMENT", "A picture needs display=true", field="/picture")
     with tx.checks():
         part = common.explosion_context(tx)
+        if picture is not None and kdisplay.sheet_shown(part):
+            fail("NX_WRONG_APPLICATION", "A drawing sheet is shown", field="/picture",
+                 hint="Close the sheet, or leave picture out")  # fmt: skip
         collection = part.ComponentAssembly.Explosions
         for x in collection:
             if str(x.Name).casefold() == name.casefold():
@@ -207,6 +230,8 @@ def nx_create_explosion(
         seen: set[int] = set()
         for i, p in enumerate(placements):
             _pick(tx, shown, seen, p["component"], f"/placements/{i}/component")
+        shapes, held = taking_apart.shapes(tx, part, auto) if auto else ([], None)
+        plan = spread.plan(shapes, held, spacing)
     with native(default="NX_BUILD_FAILED"):
         created = collection.Create(name)
     entries = exploded.tree(created)
@@ -219,25 +244,50 @@ def nx_create_explosion(
         "component_count": len(entries),
         "components": [
             common.component_row(tx, c, names, with_pose=False)
-            for _child, c, names, _h in list(entries.values())[:LISTED]
+            for _child, c, names, _h in list(entries.values())[: 0 if auto else LISTED]
         ],
         "views": [],
     }
-    if not placements:
+    if auto:
+        _take_apart(tx, created, entries, plan, out)
+    elif not placements:
         tx.warn("NX_NO_EFFECT", "Nothing is exploded yet: every component is at its "
                 "assembled pose. Move them with nx_edit_explosion placements "
-                '[{"component": "o:N", "offset": [dx, dy, dz]}].')  # fmt: skip
-    else:
+                '[{"component": "o:N", "offset": [dx, dy, dz]}], or give auto=components.')  # fmt: skip
+    if placements:
         seen = set()
         tags = [_pick(tx, entries, seen, p["component"], f"/placements/{i}/component")
                 for i, p in enumerate(placements)]  # fmt: skip
         after, moved, _views = _explode(tx, created, tags, targets, [])
         out["placed"] = [after[t] for t in tags]
-        out["moved_count"] = moved
+        out["moved_count"] = max(moved, out.get("moved_count", 0))
     if display:
         show_in_work_view(tx, part, created)
+    if picture is not None:
+        now = [e for e in exploded.tree(created).values() if not e[3]]
+        taking_apart.frame(tx, part, animation.motion_points(tx, now, assembled=False))
+        out["picture"] = taking_apart.picture(tx, part, picture)
     out["views"] = exploded.views(tx, part, created)
     return out
+
+
+def _take_apart(tx, ex, entries, plan: spread.Plan, out: ExplosionData) -> None:
+    """Move every component by its planned offset, read the poses back and list them."""
+    moves = {tag: shift for tag, shift in plan.offsets.items() if any(shift)}
+    wanted = exploded.spread_out(tx, ex, moves)
+    now = exploded.tree(ex)
+    for tag, pose in wanted.items():
+        structure.expect_pose(exploded.exploded_pose(now[tag][0]), pose, f"auto[{tag}]")
+    out["moved_count"] = len(moves)
+    out["order"] = []
+    for tag in plan.order:
+        row = tx.ref(entries[tag][1], "component")
+        out["order"].append({"id": row["id"], "name": row["name"],
+                             "offset": [round(v, 3) + 0.0 for v in plan.offsets[tag]]})  # fmt: skip
+    if plan.loose:
+        names = ", ".join(str(entries[tag][1].Name) for tag in plan.loose[:10])
+        tx.warn("NX_NOTE", f"No free way out for {names}: moved away from the middle. Check "
+                "their fit (nx_check_interference) or place them yourself")  # fmt: skip
 
 
 class EditExplosionData(TypedDict):
@@ -251,7 +301,7 @@ class EditExplosionData(TypedDict):
 def show_in_work_view(tx, part, ex) -> None:
     """Show ``ex`` in the modeling work view and fit it (verified); a note instead while a
     drawing sheet is the work view."""
-    if drawing.current(part) is not None or drawing.work_view_is_drawing(part):
+    if kdisplay.sheet_shown(part):
         tx.warn("NX_NOTE", "A drawing sheet is open, so the explosion is not shown in the work "
                 "view: nx_set_explosion_display shows it in a view")  # fmt: skip
         return

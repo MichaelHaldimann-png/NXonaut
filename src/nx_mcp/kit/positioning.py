@@ -78,6 +78,16 @@ def components(constraint) -> list:
     return out
 
 
+def fixed(tx, part) -> set[int]:
+    """The tags of the components a fix constraint holds."""
+    out: set[int] = set()
+    for c in all_constraints(part):
+        with contextlib.suppress(Exception):
+            if not c.Suppressed and kind_name(tx, c) == "fix":
+                out |= {int(o.Tag) for o in components(c)}
+    return out
+
+
 def holding(tx, part, component) -> list[dict]:
     """``[{constraint, type}]`` of the unsuppressed constraints of ``part`` that position
     ``component`` (one of their references moves it), at most 20."""

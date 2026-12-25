@@ -88,6 +88,12 @@ module = "NXOpen.*"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
+# rpds-py 2026.12 (jsonschema -> referencing -> rpds) ships stubs in Python 3.12 syntax; the
+# 3.10 check cannot parse them. Nothing here uses either directly.
+module = ["rpds", "rpds.*", "referencing", "referencing.*"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
 # core.tx.Services documents the NX-side seam with empty method stubs; each concrete
 # services class implements the members it needs.
 module = "nx_mcp.core.tx"

@@ -23,6 +23,7 @@ from nx_mcp.core.errors import fail
 from nx_mcp.core.references import ANCHORED, HANDLE_ANCHOR, article
 from nx_mcp.core.tx import Services
 from nx_mcp.core.types import expand_kinds
+from nx_mcp.host import cae_session
 from nx_mcp.kit import drawing, expr, units
 
 KINDS = ("Bodies", "body"), ("Features", "feature"), ("Sketches", "sketch"), ("Curves", "curve")
@@ -149,19 +150,19 @@ class KitServices(Services):
 
     nx = property(lambda self: self.fake.nx)
     uf = property(lambda self: self.fake.uf)
-    session = property(lambda self: self.fake.session)
+    session = property(lambda self: cae_session.wrap(self.fake.session))  # as NXServices
 
     def work_part(self):
         if self.bound is not None:  # gate 4s: a read bound to a part that is not work
             return self.bound
-        return self.fake.session.Parts.Work
+        return self.session.Parts.Work
 
     def switch(self, part, mode, *, application=None):
         """Gate 4s through the real ``kit.switching`` on the fake session."""
         from nx_mcp.kit import switching
 
         fake = self.fake
-        tx = NS(session=fake.session, nx=fake.nx, uf=fake.uf, workspace=self.workspace)
+        tx = NS(session=self.session, nx=fake.nx, uf=fake.uf, workspace=self.workspace)
         return switching.Switch(tx, part, mode, application=application).enter()
 
     def parts(self):
