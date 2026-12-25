@@ -1,13 +1,17 @@
 """nx_create_basic_part: the plans (sketches solved, volumes) and the tool on the fake NX."""
 
 import math
+import sys
+from types import SimpleNamespace as NS
 
 import pytest
 
 from nx_mcp.core import catalogue, kernel
 from nx_mcp.domains.modeling import basic_part_plans as plans
-from nx_mcp.domains.modeling import basic_parts, common
+from nx_mcp.domains.modeling import basic_parts, common, native_gear_plans
 from tests.kit import run
+from tests.kit.fake import Factories
+from tests.kit.objects import Body, Feature
 from tests.kit.sketch_solver import Sketch
 from tests.unit.sketch.fakes import sketch_nx
 
@@ -15,6 +19,19 @@ GEAR = {"module": 2.0, "teeth": 30, "width": 20.0, "bore": 20.0}
 CHAIN = {"chain": "08B", "teeth": 17, "bore": 20.0}
 PULLEY = {"profile": "SPA", "datum_diameter": 125.0, "bore": 28.0, "grooves": 2}
 BLOCK = {"bearing_outer": 47.0, "bearing_width": 14.0}
+HELICAL = {"module": 2.0, "teeth": 24, "width": 20.0, "bore": 15.0, "helix_angle": 15.0}
+RING = {"module": 2.0, "teeth": 60, "width": 20.0, "outer_diameter": 150.0}
+BEVEL = {"module": 2.0, "teeth": 24, "mate_teeth": 36, "width": 12.0, "bore": 12.0}
+RACK = {"module": 2.0, "length": 100.0, "width": 20.0, "height": 15.0}
+NATIVE = [
+    ("helical_gear", {**HELICAL, "hub_diameter": 35.0, "hub_length": 10.0}),
+    ("internal_gear", RING),
+    ("internal_gear", {**RING, "helix_angle": 15.0, "hand": "left"}),
+    ("bevel_gear", BEVEL),
+    ("bevel_gear", {**BEVEL, "helix_angle": 20.0}),
+    ("rack", RACK),
+    ("rack", {**RACK, "helix_angle": 15.0, "hand": "left"}),
+]
 HUB = {"hub_diameter": 45.0, "hub_length": 15.0}
 
 
@@ -33,6 +50,13 @@ def values(plan):
         ("spur_gear", {**GEAR, "teeth": 12, "bore": 10.0}, {**GEAR, "teeth": 17, "bore": 10.0}),
         ("spur_gear", {**GEAR, **HUB}, {**GEAR, **HUB, "hub_length": 25.0}),
         ("spur_gear", {**GEAR, "teeth": 200}, {**GEAR, "teeth": 150}),
+        (
+            "helical_gear",
+            {**HELICAL, **HUB, "hub_diameter": 35.0},
+            {**HELICAL, **HUB, "hub_diameter": 35.0, "teeth": 40, "helix_angle": 30.0},
+        ),
+        ("internal_gear", RING, {**RING, "teeth": 45, "width": 30.0}),
+        ("bevel_gear", BEVEL, {**BEVEL, "teeth": 30, "bore": 15.0}),
         ("sprocket", CHAIN, {**CHAIN, "teeth": 25}),
         ("sprocket", {**CHAIN, "chain": "16B", "teeth": 9}, {**CHAIN, "chain": "16B"}),
         ("pulley", PULLEY, {**PULLEY, "datum_diameter": 160.0}),
@@ -56,7 +80,7 @@ def test_every_sketch_is_exactly_constrained_and_follows_an_edit(kind, sizes, ed
 def test_an_edited_size_reaches_everything_derived_from_it():
     """The formulas NX gets are the ones the numbers come from: no size is a bare number."""
     for kind, sizes in (("spur_gear", GEAR), ("sprocket", CHAIN), ("pulley", PULLEY),
-                        ("bearing_block", BLOCK)):  # fmt: skip
+                        ("bearing_block", BLOCK), *NATIVE):  # fmt: skip
         plan = plans.plan(kind, sizes)
         for name, formula, _units in plan.expressions:
             assert (name in plan.driving) == formula.replace(".", "").isdigit(), (name, formula)
@@ -96,6 +120,50 @@ def test_volumes():
         assert plans.plan(kind, sizes).volume == pytest.approx(volume, rel=2e-4), kind
 
 
+def _bare(kind, sizes):
+    """The volume of the plan before edge breaks, bore and hub, as good as."""
+    plan = plans.plan(kind, {**sizes, "chamfer": 1e-6})
+    if kind == "bevel_gear":
+        return plan.volume + math.pi * sizes["bore"] ** 2 / 4 * (
+            plan.facts["small_end_z"] - plan.facts["large_end_z"]
+        )
+    return plan.volume
+
+
+def test_native_volumes_match_nx():
+    """Against NX 2512's own features (live, 2026-12-25); NX adds root fillets."""
+    narrow = {**BEVEL, "width": 0.3 * 43.2666153}
+    for kind, sizes, volume in (
+        ("bevel_gear", narrow, 16362.375),
+        ("bevel_gear", {**narrow, "helix_angle": 20.0}, 16384.991),
+        ("rack", RACK, 25885.196),
+        ("rack", {**RACK, "helix_angle": 15.0}, 25858.009),
+    ):
+        rel = plans.plan(kind, sizes).volume_rel
+        assert _bare(kind, sizes) == pytest.approx(volume, rel=0.75 * rel), kind
+    for teeth, helix, volume in ((24, 0, 35694.417), (24, 15, 38295.856)):
+        wheel = native_gear_plans.Teeth(2.0, teeth, helix, 20.0)
+        root = wheel.pitch - 2.5
+        area = math.pi * root**2 + wheel.ring(root, wheel.pitch + 2)
+        assert 20 * area == pytest.approx(volume, rel=0.006)
+    ring = native_gear_plans.Teeth(2.0, 60, 0, 20.0)
+    area = math.pi * (75**2 - 58**2) - ring.ring(58, 62.5)
+    assert 20 * area == pytest.approx(126623.491, rel=0.001)
+
+
+def test_native_sizes():
+    bevel = plans.plan("bevel_gear", BEVEL).facts
+    assert bevel["large_end_z"] == pytest.approx(-38.55162, abs=1e-5)  # NX 2512
+    pair = plans.plan("bevel_gear", {**BEVEL, "teeth": 36, "mate_teeth": 24}).facts
+    assert bevel["pitch_angle"] + pair["pitch_angle"] == pytest.approx(90)
+    assert bevel["cone_distance"] == pytest.approx(pair["cone_distance"])
+    helical = plans.plan("helical_gear", HELICAL)
+    assert helical.facts["tip_diameter"] / 2 == pytest.approx(26.8466, abs=1e-4)
+    assert "left hand" in helical.notes[0]
+    ring = plans.plan("internal_gear", {**RING, "helix_angle": 15.0})
+    assert "right hand" in ring.notes[-1]
+
+
 def test_known_sizes():
     gear = plans.plan("spur_gear", GEAR)
     assert (gear.facts["pitch_diameter"], gear.facts["tip_diameter"]) == (60, 64)
@@ -119,6 +187,15 @@ def test_known_sizes():
         ("spur_gear", {**GEAR, "width": 0.5}, "width"),
         ("spur_gear", {**GEAR, "pressure_angle": 40.0}, "pressure_angle"),
         ("spur_gear", {**GEAR, "backlash": 2.0}, "backlash"),
+        ("helical_gear", {**HELICAL, "helix_angle": 60.0}, "helix_angle"),
+        ("helical_gear", {**HELICAL, "width": 1.0}, "width"),
+        ("internal_gear", {**RING, "outer_diameter": 126.0}, "outer_diameter"),
+        ("internal_gear", {**RING, "hand": "left"}, "hand"),
+        ("bevel_gear", {**BEVEL, "width": 20.0}, "width"),
+        ("bevel_gear", {**BEVEL, "bore": 31.0}, "bore"),
+        ("bevel_gear", {**BEVEL, "shaft_angle": 170.0}, "shaft_angle"),
+        ("rack", {**RACK, "height": 5.0}, "height"),
+        ("rack", {**RACK, "length": 3.0}, "length"),
         ("pulley", {**PULLEY, "datum_diameter": 30.0}, "datum_diameter"),
         ("bearing_block", {**BLOCK, "center_height": 20.0}, "center_height"),
         ("bearing_block", {**BLOCK, "bolt_spacing": 60.0}, "bolt_spacing"),
@@ -162,7 +239,7 @@ def build(monkeypatch):
     monkeypatch.setattr(kernel, "_gate_evidence", lambda *a, **k: None)
 
     def call(volume=None, **arguments):
-        nx = sketch_nx()
+        nx = _gears(sketch_nx())
         prefix = arguments.get("prefix")
         plan = plans.plan(arguments["kind"], arguments["parameters"], prefix)
         # NX evaluates the formulas; the fake only keeps their text
@@ -185,9 +262,38 @@ def build(monkeypatch):
     return call
 
 
-def _resolve(real, nx):
-    from tests.kit.objects import Body
+def _gears(nx):
+    """NX's gear tools, with the members NX 2512 has."""
+    made = Feature("GEAR")
+    made.GetBodies = lambda: [Body("GEAR")]
+    kinds = NS(BooleanType=NS(Create="create"))
+    nx.nx.GeometricUtilities = NS(BooleanOperation=kinds)
+    hands = NS(RightHand="right", LeftHand="left")
+    nx.part.Features.GCToolsFeatureCollection = Factories(nx)
+    nx.part.Axes = NS(CreateAxis=lambda point, direction, _update: (point, direction))
+    for name, enums in {
+        "CylinderGear": {
+            "Types": NS(ExternalHelical="eh", InternalSpur="is", InternalHelical="ih"),
+            "EnumMachiningType": NS(Hobbing="hob", Shaping="shape"),
+            "EnumHandednessOfHelixType": hands,
+        },
+        "BevelGear": {
+            "Types": NS(Straight="s", Helical="h"),
+            "EnumParameterType": NS(MatchingGearParameters="mate"),
+            "EnumHandednessOfHelixType": NS(Righthand="right", Lefthand="left"),
+        },
+        "Rack": {
+            "Types": NS(Spur="s", Helical="h"),
+            "EnumParameterType": NS(Module="module"),
+            "EnumHandednessOfHelixType": hands,
+        },
+    }.items():
+        setattr(nx.nx.Features, name + "Builder", NS(**enums))
+        nx.hooks[name + "Builder"] = lambda _builder: made
+    return nx
 
+
+def _resolve(real, nx):
     body = Body("PART")
     body.OwningPart = nx.part
 
@@ -199,7 +305,13 @@ def _resolve(real, nx):
 
 @pytest.mark.parametrize(
     "kind, sizes",
-    [("spur_gear", GEAR), ("sprocket", CHAIN), ("pulley", PULLEY), ("bearing_block", BLOCK)],
+    [
+        ("spur_gear", GEAR),
+        ("sprocket", CHAIN),
+        ("pulley", PULLEY),
+        ("bearing_block", BLOCK),
+        *NATIVE,
+    ],
 )
 def test_the_tool_builds_the_plan_in_one_undo_step(build, kind, sizes):
     nx, plan, ok = build(kind=kind, parameters=sizes)
@@ -208,10 +320,30 @@ def test_the_tool_builds_the_plan_in_one_undo_step(build, kind, sizes):
     names = {str(e.Name) for e in nx.part.Expressions}
     assert {n for n, _, _ in plan.expressions} <= names
     assert set(ok.data["expressions"]) == set(plan.driving)
-    assert ok.data["fits"][0]["tolerance"] == "H7"
+    if kind not in ("rack", "internal_gear"):
+        assert ok.data["fits"][0]["tolerance"] == "H7"
     assert [name for name, _ in build.seen] == [
-        s["tool"] for s in plan.steps if "sketch" not in s["tool"]
+        s["tool"] for s in plan.steps if "sketch" not in s["tool"] and s["tool"] != plans.NATIVE
     ]
+
+
+def test_nx_gets_the_sizes_as_expressions(build):
+    nx, _plan, ok = build(kind="internal_gear", parameters={**RING, "helix_angle": 15.0})
+    assert ok.ok, ok.error
+    made = next(b for b in nx.builders if b.kind == "CylinderGearBuilder")
+    assert made.TeethNumber.RightHandSide == "ring_teeth"
+    assert made.OutsideDiameter.RightHandSide == "ring_outer_diameter"
+    assert (made.Type, made.MachiningType, made.HandednessOfHelix) == ("ih", "shape", "right")
+    assert made.destroyed
+    nx, _plan, ok = build(kind="bevel_gear", parameters={**BEVEL, "helix_angle": 20.0})
+    made = next(b for b in nx.builders if b.kind == "BevelGearBuilder")
+    assert (made.Type, made.ParameterType, made.HandednessOfHelix) == ("h", "mate", "right")
+
+
+def test_an_nx_without_gear_features_says_so(build, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "_gears", lambda nx: nx)
+    _nx, _plan, bad = build(kind="rack", parameters=RACK)
+    assert bad.error["code"] == "NX_VERSION_UNSUPPORTED", bad
 
 
 def test_a_wrong_solid_or_a_second_part_of_the_same_names_fails(build):

@@ -21,6 +21,7 @@ both flank starts that touches the root circle. Pairs down to 12 teeth turn with
 
 **Sprocket.** ISO 606 minimum tooth gap: seating arc and tangent flank arcs.
 **Pulley.** ISO 4183 / DIN 2211 narrow V-belt grooves, sizes by datum width and diameter.
+**Other gears** (helical, internal, bevel, rack): ``native_gear_plans``.
 **Bearing block.** One-piece block for a rolling bearing with a shoulder behind its seat.
 """
 
@@ -31,6 +32,7 @@ import re
 
 DEG = 57.29577951308232
 SLICES = 60
+NATIVE = "native_gear"  # a step NX's own gear features make (native_gears.py), no tool
 
 
 class Refused(Exception):
@@ -67,6 +69,7 @@ class Plan:
         self.number: dict[str, float] = {}
         self.steps: list[dict] = []
         self.volume = 0.0
+        self.volume_rel = 1e-3  # tooth spaces and chamfer corners are taken in small steps
         self.facts: dict[str, float | str] = {}
         self.fits: list[dict] = []
         self.notes: list[str] = []
@@ -114,16 +117,17 @@ class Plan:
         return {"combine": {"operation": operation, "targets": [self.body]}} if self.body else {}
 
     def turned(self, name: str, points: list[tuple[str, str]], *, plane: str = "xz",
-               axis: str = "z", cut: bool = False) -> float:  # fmt: skip
+               axis: str = "z", how: str = "") -> float:  # fmt: skip
         """Revolve a closed half profile about ``axis``: ``points`` are names of (radius,
-        height), ``"0"`` for zero, the first one the origin. Returns the volume it turns."""
+        height), ``"0"`` for zero, the first one the origin. ``how``: the boolean with the
+        body so far. Returns the volume it turns."""
         xy = [(self.at(r), self.at(z)) for r, z in points]
         constraints, dimensions = self.outline(points, 0, first="$0", point="start")
-        constraints.insert(0, _fixed("$0", "start"))
+        constraints.insert(0, fixed("$0", "start"))
         sketch = self.sketch(name, {"principal": plane},
                              [{"type": "polyline", "points": [list(p) for p in xy],
                                "closed": True}], constraints, dimensions)  # fmt: skip
-        more = self.combine("subtract") if cut else {}
+        more = self.combine(how) if how else {}
         made = self.add("nx_create_revolve", sketch=sketch, axis=axis, **more)
         self.body = made + ".data.bodies.0"
         return turned_volume(xy)
@@ -157,7 +161,7 @@ class Plan:
                 if i in known[way]:
                     continue
                 if i not in seeds:
-                    dimensions.append(_apart(kind, first, point, f"${offset + i}", "start",
+                    dimensions.append(apart(kind, first, point, f"${offset + i}", "start",
                                              self.size(points[i][way])))  # fmt: skip
                 todo = [i]
                 while todo:
@@ -191,7 +195,7 @@ class Plan:
         ends.append(("$1", "end", points[0][0], "-" + points[0][1]))
         dimensions: list[dict] = [
             {"kind": "diameter", "first": "$0", "value": self.size("root_diameter")},
-            _apart("horizontal", "$0", "center", "$1", "center", self.size(centre)),
+            apart("horizontal", "$0", "center", "$1", "center", self.size(centre)),
         ]
         for i, radius in enumerate(radii):
             r = self[radius]
@@ -209,9 +213,9 @@ class Plan:
         curves.append({"type": "line", "start": [up[-1][0], up[-1][1]],
                        "end": [up[-1][0], -up[-1][1]]})  # fmt: skip
         for name, which, u, v in ends:
-            dimensions += [_apart("horizontal", "$0", "center", name, which, self.size(u)),
-                           _apart("vertical", "$0", "center", name, which, self.size(v))]  # fmt: skip
-        sketch = self.sketch("tooth_gap", {"principal": "xy"}, curves, [_fixed("$0", "center")],
+            dimensions += [apart("horizontal", "$0", "center", name, which, self.size(u)),
+                           apart("vertical", "$0", "center", name, which, self.size(v))]  # fmt: skip
+        sketch = self.sketch("tooth_gap", {"principal": "xy"}, curves, [fixed("$0", "center")],
                              dimensions, helper=True)  # fmt: skip
         cut = self.add("nx_create_extrude", sketch=sketch, end=self.size("width"),
                        direction=[0, 0, 1], **self.combine("subtract"))  # fmt: skip
@@ -231,7 +235,7 @@ def _steps(a: float, b: float, n: int) -> list[float]:
     return [a + (b - a) * k / n for k in range(n + 1)]
 
 
-def _fixed(curve: str, point: str) -> dict:
+def fixed(curve: str, point: str) -> dict:
     return {"type": "fixed", "points": [{"curve": curve, "point": point}]}
 
 
@@ -239,7 +243,7 @@ def _level(kind: str, curve: str) -> dict:
     return {"type": kind, "curves": [curve]}
 
 
-def _apart(kind: str, a: str, pa: str, b: str, pb: str, value: str) -> dict:
+def apart(kind: str, a: str, pa: str, b: str, pb: str, value: str) -> dict:
     return {"kind": kind, "first": {"curve": a, "point": pa},
             "second": {"curve": b, "point": pb}, "value": value}  # fmt: skip
 
@@ -287,34 +291,41 @@ def _gap_areas(line):
 # Shared pieces
 
 
-def _above_zero(p: dict, *names: str) -> None:
+def above_zero(p: dict, *names: str) -> None:
     for name in names:
         if p.get(name) is not None and not (math.isfinite(p[name]) and p[name] > 0):
             raise Refused(name, f"{name} must be positive")
 
 
-def _edge(size: float) -> float:
+def edge_break(size: float) -> float:
     """A usual edge break for a turned part of this size."""
     return 0.5 if size <= 20 else 1.0 if size <= 80 else 1.5
 
 
-def _pick(value, default):
+def pick(value, default):
     return default if value is None else value
 
 
 def _wheel(plan: Plan, p: dict, *, root: float, rim: list) -> float:
     """The turned blank with its optional hub, then the bore. ``rim``: names of the outline
     from the lower to the upper face. Returns the volume."""
+    hub, top = hub_and_bore(plan, p, root=root)
+    volume = plan.turned("blank", [("0", "0"), *rim, *hub, ("0", top)])
+    return volume - bore_cut(plan, p, top)
+
+
+def hub_and_bore(plan: Plan, p: dict, *, root: float) -> tuple[list, str]:
+    """The sizes of the bore and the optional hub: the outline of the hub above the upper
+    face (empty without one) and the name of the total height."""
     bore, hub, length = p["bore"], p.get("hub_diameter"), p.get("hub_length")
     if bore >= root * 0.9:
         raise Refused("bore", f"bore must be below {root * 0.9:.4g}: the root is at {root:.4g}")
     if (hub is None) != (length is None):
         raise Refused("hub_length" if length is None else "hub_diameter",
                       "Give hub_diameter and hub_length together")  # fmt: skip
-    edge = _pick(p.get("chamfer"), _edge(bore))
+    edge = pick(p.get("chamfer"), edge_break(bore))
     plan.give(bore=bore, bore_chamfer=edge)
-    top = "width"
-    points = [("0", "0"), *rim]
+    top, points = "width", []
     if hub is not None and length is not None:
         if not bore + 4 * edge < hub <= root:
             raise Refused("hub_diameter", f"hub_diameter must lie between the bore and {root:.4g}")
@@ -325,21 +336,23 @@ def _wheel(plan: Plan, p: dict, *, root: float, rim: list) -> float:
         plan.put("hub_top", "{height}-{bore_chamfer}")
         if length <= edge:
             raise Refused("hub_length", f"hub_length must exceed the chamfer {edge:g}")
-        points += [("hub_radius", "width"), ("hub_radius", "hub_top"), ("hub_edge", "height")]
+        points = [("hub_radius", "width"), ("hub_radius", "hub_top"), ("hub_edge", "height")]
         top = "height"
-    points.append(("0", top))
     if plan["width"] <= 2 * edge:
         raise Refused("width", f"width must exceed two chamfers of {edge:g}")
-    volume = plan.turned("blank", points)
+    return points, top
+
+
+def bore_cut(plan: Plan, p: dict, top: str) -> float:
+    """Cut the chamfered bore from the lower face to ``top``; returns its volume."""
     plan.put("bore_radius", "{bore}/2")
     plan.put("bore_mouth", "{bore_radius}+{bore_chamfer}")
     plan.put("bore_top", f"{{{top}}}-{{bore_chamfer}}")
-    volume -= plan.turned("bore_cut", [
+    plan.fits.append({"size": plan.prefix + "bore", "diameter": p["bore"], "class": "H7"})
+    return plan.turned("bore_cut", [
         ("0", "0"), ("bore_mouth", "0"), ("bore_radius", "bore_chamfer"),
         ("bore_radius", "bore_top"), ("bore_mouth", top), ("0", top),
-    ], cut=True)  # fmt: skip
-    plan.fits.append({"size": plan.prefix + "bore", "diameter": bore, "class": "H7"})
-    return volume
+    ], how="subtract")  # fmt: skip
 
 
 # ---------------------------------------------------------------------------
@@ -348,11 +361,11 @@ def _wheel(plan: Plan, p: dict, *, root: float, rim: list) -> float:
 
 def gear(prefix: str, p: dict) -> Plan:
     m, z = p["module"], p["teeth"]
-    angle, width = _pick(p.get("pressure_angle"), 20.0), p["width"]
-    _above_zero(p, "module", "width", "bore", "hub_diameter", "hub_length")
+    angle, width = pick(p.get("pressure_angle"), 20.0), p["width"]
+    above_zero(p, "module", "width", "bore", "hub_diameter", "hub_length")
     if not 14.5 <= angle <= 25:
         raise Refused("pressure_angle", "pressure_angle must be 14.5 to 25 degrees")
-    backlash = _pick(p.get("backlash"), 0.04 * m)
+    backlash = pick(p.get("backlash"), 0.04 * m)
     if not 0 <= backlash <= 0.3 * m:
         raise Refused("backlash", f"backlash must be 0 to {0.3 * m:.3g}")
     plan = Plan(prefix)
@@ -420,7 +433,7 @@ CHAINS = {
 def sprocket(prefix: str, p: dict) -> Plan:
     pitch, roller, inner = CHAINS[p["chain"]]
     z = p["teeth"]
-    _above_zero(p, "bore", "hub_diameter", "hub_length")
+    above_zero(p, "bore", "hub_diameter", "hub_length")
     plan = Plan(prefix)
     plan.give(chain_pitch=pitch, roller_diameter=roller)
     plan.give("unitless", teeth=z)
@@ -478,8 +491,8 @@ SMALLEST = {"SPZ": 63, "SPA": 90, "SPB": 140, "SPC": 224}  # usual smallest datu
 
 def pulley(prefix: str, p: dict) -> Plan:
     wide, above, below, spacing, side, limit = GROOVES[p["profile"]]
-    datum, count = p["datum_diameter"], _pick(p.get("grooves"), 1)
-    _above_zero(p, "datum_diameter", "bore", "hub_diameter", "hub_length")
+    datum, count = p["datum_diameter"], pick(p.get("grooves"), 1)
+    above_zero(p, "datum_diameter", "bore", "hub_diameter", "hub_length")
     if datum < 4 * below:
         raise Refused("datum_diameter", f"{p['profile']} needs {SMALLEST[p['profile']]} or more")
     plan = Plan(prefix)
@@ -512,7 +525,7 @@ def pulley(prefix: str, p: dict) -> Plan:
         "groove", {"principal": "xz"},
         [{"type": "circle", "center": [0, 0], "radius": plan["rim_radius"]},
          {"type": "polyline", "points": [[plan[u], plan[v]] for u, v in points], "closed": True}],
-        [_fixed("$0", "center"), *constraints],
+        [fixed("$0", "center"), *constraints],
         [{"kind": "diameter", "first": "$0", "value": plan.size("rim_diameter")}, *dimensions],
         helper=True,
     )  # fmt: skip
@@ -554,15 +567,15 @@ def _bolt(bearing: float) -> float:
 
 def bearing_block(prefix: str, p: dict) -> Plan:
     outer, seat = p["bearing_outer"], p["bearing_width"]
-    _above_zero(p, "bearing_outer", "bearing_width", "center_height", "bolt_hole", "bolt_spacing")
+    above_zero(p, "bearing_outer", "bearing_width", "center_height", "bolt_hole", "bolt_spacing")
     wall = max(6.0, round(0.2 * outer))
     base = max(10.0, round(0.3 * outer))
     fillet = max(3.0, round(0.1 * outer))
-    hole = _pick(p.get("bolt_hole"), _bolt(outer))
+    hole = pick(p.get("bolt_hole"), _bolt(outer))
     radius = outer / 2 + wall
-    height = _pick(p.get("center_height"), 5 * math.ceil((outer / 2 + base) / 5))
+    height = pick(p.get("center_height"), 5 * math.ceil((outer / 2 + base) / 5))
     foot = 2.5 * hole  # flat width a washer needs beside the arch
-    spacing = _pick(p.get("bolt_spacing"), math.ceil(2 * (radius + fillet) + foot))
+    spacing = pick(p.get("bolt_spacing"), math.ceil(2 * (radius + fillet) + foot))
     if height < outer / 2 + 5 or height - base <= fillet:
         raise Refused("center_height", f"center_height must be at least "
                       f"{max(outer / 2 + 5, base + fillet + 1):.4g}")  # fmt: skip
@@ -570,7 +583,7 @@ def bearing_block(prefix: str, p: dict) -> Plan:
         raise Refused("bolt_spacing", f"bolt_spacing must be at least "
                       f"{2 * (radius + fillet) + hole:.4g}")  # fmt: skip
     shoulder = max(2.0, round(0.07 * outer, 1))
-    edge = _edge(outer)
+    edge = edge_break(outer)
     plan = Plan(prefix)
     plan.give(bearing_outer=outer, bearing_width=seat, center_height=height,
               shoulder=shoulder, back_wall=max(4.0, round(0.12 * outer)), wall=wall,
@@ -603,7 +616,7 @@ def bearing_block(prefix: str, p: dict) -> Plan:
     ]  # fmt: skip
     origin = {"first": {"curve": "$5", "point": "center"}}
     sketch = plan.sketch("block", {"principal": "xz"}, curves, [
-        _fixed("$5", "center"),
+        fixed("$5", "center"),
         *(_level("horizontal", f"${i}") for i in (0, 2, 8)),
         *(_level("vertical", f"${i}") for i in (1, 4, 6, 9)),
         *({"type": "tangent", "curves": [f"${i}", f"${i + 1}"]} for i in range(2, 8)),
@@ -641,7 +654,7 @@ def bearing_block(prefix: str, p: dict) -> Plan:
         ("0", "0"), ("seat_mouth", "0"), ("seat_radius", "chamfer"),
         ("seat_radius", "bearing_width"), ("back_radius", "bearing_width"),
         ("back_radius", "back_edge"), ("back_mouth", "width"), ("0", "width"),
-    ], plane="xy", axis="y", cut=True)  # fmt: skip
+    ], plane="xy", axis="y", how="subtract")  # fmt: skip
     plan.put("bolt_x", "{bolt_spacing}/2")
     plan.put("bolt_y", "{width}/2")
     at = [("$1", 1), ("$2", -1)]
@@ -650,10 +663,10 @@ def bearing_block(prefix: str, p: dict) -> Plan:
         [{"type": "circle", "center": [0, 0], "diameter": outer},
          *({"type": "circle", "center": [side * spacing / 2, b / 2], "diameter": hole}
            for _, side in at)],
-        [_fixed("$0", "center")],
+        [fixed("$0", "center")],
         [{"kind": "diameter", "first": "$0", "value": plan.size("bearing_outer")},
          *({"kind": "diameter", "first": one, "value": plan.size("bolt_hole")} for one, _ in at),
-         *(_apart(kind, "$0", "center", one, "center", plan.size(value)) for one, _ in at
+         *(apart(kind, "$0", "center", one, "center", plan.size(value)) for one, _ in at
            for kind, value in (("horizontal", "bolt_x"), ("vertical", "bolt_y")))],
         helper=True,
     )  # fmt: skip
@@ -688,15 +701,22 @@ def bearing_block(prefix: str, p: dict) -> Plan:
     return plan
 
 
-KINDS = {
-    "spur_gear": ("gear_", gear),
-    "sprocket": ("sprocket_", sprocket),
-    "pulley": ("pulley_", pulley),
-    "bearing_block": ("block_", bearing_block),
-}
+def _kinds() -> dict:
+    from nx_mcp.domains.modeling import native_gear_plans as native  # it uses this module
+
+    return {
+        "spur_gear": ("gear_", gear),
+        "helical_gear": ("gear_", native.helical_gear),
+        "internal_gear": ("ring_", native.internal_gear),
+        "bevel_gear": ("bevel_", native.bevel_gear),
+        "rack": ("rack_", native.rack),
+        "sprocket": ("sprocket_", sprocket),
+        "pulley": ("pulley_", pulley),
+        "bearing_block": ("block_", bearing_block),
+    }
 
 
 def plan(kind: str, parameters: dict, prefix: str | None = None) -> Plan:
     """The plan of one part; raises :class:`Refused`."""
-    usual, make = KINDS[kind]
+    usual, make = _kinds()[kind]
     return make(prefix or usual, parameters)

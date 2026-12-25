@@ -1,0 +1,129 @@
+{
+ "covers": {
+  "nx_create_basic_part": [
+   "rack"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "p",
+   "args": {
+    "kind": "rack",
+    "parameters": {
+     "module": 2,
+     "length": 100,
+     "width": 20,
+     "height": 15
+    }
+   },
+   "intent": "Acceptance: gear rack in one call",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 25735.7,
+     "tol": 261.9
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$p.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min.0": {
+     "close": 0,
+     "tol": 0.001
+    },
+    "data.max.0": {
+     "close": 100,
+     "tol": 0.001
+    },
+    "data.min.1": {
+     "close": 0,
+     "tol": 0.001
+    },
+    "data.max.1": {
+     "close": 15,
+     "tol": 0.001
+    },
+    "data.min.2": {
+     "close": 0,
+     "tol": 0.001
+    },
+    "data.max.2": {
+     "close": 20,
+     "tol": 0.001
+    }
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "rack_length",
+    "formula": "150"
+   },
+   "intent": "Acceptance: one size changed, the part follows",
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "scope": "part"
+   },
+   "expect": {
+    "data.volume": {
+     "close": 38603.5,
+     "tol": 326.2
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "q",
+   "args": {
+    "kind": "rack",
+    "parameters": {
+     "module": 2,
+     "length": 100,
+     "width": 20,
+     "height": 15,
+     "helix_angle": 15,
+     "hand": "left"
+    },
+    "prefix": "slant_"
+   },
+   "intent": "Acceptance: helical rack",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 25735.7,
+     "tol": 266.6
+    }
+   }
+  }
+ ]
+}

@@ -2,7 +2,30 @@
 
 ## 1.6.0 (unreleased)
 
+**New**
+- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
+  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
+  sketches. Every size is a named expression, so tooth count, module, bore or centre height
+  can be changed afterwards; chamfers and fillets are included and the answer names the fits
+  for the drawing. The finished solid is compared with the volume worked out beforehand.
+  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
+  Acceptance: `modeling/basic_part_*` (not yet run on live NX).
+- `nx_create_basic_part` also builds helical gears, internal gears (straight or helical),
+  bevel gears (straight or helical, any shaft angle from 30 to 120 degrees) and racks. NX's own gear
+  features make the teeth, driven by the named expressions; bore, hub and edge breaks are
+  added. The answer gives pitch, tip and root diameters, the centre or mounting distance and
+  what the mating gear needs. Acceptance: `modeling/basic_part_helical_gear`,
+  `_internal_gear`, `_bevel_gear`, `_rack` (not yet run on live NX).
+
 **Fixed**
+- `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
+  property names, the solve manager and Nastran's output requests are the ones NX takes;
+  node and element counts and where the peaks sit are read back. Pressure and gravity loads
+  are refused before NX for now (NX did not take any name tried for them).
+  Stresses are read at the element corners and NX's automatic element size is capped at
+  half the body's smallest extent: a coarse mesh read only half the stress at a clamped root.
+  Proven on live NX 2512 (`optimization/fem`, 33 checks), so the tool is now visible:
+  a 100 x 20 x 10 mm steel bar under 200 N gives 0.19 mm and 62 MPa (hand 60) in 24 s.
 - NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
   display and work part reads there ("Part file is not a .prt file"), which failed every
   call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
@@ -86,13 +109,6 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
   standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance
   no longer fails because NX moved the text.
-- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
-  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
-  sketches. Every size is a named expression, so tooth count, module, bore or centre height
-  can be changed afterwards; chamfers and fillets are included and the answer names the fits
-  for the drawing. The finished solid is compared with the volume worked out beforehand.
-  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
-  Acceptance: `modeling/basic_part_*` (not yet run on live NX).
 - A section view can cut through a model point (`center`): the part's arc centre or edge end
   there sets the cut; none there names the nearest such points.
 - A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
@@ -311,6 +327,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Faster fully constrained sketches: a horizontal, vertical or point-on-curve constraint that
   the drawn geometry already meets is created without a drag and solve of its own; one solve
   after all items, and every item is still checked. Live, such items cost 0.7-0.9 s each.
+- A one-call sketch asks NX for its solver status once per change instead of three times:
+  the dimension pre-check and the finish reuse the status an earlier step computed for the
+  same constraints and geometry (0.23 s each, live NX 2512).
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.

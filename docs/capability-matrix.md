@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `a459ed5ddf0e9165bcfa180f65567ea6ae2327d3ece0847e1635718b0850addf`.
+Canonical SHA-256 (catalogue evidence): `6673ae1b1202ea00ed285b0e61891a64dc4d476ce75daeb3fd16b3ac674f6015`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 284 |
-| Experimental | 22 |
+| Native-tested | 285 |
+| Experimental | 20 |
 
 ## Catalogue tools
 
@@ -41,7 +41,6 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |
 | nx_create_assembly_cut | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_balloons | Native-tested | drawing | model | v2406: tested; 39 checks in acceptance/drawing/create_balloons.json |
-| nx_create_basic_part | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
 | nx_create_bearings | Native-tested | assembly | model | v2512: tested; 40 checks in acceptance/assembly/bearings.json |
 | nx_create_blend | Native-tested | modeling | model | v2406: tested; 8 checks in acceptance/modeling/tangent_chain.json |
 | nx_create_blend_corner | Native-tested | modeling | model | v2406: tested; 16 checks in acceptance/modeling/blend_corner.json |
@@ -279,7 +278,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_restore_snapshot | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_run_batch | Native-tested | session | model | v2406: tested; 43 checks in acceptance/session/run_batch.json |
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
-| nx_run_fem_analysis | Experimental | optimization | file | no acceptance evidence: hidden and refused in production |
+| nx_run_fem_analysis | Native-tested | optimization | file | v2512: tested; 33 checks in acceptance/optimization/fem.json |
 | nx_run_journal | Native-tested | session | model | v2512: tested; 10 checks in acceptance/session/run_journal_tools.json |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
