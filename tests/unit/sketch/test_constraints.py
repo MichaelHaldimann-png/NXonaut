@@ -96,9 +96,26 @@ def test_tangent_line_and_circle():
     assert pytest.approx(2) == circle.CenterPoint.Y
 
 
-def test_a_tangent_that_turns_the_arc_over_is_rolled_back():
+def test_a_tangent_drawn_so_is_created_without_the_relation_builder():
+    """Live NX 2512: the relation builder moved a circle drawn touching inside a fixed
+    circle to the outside; a tangent the drawing meets is created directly."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    circle = nx.arc(sk, (0, 2, 0), 2, 0, 360)
+    ok = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
+    assert ok.ok, ok
+    assert not [b for b in nx.builders if b.kind == "SketchMakeTangentBuilder"]
+    assert [c.ConstraintType for c in sk.constraints] == [CT.Tangent]
+    assert pytest.approx(2) == circle.CenterPoint.Y
+
+
+def test_a_tangent_that_turns_the_arc_over_is_rolled_back(monkeypatch):
     """Live NX 2512: a tangent solved to the other solution moved a fillet centre from
     (37.5, -21) to (37.5, -31); the sketch still solved and only a later chamfer failed."""
+    from nx_mcp.domains.sketch import constraints as mod
+
+    monkeypatch.setattr(mod, "HELD_AS_DRAWN", ("horizontal", "vertical", "point_on_curve"))
     nx = sketch_nx()
     sk = nx.sketch(active=True)
     line = nx.line(sk, (-10, 0, 0), (10, 0, 0))

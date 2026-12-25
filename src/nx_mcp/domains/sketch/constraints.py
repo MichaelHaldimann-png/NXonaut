@@ -563,7 +563,10 @@ def _create_and_drag(tx, sk, kind, objs, field=None):
 # a solve of their own: live NX 2512, a fastener profile drew 27 to 45 such items at
 # 0.7-0.9 s each, most of it the drag builder and two updates per item. One update after
 # the loop solves them all; every item's residual is still checked after it.
-HELD_AS_DRAWN = ("horizontal", "vertical", "point_on_curve")
+HELD_AS_DRAWN = ("horizontal", "vertical", "point_on_curve", "tangent")
+# A tangent drawn so: created directly (CreateTangentConstraint), so NX's relation builder
+# does not re-solve it, which live (NX 2512) moved a circle drawn touching inside a fixed
+# circle to the outside.
 
 
 def _create_held(tx, sk, kind, objs, field=None):
@@ -575,6 +578,13 @@ def _create_held(tx, sk, kind, objs, field=None):
         )
         with _refusal(kind + " constraint", field):
             create(ksketch.constraint_geometry(tx, objs["curves"][0]))
+        return
+    if kind == "tangent":
+        a, b = objs["curves"]
+        with _refusal("tangent constraint", field):
+            s.CreateTangentConstraint(
+                ksketch.constraint_geometry(tx, a), ksketch.constraint_geometry(tx, b)
+            )
         return
     (src, which), target = objs["points"][0], objs["curves"][0]
     help_ = tx.nx.Sketch.ConstraintGeometryHelp()
@@ -821,6 +831,7 @@ def nx_create_sketch_constraints(
         rows: list[AppliedConstraint] = []
         touched: list = []
         deferred = False
+        sides: list[tuple] = []  # tangents drawn so: the side they must keep
         for i, item in enumerate(items):
             tx.checkpoint(done=i, total=len(items))
             field, kind = f"/constraints/{i}", item["type"]
@@ -864,6 +875,7 @@ def nx_create_sketch_constraints(
                 )
             if side is not None:
                 _refuse_turned_arc(tx, sk, objs, side, field)
+                sides.append((objs, side, field))
             row["constraints"] = [tx.ref(c, "sketch_constraint") for c in created]
             row["residual"] = residual
             applied.append((kind, objs, field))
@@ -874,6 +886,8 @@ def nx_create_sketch_constraints(
         if deferred:  # one solve for the constraints the drawing already met
             with native(default="NX_UPDATE_FAILED"):
                 ksketch.update(tx, sk.sketch)
+        for objs, side, field in sides:  # the one solve must not turn one over either
+            _refuse_turned_arc(tx, sk, objs, side, field)
         for kind, objs, field in applied:  # later constraints must not break earlier ones
             residual, tol = _residual(tx, sk, kind, objs)
             if not residual <= tol:

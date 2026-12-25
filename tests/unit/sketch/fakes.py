@@ -340,6 +340,9 @@ class Sketch(BaseSketch):
     def CreateMidpointConstraint(self, a, b):
         return self._add(CT.Midpoint, a, b)
 
+    def CreateTangentConstraint(self, a, b):
+        return self._add(CT.Tangent, a, b)
+
     def CreatePointOnCurveConstraint(self, a, b, _help):
         return self._add(CT.PointOnCurve, a, b)
 

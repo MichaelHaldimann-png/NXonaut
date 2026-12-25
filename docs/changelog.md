@@ -27,7 +27,9 @@
 - A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
   turned over to the other side of the line, or from touching outside to inside) is rolled back with the centre it
   had and the one NX moved it to. Live, a fillet centre jumped from (37.5, -21) to
-  (37.5, -31) and the sketch still solved. Acceptance: `sketch/tangent_side`.
+  (37.5, -31) and the sketch still solved. A tangent the drawing already meets is created
+  directly, without NX's relation builder, so it keeps the drawn side. Acceptance:
+  `sketch/tangent_side`.
 - `scripts/dev_python.py` runs with a FEM or SIM in front (it read the work part's bodies,
   which a SIM has not), and the acceptance cleanup also closes the FEM and SIM that
   `nx_run_fem_analysis` made for the run's own part, so the next scenario is not blocked.
