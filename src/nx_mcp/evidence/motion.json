@@ -16,10 +16,10 @@
     "v2512": {
       "checks": 38,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-25T10:20:37Z",
+      "recorded": "2026-12-25T10:42:12Z",
       "scenario": "acceptance/motion/steering_linkage.json",
       "scenario_sha256": "ac63941c25a9ea6831d5f905cd8ecc2be25c1a8954879f9ee0cbc0ae5bf772d3",
-      "source_sha256": "3d2132f01928365c9c3ac8cce710424a308173ca6495088d1e22676db8372a42",
+      "source_sha256": "d45209d3635b0587311342e0a0799ee2e680b2dac9b86e9fca254f653d429809",
       "variants": [
         "constraint",
         "revolute",
