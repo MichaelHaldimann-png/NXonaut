@@ -102,3 +102,62 @@ def test_snapshot_refuses_paths_outside_and_internal_state(tmp_path):
     for path in ("../x.prt", ".nx-mcp/created-files.json"):
         refused = side(tmp_path, snap.nx_create_snapshot, path=path)
         assert not refused.ok and refused.mutation_outcome == "not_started"
+
+
+def _host_files(tmp_path, folder=".nx-mcp", *, pid=None, parts=(), loaded=None):
+    """What a running NX host leaves: its owners file and its heartbeat."""
+    import os
+
+    from nx_mcp.core import busy
+
+    state = tmp_path / folder
+    state.mkdir(parents=True, exist_ok=True)
+    pid = pid or os.getpid()  # a running process
+    rows = {f"t{i}": {"file": str(p.resolve()).replace("\\", "/").casefold(), "caller": "a"}
+            for i, p in enumerate(parts)}  # fmt: skip
+    (state / busy.OWNERS_FILE).write_text(json.dumps({"pid": pid, "parts": rows, "granted": {}}))
+    beat = {"pid": pid}
+    if loaded is not None:
+        beat["loaded_files"] = list(loaded)
+    (state / "ui-state.json").write_text(json.dumps(beat))
+    return state
+
+
+def test_a_sidecar_tool_never_overwrites_the_hosts_owners_file(tmp_path):
+    """The live bug: nx_create_snapshot (a sidecar tool) wrote {pid: sidecar, parts: {}}
+    over the NX host's part-owners.json, and the overwrite guard then saw no loaded part."""
+    from nx_mcp.core import busy
+
+    part = _setup(tmp_path)
+    state = _host_files(tmp_path, parts=[part], loaded=[part.name])
+    before = (state / busy.OWNERS_FILE).read_text()
+    ident = side(tmp_path, snap.nx_create_snapshot, path="proj/bracket.prt").data["snapshot"][
+        "snapshot_id"
+    ]
+    assert (state / busy.OWNERS_FILE).read_text() == before
+    back = side(tmp_path, snap.nx_restore_snapshot, snapshot_id=ident, overwrite=True)
+    assert not back.ok and back.error["code"] == "NX_PART_IN_USE"
+    assert part.read_bytes() == b"part-v1"
+
+
+def test_any_nx_with_the_file_loaded_refuses_the_overwrite(tmp_path, monkeypatch):
+    from nx_mcp import instances
+
+    part = _setup(tmp_path)
+    ident = side(tmp_path, snap.nx_create_snapshot, path="proj/bracket.prt").data["snapshot"][
+        "snapshot_id"
+    ]
+    monkeypatch.setattr(instances, "alive", lambda pid, since=None: pid in (101, 202))
+    # NX 2 has it open (the engineer's part: only its heartbeat names it).
+    _host_files(tmp_path, ".nx-mcp/nx-2", pid=202, loaded=["other.prt", "Bracket.prt"])
+    back = side(tmp_path, snap.nx_restore_snapshot, snapshot_id=ident, overwrite=True)
+    assert not back.ok and back.error["code"] == "NX_PART_IN_USE"
+    # An older host whose heartbeat lists no files cannot tell: a part file is refused.
+    _host_files(tmp_path, ".nx-mcp/nx-2", pid=202)
+    unsure = side(tmp_path, snap.nx_restore_snapshot, snapshot_id=ident, overwrite=True)
+    assert not unsure.ok and "may be" in unsure.error["message"]
+    # An ended NX (dead pid) and a running one without the file let it through.
+    _host_files(tmp_path, ".nx-mcp/nx-2", pid=999, parts=[part], loaded=["bracket.prt"])
+    _host_files(tmp_path, pid=101, loaded=["other.prt"])
+    ok = side(tmp_path, snap.nx_restore_snapshot, snapshot_id=ident, overwrite=True)
+    assert ok.ok, ok

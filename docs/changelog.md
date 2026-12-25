@@ -28,6 +28,7 @@
 
 ### Fixed
 
+- **Open parts are protected again.** Sidecar tools (snapshots, uploads, file deletes) overwrote the NX host's list of loaded parts, so `nx_restore_snapshot` with `overwrite` and `nx_delete_file` could replace or delete a part that was open in NX (since 0.2.2). Only NX writes that list now. Overwriting or deleting also checks the parts every running NX has loaded, the engineer's included, and a part file is refused when an NX cannot tell.
 - The one-call drawing plans texts with the widths NX really draws, so a fit whose deviations
   do not fit between the arrows shows its class only, with the deviations in a note.
 - `nx_check_drawing` also checks the text of a bore's diameter in a section view against its

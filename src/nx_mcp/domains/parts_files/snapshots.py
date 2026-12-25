@@ -28,7 +28,6 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc, Offset, PageLimit, PathIn, PathTo, Text
-from nx_mcp.domains.parts_files.workspace import _loaded_part_file
 from nx_mcp.kit import files, result
 
 FOLDER = "file-snapshots"
@@ -208,9 +207,10 @@ def nx_restore_snapshot(
             fail("NX_READ_ONLY",
                  f"{shown} was not created by an NX MCP tool: it is never overwritten",
                  field="/overwrite", hint="Restore to a new file (leave overwrite false)")  # fmt: skip
-        if _loaded_part_file(root, original):
-            fail("NX_PART_IN_USE", f"{shown} is loaded in NX", field="/overwrite",
-                 hint="Close it with nx_close_part first, then restore")  # fmt: skip
+        if (why := files.part_in_use(root, original)) is not None:
+            said = "is" if why == "loaded" else "may be (NX cannot tell which parts it has)"
+            fail("NX_PART_IN_USE", f"{shown} {said} loaded in NX", field="/overwrite",
+                 hint="Close it with nx_close_part first, or restore to a new file")  # fmt: skip
         tx.touched = True
         if original.exists():
             safety = _take(root, original, f"before restoring {snapshot_id}")["snapshot_id"]

@@ -564,28 +564,6 @@ class DeleteFileData(TypedDict):
     created_by: Annotated[str | None, Doc("The tool whose call created the file")]
 
 
-def _loaded_part_file(root: Path, file: Path) -> bool:
-    """Whether NX has ``file`` loaded as an agent part (the host's owners file,
-    ``core/busy.py``: rewritten whenever the agent's parts change)."""
-    import json
-
-    from nx_mcp.core import busy
-
-    # Every NX instance's owners file (nx_mcp.instances.state_dir): .nx-mcp, .nx-mcp/nx-<id>.
-    owners = [
-        root / RESERVED / busy.OWNERS_FILE,
-        *(root / RESERVED).glob("nx-*/" + busy.OWNERS_FILE),
-    ]
-    loaded: set = set()
-    for path in owners:
-        try:
-            saved = json.loads(path.read_text(encoding="utf-8"))
-            loaded |= {str(r.get("file") or "") for r in (saved.get("parts") or {}).values()}
-        except (OSError, ValueError, AttributeError):
-            continue
-    return str(file.resolve()).replace("\\", "/").casefold() in loaded
-
-
 @tool(
     effect="file",
     label="Delete workspace file",
@@ -624,10 +602,12 @@ def nx_delete_file(tx: Tx, *, path: PathIn) -> DeleteFileData:
             hint="Leave it to that agent",
             details={"path": shown, "owner": theirs, "reason": "other_agent"},
         )
-    if _loaded_part_file(root, file):
+    if (why := files.part_in_use(root, file)) is not None:
         fail(
             "NX_PART_IN_USE",
-            f"{shown} is loaded in NX",
+            f"{shown} is loaded in NX"
+            if why == "loaded"
+            else f"{shown} may be loaded in NX (it cannot tell which parts it has loaded)",
             field="/path",
             hint="Close it with nx_close_part first, then delete the file",
             details={"path": shown},
