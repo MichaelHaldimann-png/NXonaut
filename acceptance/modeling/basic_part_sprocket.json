@@ -1,0 +1,90 @@
+{
+ "covers": {
+  "nx_create_basic_part": [
+   "sprocket"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "p",
+   "args": {
+    "kind": "sprocket",
+    "parameters": {
+     "chain": "08B",
+     "teeth": 17,
+     "bore": 20
+    }
+   },
+   "intent": "Acceptance: sprocket in one call",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 21564.3,
+     "tol": 21.6
+    },
+    "data.sketches": 3,
+    "data.fits.0.tolerance": "H7"
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$p.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.max.2": {
+     "close": 7.21,
+     "tol": 0.001
+    },
+    "data.min.2": {
+     "close": 0,
+     "tol": 0.001
+    }
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "sprocket_teeth",
+    "formula": "25"
+   },
+   "intent": "Acceptance: one size changed, the part follows",
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "scope": "part"
+   },
+   "expect": {
+    "data.volume": {
+     "close": 51131.7,
+     "tol": 51.1
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "ok": true
+   }
+  }
+ ]
+}
