@@ -196,3 +196,18 @@ def test_fem_without_a_picture_still_reports_the_numbers():
     assert ok.data["picture"] is None and ok.data["setup_picture"] is None
     assert ok.data["max_stress"] == 123.0
     assert any("picture" in w["message"] for w in ok.warnings), ok.warnings
+
+
+def test_without_the_window_size_a_first_export_measures_it():
+    nx = fem_nx()
+    nx.window = (0, 0)  # NX 2512 with a SIM in front: the builder reads 0 x 0
+    nx.png_size = (2000, 745)
+    *_rest, ok = _call(nx)
+    assert ok.ok, ok
+    first, setup, again, shot = nx.pictures  # each picture: a whole-window export, then 16:9
+    assert not first.RegionMode and not again.RegionMode
+    assert (setup.RegionWidth, setup.RegionHeight) == (1324, 745) and shot.RegionMode
+    sim = next(p for p in cae_parts(nx) if str(p.FullPath).endswith(".sim"))
+    assert sim.view.fitted and len(sim.view.oriented) == 1  # turned by a matrix all the same
+    fixed, force = sim.bcs
+    assert fixed.made.display.grid == (3, 3) and force.made.display.grid is None

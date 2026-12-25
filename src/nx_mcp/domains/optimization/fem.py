@@ -117,6 +117,7 @@ DESCRIPTORS = {
 }
 STRESS_LOCATION, CORNER = "Stress - Location", 1  # output request: STRESS(...,CORNER)
 SUPPORT_SCALE = 2  # NX's support symbols are thin lines: drawn twice the size
+SUPPORT_GRID = (3, 3)  # support symbols per face (u, v); NX 2512 draws 5 x 5
 DEFORMATION = 10.0  # % of the model size the picture's deformation is drawn at
 FRAME = 0.72  # of the fitted view scale: room for NX's result header and legend
 SHIFT = (-0.09, 0.04)  # view origin from the body's centre, in body sizes (view x, y)
@@ -546,6 +547,8 @@ def _show(condition, support: bool) -> None:
         if support:
             with contextlib.suppress(Exception):
                 display.Scale = int(display.Scale) * SUPPORT_SCALE
+            with contextlib.suppress(Exception):  # NX's 5 x 5 read as a mesh, not as symbols
+                display.SetDisplayGrid(*SUPPORT_GRID)
         display.UpdateDisplay()
 
 
@@ -652,20 +655,48 @@ def _setup_picture(tx, sim, conditions, png: Path, box, spots) -> None:
 def _shoot(tx, sim, png: Path, box, spots) -> None:
     """Frame the body (module ``framing``) and export a 16:9 PNG, white, no triad."""
     view = sim.ModelingViews.WorkView
-    builder = sim.Views.CreateImageExportBuilder()
     triad = None
+    with contextlib.suppress(Exception):
+        triad = bool(view.TriadVisibility)
+        view.TriadVisibility = False
     try:
-        region = None
-        window = (0, 0)
-        with contextlib.suppress(Exception):  # the graphics window's size in pixels
-            window = (int(builder.DeviceWidth), int(builder.DeviceHeight))
-        if box is not None and min(window) > 0:
-            region = _aim(tx, view, box, spots, window)
-        else:
+        if box is None:
             _frame(tx, sim, box)
-        with contextlib.suppress(Exception):
-            triad = bool(view.TriadVisibility)
-            view.TriadVisibility = False
+            _export(sim, png)
+            return
+        region = _aim(tx, view, box, spots, _window(sim, png))
+        try:
+            _export(sim, png, region)
+        except Exception:
+            if region is None:
+                raise
+            _export(sim, png)  # the whole window rather than no picture
+    finally:
+        if triad is not None:
+            with contextlib.suppress(Exception):
+                view.TriadVisibility = triad
+
+
+def _window(sim, png: Path) -> tuple[int, int] | None:
+    """The graphics window's size in pixels: the export builder's device size, which is 0
+    with a SIM in front on NX 2512, else the size of a first whole-window export."""
+    with contextlib.suppress(Exception):
+        builder = sim.Views.CreateImageExportBuilder()
+        try:
+            size = (int(builder.DeviceWidth), int(builder.DeviceHeight))
+        finally:
+            builder.Destroy()
+        if min(size) > 0:
+            return size
+    with contextlib.suppress(Exception):
+        _export(sim, png)
+        return files.png_size(png)
+    return None
+
+
+def _export(sim, png: Path, region: tuple[int, int] | None = None) -> None:
+    builder = sim.Views.CreateImageExportBuilder()
+    try:
         builder.FileName = str(png)
         builder.FileFormat = builder.FileFormats.Png
         builder.BackgroundOption = builder.BackgroundOptions.CustomColor
@@ -678,14 +709,12 @@ def _shoot(tx, sim, png: Path, box, spots) -> None:
     finally:
         with contextlib.suppress(Exception):
             builder.Destroy()
-        if triad is not None:
-            with contextlib.suppress(Exception):
-                view.TriadVisibility = triad
 
 
 def _aim(tx, view, box, spots, window):
-    """Look from the corner that shows the spots, fit, then scale and pan the body into
-    the free part of the 16:9 region; returns that region (or None: the whole window)."""
+    """Look from the corner that shows the spots and fit; with the window's size, scale and
+    pan the body into the free part of a 16:9 region and return that region (else None:
+    the whole window, the body a little smaller than fitted)."""
     nx = tx.nx
     axes = framing.axes(framing.direction(box, spots))
     matrix = nx.Matrix3x3()
@@ -694,6 +723,10 @@ def _aim(tx, view, box, spots, window):
             setattr(matrix, row + column, value)
     view.Orient(matrix)
     view.Fit()
+    if window is None:
+        with contextlib.suppress(Exception):
+            view.SetScale(float(view.Scale) * FRAME)
+        return None
     plan = framing.layout(box, axes, float(view.Scale), window)
     view.SetScale(plan.scale)
     view.SetOrigin(nx.Point3d(*plan.origin))

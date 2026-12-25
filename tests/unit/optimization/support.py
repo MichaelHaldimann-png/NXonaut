@@ -11,6 +11,7 @@ names a builder's table takes; ``nx.solve_failed`` makes the solve fail.
 
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -18,6 +19,12 @@ from tests.kit.kernel import services
 from tests.kit.objects import NXException, Object
 from tests.kit.parts import FileNew, with_parts
 from tests.unit.optimization.fakes import topo_nx
+
+
+def png(width, height) -> bytes:
+    """The start of a PNG: signature and header chunk (all a size reader needs)."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + header + b"\0" * 4
 
 
 class CaeFace(Object):
@@ -146,7 +153,8 @@ def _sim(nx, part):
             def commit():
                 part.bcs.append(builder)
                 made = Object(label)
-                made.display = NS(updated=False, Scale=100)
+                made.display = NS(updated=False, Scale=100, grid=None)
+                made.display.SetDisplayGrid = lambda u, v: setattr(made.display, "grid", (u, v))
                 made.display.UpdateDisplay = lambda: setattr(made.display, "updated", True)
                 made.GetDisplay = lambda: made.display
                 builder.made = made
@@ -193,7 +201,7 @@ def _sim(nx, part):
         def commit():
             if nx.picture_fails:
                 raise NXException(3520099, "Image export failed")
-            Path(made.FileName).write_bytes(b"\x89PNG")
+            Path(made.FileName).write_bytes(png(*nx.png_size))
             nx.pictures.append(made)
 
         made.Commit = commit
@@ -256,6 +264,7 @@ def fem_nx():
     nx.pictures = []
     nx.picture_fails = False
     nx.window = (4638, 1773)  # NX 2512's graphics window on the test PC, in pixels
+    nx.png_size = (1324, 745)  # what a whole-window export writes
     nx.postviews = []
     nx.nx.View = NS(Canned=NS(Isometric="iso"), ScaleAdjustment=NS(Fit="fit"))
     nx.result_types = None
