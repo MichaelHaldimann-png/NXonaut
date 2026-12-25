@@ -2,6 +2,14 @@
 
 ## 1.7.0 (unreleased)
 
+### Changed
+
+- Helical, internal and bevel gears of `nx_create_basic_part` take fewer steps: one cut shapes
+  bore, hub, outside and all edge breaks on the toothed body, where each step costs seconds.
+  One run each on NX 2512: helical gear 9 s, internal gears 7 s (straight) and 13 s (helical),
+  bevel gears 7 to 8 s. The previous version took longer (23, 11, 56 and 10 to 11 s), but was
+  timed on a busier PC. Nearly flat bevel gears are refused with a clear message.
+
 ### Fixed
 
 - A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
