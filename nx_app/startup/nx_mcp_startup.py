@@ -287,24 +287,38 @@ def purge_nx_mcp():
     importlib.invalidate_caches()
 
 
+def _use_state_dir(folder):
+    global STATE_DIR, ERROR_FILE, STATE_FILE, RESTART_FILE
+    STATE_DIR = Path(folder)
+    ERROR_FILE = STATE_DIR / "resident-error.txt"
+    STATE_FILE = STATE_DIR / "dev-state.json"
+    RESTART_FILE = STATE_DIR / "dev-restart"
+
+
 def use_instance():
     """This NX's instance id, claimed once per NX process (several NX windows at once,
     nx_mcp.instances), and its own state folder for the files below; None (one NX, the
     classic files) when the registry cannot be used."""
-    global STATE_DIR, ERROR_FILE, STATE_FILE, RESTART_FILE
     if state.get("instance") is None:
         try:
             from nx_mcp import instances
 
-            state["instance"] = instances.claim(os.getpid())
-            folder = instances.state_dir(WORKSPACE, state["instance"])
+            instance = instances.claim(os.getpid())
+            folder = instances.state_dir(WORKSPACE, instance)
         except Exception as exc:
             state["instance_error"] = f"{type(exc).__name__}: {exc}"
             return None
-        STATE_DIR = Path(folder)
-        ERROR_FILE = STATE_DIR / "resident-error.txt"
-        STATE_FILE = STATE_DIR / "dev-state.json"
-        RESTART_FILE = STATE_DIR / "dev-restart"
+        try:  # another NX with another registry may use this folder in this workspace
+            instances.hold_state(WORKSPACE, instance, os.getpid())
+        except instances.StateTaken:
+            with contextlib.suppress(Exception):
+                instances.release(instance, None)  # free the registry slot again
+            # Its own folder: never read the other NX's reload requests or write its files.
+            folder = Path(WORKSPACE) / ".nx-mcp" / f"refused-{os.getpid()}"
+            _use_state_dir(folder)
+            raise  # start_host reports it; no host runs in this NX
+        state["instance"] = instance
+        _use_state_dir(folder)
     return state["instance"]
 
 
