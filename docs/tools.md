@@ -991,7 +991,7 @@ Create an associative dimension on edges in a drawing view, checked against the 
 | `margin` | number or string | optional | Sets/ordinate: gap from the view border |
 | `hole` | Ref | optional | Ref: feature |
 | `short` | boolean | `false` | hole_callout: M6, not M6 x 1.0 -6H |
-| `far_side` | boolean | `false` | linear: to the far side of the round second |
+| `far_side` | boolean | `false` | linear: to the far side of round second, or an arc's middle |
 
 ### `nx_create_drawing_sheet`
 

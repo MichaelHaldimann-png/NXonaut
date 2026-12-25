@@ -1,7 +1,7 @@
 {
   "format": 2,
   "scenario": "acceptance/drawing/part_drawing_keyway.json",
-  "scenario_sha256": "e6bc02a9083d48884ec716f2c2c85a2cb8b083d8abf872d4b09f92f585bdcee9",
+  "scenario_sha256": "727ff0a6378a8955a80a8e4d2726bd926b04d0e3994ed15ffdc2958b966802c0",
   "domain": "drawing",
   "covers": {
     "nx_create_part_drawing": [],
@@ -11,11 +11,11 @@
   "nx_build": "2512.6002",
   "sources": {
     "nx_create_part_drawing": "927434dc22917854d69a1d3042df86b9f08f12e57099453c0369d8f9368bc35d",
-    "nx_get_drawing_plan": "8c3a23a7f2b4b2d2a181a616653accc6ffe3c3b73742561ce90b5d2504b37dd7"
+    "nx_get_drawing_plan": "015552a38ff217a981d5bc3c7e1077fca584e26aa86efcc77b8bf018d75e8917"
   },
-  "recorded": "2026-12-25T14:35:07Z",
+  "recorded": "2026-12-25T15:22:56Z",
   "passed": true,
-  "checks": 14,
+  "checks": 16,
   "failed_checks": 0,
   "steps": [
     {
@@ -65,7 +65,7 @@
       "call": "nx_get_drawing_plan",
       "setup": false,
       "passed": true,
-      "checks": 7
+      "checks": 9
     },
     {
       "index": 8,

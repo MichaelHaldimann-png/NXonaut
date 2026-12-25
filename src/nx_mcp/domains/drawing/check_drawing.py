@@ -137,10 +137,24 @@ def _points(row: dict) -> list[list[float]]:
     return [row["start"], row["end"]]
 
 
+def _sides(row: dict) -> list[list[float]]:
+    """The points a dimension to the outside of a round takes."""
+    if row["type"] != "circle" or "radius" not in row:
+        return _points(row)
+    (x, y), r = row["center"][:2], row["radius"]
+    return [[x - r, y], [x + r, y], [x, y - r], [x, y + r]]
+
+
 def measured_span(kind: str, value: float, rows: list[dict], origin) -> Span | None:
     """The span of a straight dimension of ``value`` (on the sheet) between the measured
     edges; None when they do not give it along a sheet axis."""
-    groups = [_points(r) for r in rows]
+    round_ = len(rows) == 2 and any(r["type"] == "circle" for r in rows)
+    return _span(kind, value, [_points(r) for r in rows], origin) or (
+        _span(kind, value, [_sides(r) for r in rows], origin) if round_ else None
+    )
+
+
+def _span(kind: str, value: float, groups: list[list[list[float]]], origin) -> Span | None:
     if len(groups) == 1 and len(groups[0]) == 2:
         groups = [[groups[0][0]], [groups[0][1]]]
     if len(groups) != 2:

@@ -13,11 +13,11 @@
   "nx_build": "2512.6002",
   "sources": {
     "nx_create_part_drawing": "927434dc22917854d69a1d3042df86b9f08f12e57099453c0369d8f9368bc35d",
-    "nx_get_drawing_plan": "8c3a23a7f2b4b2d2a181a616653accc6ffe3c3b73742561ce90b5d2504b37dd7",
+    "nx_get_drawing_plan": "015552a38ff217a981d5bc3c7e1077fca584e26aa86efcc77b8bf018d75e8917",
     "nx_create_drawing_view": "751f7c05bc36caa618cec1e41f5e376d3ed1e9866fd47e42ee4923758d18a2f2",
-    "nx_create_drawing_dimension": "b17dca098492532088fa1f32f20bd2296dac3bebe916b1ea9faff6b032286def"
+    "nx_create_drawing_dimension": "6259b86a26205bb3530a0329fe330793466058bbfdab88f520f3074b2233f24e"
   },
-  "recorded": "2026-12-25T14:34:41Z",
+  "recorded": "2026-12-25T15:23:43Z",
   "passed": true,
   "checks": 19,
   "failed_checks": 0,

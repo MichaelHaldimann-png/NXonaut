@@ -423,3 +423,14 @@ def test_a_bore_diameter_in_a_section_is_checked_against_its_extension_lines(mon
         ([216.0, 106.0, 0.0], 34.7, 3.5) if int(tag) == int(dim.Tag) else before(tag))  # fmt: skip
     rows = [f for f in run(nx, "nx_check_drawing").data["faults"] if f["text"] == "⌀30"]
     assert rows and rows[0]["kind"] == "covered" and "its own line" in rows[0]["by"]
+
+
+def test_a_size_to_the_outside_of_a_round_end_is_measured_there():
+    from nx_mcp.domains.drawing.check_drawing import measured_span
+
+    ends = [{"type": "circle", "center": [x, 50.0], "radius": 4.0} for x in (42.0, 62.0)]
+    span = measured_span("HorizontalDimension", 28.0, ends, [52.0, 20.0])
+    assert (span.low, span.high, span.out) == (38.0, 66.0, -1.0)
+    span = measured_span("HorizontalDimension", 20.0, ends, [52.0, 20.0])  # between the centres
+    assert (span.low, span.high) == (42.0, 62.0)
+    assert measured_span("HorizontalDimension", 25.0, ends, [52.0, 20.0]) is None

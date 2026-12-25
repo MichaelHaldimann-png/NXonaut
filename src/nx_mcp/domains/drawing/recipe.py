@@ -201,13 +201,17 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     edges = {}
     for view in todo:
         edges[view["id"]] = yield from pages("nx_list_view_edges", {"view": view["id"]})
+    # A keyway has its own dimensions, with those of its section.
+    own_edges = {e for row in run.inputs.get("sections") or [] if own
+                 for e in row.get("outline") or []}  # fmt: skip
     # A diameter one view shows face on is given there, not again from the side.
     faced = plan.face_on_diameters([row for rows in edges.values() for row in rows])
     beside, axes = plan.neighbours(flat), plan.axes_of(flat)
     part_mm = 25.4 if run.inputs.get("units") == "in" else 1.0
     plans = [
         placing.plan_view(
-            v["id"], v["details"]["bounds"], edges[v["id"]], scales[v["id"]] * part_mm,
+            v["id"], v["details"]["bounds"],
+            [e for e in edges[v["id"]] if e["id"] not in own_edges], scales[v["id"]] * part_mm,
             axes[v["id"]], faced=faced, tolerances=run.inputs.get("tolerances") or [],
             blocked=beside[v["id"]], near=scales[v["id"]],
         )
@@ -256,6 +260,15 @@ def _cuts(run: Report, plans, shown, edges, scales, part_mm: float) -> list[tupl
     out = []
     first_angle = run.inputs.get("projection") != "third_angle"
     for row in run.inputs.get("sections") or []:
+        done = sum(
+            cuts.lengthwise(row, shown[p.view], edges[p.view], p, scales[p.view] * part_mm,
+                            run.inputs.get("tolerances") or [])
+            for p in plans
+        )  # fmt: skip
+        if row["kind"] == "keyway" and done < row["count"]:
+            size = f" {row['length']:g}" if "length" in row and row["count"] == 1 else ""
+            run.problem(f"{_cut_name(row)}: add its length{size} and its place along the shaft"
+                        + (f", {row['count'] - done} of {row['count']}" if row["count"] > 1 else ""))  # fmt: skip
         cut = cuts.cut_of(row, list(shown.items()), first_angle)
         if cut is None:
             run.problem(f"{_cut_name(row)}: no section view, add one "
@@ -326,9 +339,6 @@ def _sections(run: Report, todo, plans, scales, part_mm: float) -> Generator[Ste
             continue
         out.append(found)
         run.say(f"Section {label}: {name[0].lower()}{name[1:]}")
-        if row["kind"] == "keyway":
-            size = f" {row['length']:g}" if "length" in row else ""
-            run.problem(f"{name}: add its length{size} and its place along the shaft")
     return out
 
 
@@ -793,6 +803,7 @@ def draw_sheet(run: Report) -> Generator[Step, Any, tuple[dict, dict]]:
     layout = plan.drawing_layout(
         [v * factor for v in low], [v * factor for v in high],
         cuts.rooms(run.inputs.get("sections") or [], factor),
+        cuts.opening(run.inputs.get("sections") or []),
     )  # fmt: skip
     run.inputs["extents"] = layout["extents"]
     projection = "third_angle" if _rules(run.root) == "us" else "first_angle"
