@@ -1,0 +1,69 @@
+{
+  "format": 2,
+  "scenario": "acceptance/optimization/fem_symbols.json",
+  "scenario_sha256": "1722ffe217cb2f2094d2def6fcb8da4ae3577753d1957169f71c8cb9550c97b1",
+  "domain": "optimization",
+  "covers": {
+    "nx_run_fem_analysis": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_run_fem_analysis": "b43228f7344f25830b81791c92b5693e629f13dc397717514ca2e83e044e2198"
+  },
+  "recorded": "2026-12-25T14:49:02Z",
+  "passed": true,
+  "checks": 7,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_set_material",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 4,
+      "call": "nx_find_geometry",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 5,
+      "call": "nx_find_geometry",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 6,
+      "call": "nx_run_fem_analysis",
+      "setup": false,
+      "passed": true,
+      "checks": 4
+    },
+    {
+      "index": 7,
+      "call": "nx_check_model",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    }
+  ]
+}

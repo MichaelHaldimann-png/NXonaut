@@ -61,15 +61,29 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     v = force.values["Local Axis"].vector
     assert (v.X, v.Y, v.Z) == (0.0, 0.0, -1.0)
     assert nx.solves == [[sim.solutions[0]]]
+    assert sim.solutions[0].options == {"memory": "2gb"}  # not Nastran's 14 GB default
     assert Path(fem.FullPath).is_file() and Path(sim.FullPath).is_file()  # both saved
     assert nx.session.Parts.Display is not sim  # the tab active before is back
     assert data["picture"] == data["sim"].replace(".sim", "_stress.png")
-    (shot,) = nx.pictures
-    assert (shot.DeviceWidth, shot.DeviceHeight) == (1920, 1080) and shot.background == [1.0] * 3
+    assert data["setup_picture"] == data["sim"].replace(".sim", "_setup.png")
+    setup, shot = nx.pictures  # the loads before the solve, the stresses after it
+    assert setup.FileName.endswith("_setup.png") and shot.FileName.endswith("_stress.png")
+    assert shot.background == [1.0] * 3
+    for picture in (setup, shot):  # 16:9 from the window's left edge, where the legend is
+        assert picture.RegionMode and picture.corner == [0, 0]
+        assert (picture.RegionWidth, picture.RegionHeight) == (3152, 1773)
+    assert [bc.label for bc in sim.bcs] == ["Fixed 1", "F1 500 N"]  # names NX shows
+    for bc in sim.bcs:
+        shown = bc.made.display
+        assert shown.updated and shown.NameDisplayFlag and shown.GraphicSymbolDisplayFlag
+    shown = [(bc.made.display.DisplayMode, bc.made.display.Scale) for bc in sim.bcs]
+    assert shown == [("collapse", 100), ("expand", 80)]  # a support's few single symbols
     (view,) = nx.postviews
+    assert view.marker == "max"
     assert not getattr(view.params.type, "centre", False) and view.params.component == "VonMises"
     assert view.deformed and view.deformation.Scale == 10.0 and view.legend == "detailed"
-    assert view.deleted and sim.view.oriented == ("iso", "fit") and sim.view.scale == 1.44
+    assert view.deleted and sim.view.fitted and len(sim.view.oriented) == 1  # a matrix
+    assert sim.ModelingViews.WorkView.TriadVisibility  # shown again after the export
 
 
 def test_fem_size_pinned_element_peak_and_find_fallback():
@@ -181,5 +195,47 @@ def test_fem_without_a_picture_still_reports_the_numbers():
     nx.picture_fails = True
     *_rest, ok = _call(nx)
     assert ok.ok, ok
-    assert ok.data["picture"] is None and ok.data["max_stress"] == 123.0
+    assert ok.data["picture"] is None and ok.data["setup_picture"] is None
+    assert ok.data["max_stress"] == 123.0
     assert any("picture" in w["message"] for w in ok.warnings), ok.warnings
+
+
+def test_without_the_window_size_a_first_export_measures_it():
+    nx = fem_nx()
+    nx.window = (0, 0)  # NX 2512 with a SIM in front: the builder reads 0 x 0
+    nx.png_size = (2000, 745)
+    *_rest, ok = _call(nx)
+    assert ok.ok, ok
+    first, setup, again, shot = nx.pictures  # each picture: a whole-window export, then 16:9
+    assert not first.RegionMode and not again.RegionMode
+    assert (setup.RegionWidth, setup.RegionHeight) == (1324, 745) and shot.RegionMode
+    sim = next(p for p in cae_parts(nx) if str(p.FullPath).endswith(".sim"))
+    assert sim.view.fitted and len(sim.view.oriented) == 1  # turned by a matrix all the same
+
+
+MEMORY_LOG = """Simcenter Nastran started  Fri Dec 25 15:33:48 WEST 2026
+--------------------------------------------------
+Unable to allocate requested memory.
+Requested size = 14 Gbytes.
+Operating system error code = 12.
+--------------------------------------------------
+OPEN CORE Allocation Failed
+Simcenter Nastran finished Fri Dec 25 15:33:48 WEST 2026
+"""
+
+
+def test_a_solve_nastran_stopped_says_why():
+    nx = fem_nx()
+    nx.solver_log = MEMORY_LOG
+    *_rest, failed = _call(nx)
+    assert not failed.ok and failed.error["code"] == "NX_BUILD_FAILED"
+    message = failed.error["message"]
+    assert "Requested size = 14 Gbytes" in message and "OPEN CORE" in message
+    assert "free memory" in failed.error["hint"]
+
+
+def test_nastran_memory_grows_with_the_mesh():
+    assert fem_module.solver_memory(11_678) == "2gb"
+    assert fem_module.solver_memory(500_000) == "4gb"
+    assert fem_module.solver_memory(3_000_000) == "8gb"
+    assert fem_module.solver_memory(None) == "4gb"  # no count from NX: the middle size

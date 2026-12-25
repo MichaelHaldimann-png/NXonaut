@@ -125,10 +125,18 @@ def execute(services, method: str, params: dict):
     return result
 
 
+LISTING_CHARS = 300  # of NX's listing-window text in a result's note (Nastran writes pages)
+
+
 def _listing_warning(text: str) -> dict:
+    """A note with the start of what NX wrote to its listing window: information, not a
+    model problem (Nastran's model check reports there even with no error)."""
+    flat = " ".join(text.split())
+    if len(flat) > LISTING_CHARS:
+        flat = flat[:LISTING_CHARS] + f" ... ({len(flat) - LISTING_CHARS} more characters)"
     return {
-        "code": "NX_UPDATE_WARNING",
-        "message": "NX listing-window output (kept out of NX's Information window): " + text,
+        "code": "NX_NOTE",
+        "message": "NX listing-window output (kept out of NX's Information window): " + flat,
     }
 
 

@@ -12,6 +12,11 @@
   has `far_side`, and gives a bore's diameter in a section view. Grooves with rounded long
   sides are named as slots when their width is missing. Acceptance:
   `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
+- `nx_run_fem_analysis` also writes a picture of the supports and loads (`<sim>_setup.png`,
+  `setup_picture`) with NX's own force arrows and support symbols, and the stress picture
+  marks the maximum. Each picture looks from the side that shows what matters in it, and is
+  cut to 16:9 with the body beside the legend. Proven live on NX 2512
+  (`optimization/fem_symbols`).
 
 ### Changed
 
@@ -38,6 +43,13 @@
   (37.5, -21) to (37.5, -31) and the sketch still solved. A tangent the drawing already
   meets is created directly, without NX's relation builder, so it keeps the drawn side.
   Acceptance: `sketch/tangent_side`.
+- NX's listing-window output in a result (Nastran's model check writes pages there) is a short
+  `NX_NOTE` with its first 300 characters, no longer a long `NX_UPDATE_WARNING`.
+- `nx_run_fem_analysis` says why when Nastran stopped without results (for example not
+  enough free memory, with the size it asked for) instead of "result file not found".
+- `nx_run_fem_analysis` gives Nastran a memory size from the mesh (2 GB up to 200,000 nodes,
+  4 GB up to a million, else 8 GB). Without one, Nastran asked for 14 GB on a 32 GB PC and
+  stopped.
 
 ## 1.6.0 (2026-12-25)
 

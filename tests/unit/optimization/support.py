@@ -11,6 +11,7 @@ names a builder's table takes; ``nx.solve_failed`` makes the solve fail.
 
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -18,6 +19,12 @@ from tests.kit.kernel import services
 from tests.kit.objects import NXException, Object
 from tests.kit.parts import FileNew, with_parts
 from tests.unit.optimization.fakes import topo_nx
+
+
+def png(width, height) -> bytes:
+    """The start of a PNG: signature and header chunk (all a size reader needs)."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + header + b"\0" * 4
 
 
 class CaeFace(Object):
@@ -145,7 +152,12 @@ def _sim(nx, part):
 
             def commit():
                 part.bcs.append(builder)
-                return Object(label)
+                made = Object(label)
+                made.display = NS(updated=False, Scale=80, DisplayMode="expand")
+                made.display.UpdateDisplay = lambda: setattr(made.display, "updated", True)
+                made.GetDisplay = lambda: made.display
+                builder.made = made
+                return made
 
             builder.CommitAddBc = commit
             return builder
@@ -154,7 +166,11 @@ def _sim(nx, part):
 
     def solution(solver, analysis, kind, name, _axisym):
         made = NS(solver=solver, analysis=analysis, kind=kind, Name=name, solved=False,
-                  requests=None)  # fmt: skip
+                  requests=None, part=part)  # fmt: skip
+        made.options = {}
+        made.SolverOptionsPropertyTable = NS(
+            SetStringPropertyValue=lambda n, v: made.options.__setitem__(n, v)
+        )
         made.PropertyTable = NS(
             SetNamedPropertyTablePropertyValue=lambda n, v: setattr(made, "requests", (n, v))
         )
@@ -168,23 +184,27 @@ def _sim(nx, part):
 
     part.FinalizeCreation = finalize
     part.ModelingObjectPropertyTables = NS(CreateModelingObjectPropertyTable=request_table)
-    part.view = NS(scale=2.0, origin=None, oriented=None)
+    part.view = NS(scale=2.0, origin=None, oriented=None, fitted=False)
     part.ModelingViews = NS(WorkView=NS(
-        Orient=lambda canned, fit: setattr(part.view, "oriented", (canned, fit)),
+        Orient=lambda *how: setattr(part.view, "oriented", how),
+        Fit=lambda: setattr(part.view, "fitted", True),
         Scale=2.0,
+        TriadVisibility=True,
         SetScale=lambda value: setattr(part.view, "scale", value),
         SetOrigin=lambda point: setattr(part.view, "origin", point),
     ))  # fmt: skip
 
     def image_builder():
         made = NS(FileFormats=NS(Png="png"), BackgroundOptions=NS(CustomColor="custom"),
-                  background=None, Destroy=lambda: None)  # fmt: skip
+                  background=None, Destroy=lambda: None, RegionMode=False,
+                  DeviceWidth=nx.window[0], DeviceHeight=nx.window[1])  # fmt: skip
         made.SetCustomBackgroundColor = lambda rgb: setattr(made, "background", rgb)
+        made.SetRegionTopLeftPoint = lambda corner: setattr(made, "corner", corner)
 
         def commit():
             if nx.picture_fails:
                 raise NXException(3520099, "Image export failed")
-            Path(made.FileName).write_bytes(b"\x89PNG")
+            Path(made.FileName).write_bytes(png(*nx.png_size))
             nx.pictures.append(made)
 
         made.Commit = commit
@@ -241,11 +261,14 @@ def fem_nx():
     nx.find_needs_prefix = False
     nx.listed = None  # property names a BC table lists (None: it lists none)
     nx.solve_failed = False
+    nx.solver_log = None  # what Nastran's .log says when it stops without results
     nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}  # (peak, node index)
     nx.peak_locations = {"Stress": "ElementNodal", "Displacement": "Nodal"}
     nx.solves = []
     nx.pictures = []
     nx.picture_fails = False
+    nx.window = (4638, 1773)  # NX 2512's graphics window on the test PC, in pixels
+    nx.png_size = (1324, 745)  # what a whole-window export writes
     nx.postviews = []
     nx.nx.View = NS(Canned=NS(Isometric="iso"), ScaleAdjustment=NS(Fit="fit"))
     nx.result_types = None
@@ -256,7 +279,15 @@ def fem_nx():
 
     def chain(solutions, *_options):
         nx.solves.append(solutions)
-        return (0, 1, 0) if nx.solve_failed else (1, 0, 0)
+        if nx.solve_failed:
+            return (0, 1, 0)
+        sim = Path(solutions[0].part.FullPath)
+        base = sim.with_name(sim.stem + "-solution_1")
+        if nx.solver_log:  # Nastran stopped: NX still reports the solution as solved
+            base.with_suffix(".log").write_text(nx.solver_log, encoding="utf-8")
+        else:
+            base.with_suffix(".op2").write_bytes(b"results")
+        return (1, 0, 0)
 
     location = NS(Nodal=0, ElementNodal=1, Element=2)
     nx.nx.CAE = NS(
@@ -280,6 +311,8 @@ def fem_nx():
             DeformationScale=NS(Model=0, Absolute=1),
         ),
         PostLegend=NS(Detailed="detailed"),
+        Post=NS(Marker=NS(MaximumOnly="max")),
+        SimBCDisplay=NS(Mode=NS(Collapse="collapse", Expand="expand")),
     )
     nx.nx.SmartObject.UpdateOption.AfterModeling = 2
 
@@ -334,6 +367,7 @@ def fem_nx():
         PostviewSetDeformation=lambda i, d: setattr(view_of(i), "deformation", d),
         PostviewSetDeformed=lambda i, on: setattr(view_of(i), "deformed", on),
         PostviewSetLegend=lambda i, show, kind: setattr(view_of(i), "legend", kind),
+        PostviewSetMarker=lambda i, show, kind: setattr(view_of(i), "marker", kind),
         PostviewUpdate=lambda i: None,
         PostviewDelete=lambda i: setattr(view_of(i), "deleted", True),
     )
