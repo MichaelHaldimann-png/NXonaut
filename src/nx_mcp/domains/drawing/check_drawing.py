@@ -452,7 +452,8 @@ class Sheet:
         for tag, rows in self.flat.items():
             # What a shape with fillets and drafts needs no size for, as when it was drawn.
             left = worth.choose(
-                [r for _e, r in rows], drawing.borders(self.tx, self.views[tag])
+                [{"id": str(i), **r} for i, (_e, r) in enumerate(rows)],
+                drawing.borders(self.tx, self.views[tag]),
             ).left
             for edge, row in rows:
                 if worth.size_of(row) in left or undrawn.breaks(self.tx, edge, row):
