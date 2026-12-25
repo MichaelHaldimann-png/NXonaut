@@ -140,7 +140,28 @@ class WNDCLASS(ctypes.Structure):
 user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASS)]
 
 
+def held_by_other_nx():
+    """Whether STATE_DIR is another running NX's while this one has no instance yet: an
+    NX armed before its claim (and then refused) must not overwrite NX 1's state."""
+    if state.get("instance") is not None:
+        return False
+    try:
+        owner = json.loads((STATE_DIR / "host-owner.json").read_text(encoding="utf-8"))
+        pid = owner.get("pid")
+        if not isinstance(pid, int) or pid == os.getpid():
+            return False
+        if str(SRC) not in sys.path:
+            sys.path.insert(0, str(SRC))
+        from nx_mcp import instances
+
+        return bool(instances.alive(pid, owner.get("claimed_at")))
+    except Exception:
+        return False
+
+
 def write_state(**fields):
+    if held_by_other_nx():
+        return
     with contextlib.suppress(OSError):
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         payload = {

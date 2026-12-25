@@ -119,7 +119,10 @@ def test_nx_with_another_registry_but_the_same_workspace_is_refused(tmp_path, mo
     (tmp_path / ".nx-mcp").mkdir()
     owner = {"pid": os.getppid(), "claimed_at": 0, "registry": "elsewhere"}  # alive
     (tmp_path / ".nx-mcp" / "host-owner.json").write_text(json.dumps(owner))
+    theirs = '{"generation": 3, "ok": true}'
+    (tmp_path / ".nx-mcp" / "dev-state.json").write_text(theirs)  # NX 1's own state
     app = load(tmp_path, monkeypatch)
+    app.write_state(running=True, ok=True, error=None, armed=True)  # armed before the claim
     started = []
     monkeypatch.setattr(app, "purge_nx_mcp", lambda: None)
     monkeypatch.setitem(sys.modules, "nx_mcp.interactive", fake_interactive(started))
@@ -133,7 +136,8 @@ def test_nx_with_another_registry_but_the_same_workspace_is_refused(tmp_path, mo
     own = tmp_path / ".nx-mcp" / f"refused-{os.getpid()}"
     message = (own / "resident-error.txt").read_text()
     assert "same registry" in message and "Traceback" not in message
-    assert app.RESTART_FILE.parent == own and not (tmp_path / ".nx-mcp" / "dev-state.json").exists()
+    assert app.RESTART_FILE.parent == own and (own / "dev-state.json").exists()
+    assert (tmp_path / ".nx-mcp" / "dev-state.json").read_text() == theirs  # untouched
     assert json.loads((tmp_path / ".nx-mcp" / "host-owner.json").read_text()) == owner
 
 
