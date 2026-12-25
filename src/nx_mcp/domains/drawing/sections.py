@@ -28,6 +28,7 @@ CUT_LINE = 22.0  # mm outside a view: past the ends and letters of a cutting lin
 LETTER_AT = (32.5, 40.5)  # mm from the cutting line to its letters, with a little air
 ARROW_LONG = 25.0
 ARROW = 40.0  # mm from the cutting line to the far side of its letters
+LENGTHWISE = 10.0  # mm more under a shaft: its keyway's length and place
 LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ"  # NX leaves out I, O and Q
 
 
@@ -85,6 +86,8 @@ def _keyway(tx, floor) -> dict[str, Any] | None:
                 middle = geom.scale(geom.add(start, other), 0.5)
                 if abs(geom.dot(geom.sub(middle, point), side)) > SAME:
                     continue
+                round_ = [e for e in floor.GetEdges()
+                          if facts.edge(tx, e)["kind"] == "arc"]  # fmt: skip
                 return {
                     "kind": "keyway",
                     "width": round(width, 4),
@@ -93,11 +96,61 @@ def _keyway(tx, floor) -> dict[str, Any] | None:
                     "axis": [round(v, 6) for v in axis],
                     "opens": [round(v, 6) for v in normal],
                     "edges": [tx.ref(e, "edge")["id"] for e in (first, second)],
+                    "outline": _outline(tx, floor),
+                    "places": _place(tx, shaft, axis, round_),
                     **_rim(tx, shaft),
                     **_cut(ends, axis),
                     **({"length": round(math.dist(*ends) + width, 4)} if len(ends) == 2 else {}),
                 }
     return None
+
+
+def _outline(tx, floor) -> list[str]:
+    """The edges of a keyway: of its floor and the walls around it."""
+    walls = [f for f in (_beside(e, floor) for e in floor.GetEdges()) if f is not None]
+    edges = {int(e.Tag): e for f in (floor, *walls) for e in f.GetEdges()}
+    return [tx.ref(e, "edge")["id"] for e in edges.values()]
+
+
+def _place(tx, shaft, axis, ends) -> list[dict[str, Any]]:
+    """What a keyway's length and place are dimensioned with: its round ``ends`` (the one
+    nearer to the shoulder first) and the end of the shaft's step nearest to them."""
+    if len(ends) != 2:
+        return []
+    found = [facts.edge(tx, e) for e in ends]
+    apart = geom.unit(geom.sub(found[1]["center"], found[0]["center"]))
+    tops = [geom.add(f["center"], geom.scale(apart, s * f["radius"]))
+            for f, s in zip(found, (-1, 1), strict=True)]  # fmt: skip
+    shoulders = []
+    for edge in shaft.GetEdges():
+        with contextlib.suppress(Exception):  # an edge NX cannot evaluate
+            edge = _end_face_edge(tx, edge, shaft)
+            rim = facts.edge(tx, edge)
+            if rim.get("closed"):
+                away = [abs(geom.dot(geom.sub(t, rim["center"]), axis)) for t in tops]
+                shoulders.append((min(away), away, edge, rim["center"]))
+    row: dict[str, Any] = {"length": round(math.dist(*tops), 4)}
+    order = [0, 1]
+    if shoulders:
+        gap, away, edge, at = min(shoulders, key=lambda s: s[0])
+        order.sort(key=lambda i: away[i])
+        row.update(shoulder=tx.ref(edge, "edge")["id"], shoulder_at=_rounded(at),
+                   distance=round(gap, 4))  # fmt: skip
+    row["ends"] = [tx.ref(ends[i], "edge")["id"] for i in order]
+    row["at"] = [_rounded(tops[i]) for i in order]
+    return [row]
+
+
+def _end_face_edge(tx, edge, shaft):
+    """``edge`` of the shaft, or past a chamfer there the edge of the end face."""
+    cone = _beside(edge, shaft)
+    if cone is None or _data(tx, cone)[0] != select.FACE_CONE or _chamfer(tx, cone) is None:
+        return edge
+    return next(e for e in cone.GetEdges() if int(e.Tag) != int(edge.Tag))
+
+
+def _rounded(point) -> list[float]:
+    return [round(float(v), 6) for v in point]
 
 
 def _cut(ends: Sequence[Sequence[float]], axis) -> dict[str, Any]:
@@ -137,9 +190,17 @@ def keyways(tx) -> list[dict[str, Any]]:
         key = tuple(round(found[k], 3) for k in ("width", "depth", "diameter"))
         if key in out:
             out[key]["count"] += 1
+            for name in ("places", "outline"):
+                out[key][name] += [{**p, "opens": found["opens"]} if name == "places" else p
+                                   for p in found[name]]  # fmt: skip
         else:
             out[key] = {**found, "count": 1}
     return list(out.values())
+
+
+def opening(rows: Sequence[dict]) -> Sequence[float] | None:
+    """The way out of the first keyway among the sections, for the view that shows it."""
+    return next((r["opens"] for r in rows if r["kind"] == "keyway"), None)
 
 
 def _faces(tx):
@@ -314,6 +375,43 @@ def clearest(
     return min((row, {**row, **row["other_cut"]}), key=met)
 
 
+def lengthwise(
+    row: dict, axes: Axes | None, edges: Sequence[dict], view: placing.ViewPlan, scale: float,
+    wants: list[dict],
+) -> int:  # fmt: skip
+    """Add the length of each keyway the ``view`` looks into and its distance from the
+    nearest shoulder to the ``view``'s dimensions; how many keyways it did."""
+    rim = next((e for e in edges if e["id"] == row.get("rim") and "center" in e), None)
+    along = _on_sheet(row["axis"], axes)
+    if not axes or rim is None or along is None or "rim_at" not in row:
+        return 0
+    k = 0 if along[0] else 1
+    done = 0
+
+    def at(point) -> float:
+        off = geom.dot(geom.sub(point, row["rim_at"]), row["axis"])
+        return rim["center"][k] + view.moved[k] + off * along[k] * scale
+
+    for place in row.get("places") or []:
+        if geom.dot(place.get("opens", row["opens"]), geom.cross(*axes)) < 1 - SQUARE:
+            continue
+        call = {"view": view.view, "kind": "linear", "far_side": True,
+                "orientation": ("horizontal", "vertical")[k]}  # fmt: skip
+        side = ("bottom", "right")[k]
+        near, far = place["at"]
+        low, high = sorted((at(near), at(far)))
+        ends = {"first": place["ends"][0], "second": place["ends"][1]}
+        _line(view, {**call, **ends}, side, low, high, place["length"], wants,
+                  feature="keyway")  # fmt: skip
+        if place.get("distance", 0.0) > SAME:
+            low, high = sorted((at(place["shoulder_at"]), at(near)))
+            ends = {"first": place["shoulder"], "second": place["ends"][0]}
+            _line(view, {**call, **ends}, side, low, high, place["distance"], wants,
+                      feature="keyway")  # fmt: skip
+        done += 1
+    return done
+
+
 def gaps(arrow: Sequence[float]) -> dict[str, float]:
     """How far out the dimensions of the cut view start: past the cutting line's ends."""
     return dict.fromkeys(("top", "bottom") if arrow[0] else ("left", "right"), CUT_LINE)
@@ -332,7 +430,15 @@ def room(row: dict, scale: float) -> tuple[float, float]:
 
 def rooms(rows: Sequence[dict], unit: float) -> Callable[[float], list[tuple[float, float]]]:
     """Per drawing scale the :func:`room` of each section (``unit``: mm per part unit)."""
-    return lambda scale: [room(r, scale * unit) for r in rows if "center" in r]
+
+    def needed(scale: float) -> list[tuple[float, float]]:
+        out = []
+        for row in (r for r in rows if "center" in r):
+            w, h = room(row, scale * unit)
+            out.append((w, h + (LENGTHWISE if row.get("places") else 0.0)))
+        return out
+
+    return needed
 
 
 def spot(row: dict, area: Sequence[float], scale: float) -> list[float]:

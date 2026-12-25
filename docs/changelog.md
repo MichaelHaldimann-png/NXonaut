@@ -12,6 +12,8 @@
   has `far_side`, and gives a bore's diameter in a section view. Grooves with rounded long
   sides are named as slots when their width is missing. Acceptance:
   `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
+- A shaft with a keyway is drawn looking into it, with the keyway's length and its distance from
+  the nearest shoulder. `far_side` of `nx_create_drawing_dimension` also takes round ends.
 - `nx_run_fem_analysis` also writes a picture of the supports and loads (`<sim>_setup.png`,
   `setup_picture`) with NX's own force arrows and support symbols, and the stress picture
   marks the maximum. Each picture looks from the side that shows what matters in it, and is

@@ -6,7 +6,8 @@ Heuristics (ISO 128-30, ISO 5455 scales, first-angle placement by NX):
 - The front view is the principal view with the largest projected area; ties keep the
   longest extent horizontal (front: x across, z up; top: x across, y up; right: y across).
 - ``turned``: two extents within 3 % and the third at least 1.5 times as long, a shaft or
-  pin. One front view with the axis horizontal (an upright one is turned), sections or details for grooves.
+  pin. One front view with the axis horizontal (an upright one is turned) that looks into its
+  keyway, sections or details for grooves.
 - ``flat``: the smallest extent under 15 % of the largest, a plate or sheet part. The view
   onto the plate plus one projected view for the thickness.
 - ``prismatic``: front plus the top and the side view.
@@ -37,6 +38,10 @@ TITLE_BLOCK_MM = (180.0, 60.0)  # ISO 7200 width and a typical height
 BORDER_MM = (20.0, 10.0)  # filing margin left, frame elsewhere
 # View -> (horizontal axis, vertical axis) of the absolute extents, NX principal views.
 AXES = {"front": (0, 2), "top": (0, 1), "right": (1, 2)}
+OPPOSITE = {"back": "front", "bottom": "top", "left": "right"}
+# View -> (axis, sign) of the direction that points at its reader.
+TOWARD = {"front": (1, -1), "top": (2, 1), "right": (0, 1),
+          "back": (1, 1), "bottom": (2, -1), "left": (0, -1)}  # fmt: skip
 Sheet = Literal["a4", "a3", "a2", "a1", "a0"]
 
 
@@ -67,6 +72,8 @@ class SectionRow(_SectionRequired, total=False):
     rim_at: list[float]
     other_cut: Annotated[dict, Doc("center and toward through the other end")]
     count: int
+    places: Annotated[list[dict], Doc("Per keyway: round ends and nearest shoulder to dimension")]
+    outline: Annotated[list[str], Doc("Edges of the keyways")]
     length: Annotated[float, Doc("Of the keyway with its round ends, or of the part")]
     steps: Annotated[list[dict], Doc("bore: {diameter, edge, at} per cylinder")]
     lengths: Annotated[list[dict], Doc("bore: {first, second, from, to} to dimension")]
@@ -105,9 +112,20 @@ def front_of(ext) -> str:
     return max(tied, key=lambda v: (ext[AXES[v][0]] >= ext[AXES[v][1]], ext[AXES[v][0]]))
 
 
-def views_of(ext, shape) -> list[ViewRow]:
-    front = front_of(ext)
-    h, v = AXES[front]
+def facing(ext, opens) -> str | None:
+    """The principal view of a shaft that looks into a keyway opening along ``opens``."""
+    long = max(range(3), key=lambda i: ext[i])
+    for name, (axis, sign) in TOWARD.items():
+        if axis != long and opens[axis] * sign >= 1 - 1e-5:
+            return name
+    return None
+
+
+def views_of(ext, shape, opens=None) -> list[ViewRow]:
+    """The views for the extents. ``opens``: the way out of a shaft's keyway, whose length
+    and place show only face on."""
+    front = (opens and shape == "turned" and facing(ext, opens)) or front_of(ext)
+    h, v = AXES[OPPOSITE.get(front, front)]
     rows: list[ViewRow] = [{"orientation": front, "role": "base", "size": [ext[h], ext[v]]}]
     depth = ({0, 1, 2} - {h, v}).pop()
     if shape == "turned":  # sections and details per feature, chosen while dimensioning
@@ -218,8 +236,8 @@ def nx_get_drawing_plan(
     mm = kunits.MM_PER[kunits.part_units(tx)]
     ext = [max(0.0, (b - a) * mm) for a, b in zip(low, high, strict=True)]
     shape = shape_of(ext)
-    rows = views_of(ext, shape)
     cuts = sections.read(tx, shape == "turned")
+    rows = views_of(ext, shape, sections.opening(cuts))
     name, scale, others = choose(rows, sheet, sections.rooms(cuts, mm))
     plan_rows = [*rows, {"orientation": "isometric", "role": "pictorial", "size": []}]
     notes = []

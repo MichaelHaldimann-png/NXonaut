@@ -173,6 +173,8 @@ def _wanted(kind: str, value: float, feature: str, tolerances: list[dict]) -> di
     for want in tolerances:
         if key in want and abs(want[key] - value) <= SAME:
             fit = str(want.get("fit") or "")[:1]
+            if fit and feature == "keyway":  # its length or place: a fit is for its width
+                continue
             if not (fit.isupper() and feature == "shaft" or fit.islower() and feature == "bore"):
                 return want
     return None

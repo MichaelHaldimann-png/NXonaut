@@ -56,13 +56,13 @@ KNOWN = {
 }  # fmt: skip
 
 
-def drawing_layout(low, high, extra=view_plan.no_more) -> dict[str, Any]:
+def drawing_layout(low, high, extra=view_plan.no_more, opens=None) -> dict[str, Any]:
     """Views, sheet and scale for a box ``low``-``high`` (mm): ``shape``, ``sheet`` (a4...),
     ``scale``, ``views`` (``view_plan`` rows) and ``front``, the front view's centre. ``extra``:
-    ``(width, height)`` at a scale of each view under them (``sections.rooms``). The views stand centred in the sheet area the title block leaves free."""
+    ``(width, height)`` at a scale of each view under them (``sections.rooms``); ``opens``: see ``view_plan.views_of``. The views stand centred in the sheet area the title block leaves free."""
     ext = [max(0.0, float(b) - float(a)) for a, b in zip(low, high, strict=True)]
     shape = view_plan.shape_of(ext)
-    rows = view_plan.views_of(ext, shape)
+    rows = view_plan.views_of(ext, shape, opens)
     name, scale, _others = view_plan.choose(rows, extra=extra)
     sheet = name.lower()
     width, height = SIZES[sheet]
@@ -282,6 +282,8 @@ def toleranced(dimensions: list[dict], want: dict) -> tuple[list[dict], str]:
         rows = [d for d in rows if d.get("feature") != "shaft"]
     elif want.get("fit"):
         rows = [d for d in rows if d.get("feature") != "bore"]
+    if want.get("fit"):  # it belongs to a keyway's width, not to its length or place
+        rows = [d for d in rows if d.get("feature") != "keyway"]
     if not rows:
         return [], "no such dimension on the drawing"
     if kind == "length" and len(rows) > 1:

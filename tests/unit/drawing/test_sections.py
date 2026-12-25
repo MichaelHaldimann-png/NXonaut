@@ -1,5 +1,6 @@
 """Keyways found on the model and the section views the drawing makes of them."""
 
+import math
 from types import SimpleNamespace as NS
 
 import pytest
@@ -25,6 +26,13 @@ def shaft_with_keyway(nx, *, width=8.0, floor_z=11.0, ends=True, off=0.0):
     high = [line_edge(nx, (42, off + s * half, 14.4), (62, off + s * half, 14.4)) for s in (1, -1)]
     rounds = [arc_edge(nx, (x, off, floor_z), half, full=False) for x in (42, 62)]
     end = nx.face(kind="cylinder")
+    end.GetEdges = lambda: rounds
+    for e, x, way in zip(rounds, (42, 62), (1.0, -1.0), strict=True):  # half circles outward
+        e.curve = ("arc", [x, off, floor_z], half, [0.0, way, 0.0], [-way, 0.0, 0.0], math.pi)
+    rims = [arc_edge(nx, (x, 0, 0), 15, normal=(1, 0, 0)) for x in (30, 80)]
+    cap = nx.face(kind="plane")
+    for e in rims:
+        e.GetFaces = lambda: [shaft, cap]
     for wall, a, b in zip(walls, low, high, strict=True):
         a.GetFaces = lambda wall=wall: [floor, wall]
         b.GetFaces = lambda wall=wall: [wall, shaft]
@@ -33,11 +41,12 @@ def shaft_with_keyway(nx, *, width=8.0, floor_z=11.0, ends=True, off=0.0):
         e.GetFaces = lambda: [floor, end]
     edges = [*low, *(rounds if ends else [])]
     floor.GetEdges = lambda: edges
-    shaft.GetEdges = lambda: high
-    install_eval(nx, [*low, *high, *rounds])
+    shaft.GetEdges = lambda: [*high, *rims]
+    install_eval(nx, [*low, *high, *rounds, *rims])
     data = {
         int(floor.Tag): (22, [50, 0, floor_z], [0, 0, 1], 0.0, 1),
         int(shaft.Tag): (16, [0, 0, 0], [1, 0, 0], 15.0, 1),
+        int(cap.Tag): (22, [30, 0, 0], [1, 0, 0], 0.0, 1),
         int(end.Tag): (16, [42, 0, 0], [0, 0, 1], half, -1),
         **{int(w.Tag): (22, [50, off, 12], [0, 1, 0], 0.0, 1) for w in walls},
     }
@@ -60,6 +69,11 @@ def test_a_keyway_is_read_with_its_sizes_and_where_to_cut_it():
     assert row["edges"] == [e.ref for e in low] and row["opens"] == [0, 0, 1]
     assert row["center"] == [42, 0, 11] and row["toward"] == [-1, 0, 0]  # out of the keyway
     assert row["other_cut"] == {"center": [62, 0, 11], "toward": [1, 0, 0]}
+    (place,) = row["places"]  # 28 long, 8 from the shoulder at x 30
+    assert (place["length"], place["distance"]) == (28.0, 8.0)
+    assert place["shoulder_at"] == [30, 0, 0] and place["at"] == [[38, 0, 11], [66, 0, 11]]
+    assert len(row["outline"]) == 6 and set(row["edges"]) < set(row["outline"])
+    assert place["shoulder"] not in row["outline"]
 
 
 def test_square_ends_give_no_cut_and_a_pocket_off_the_axis_is_no_keyway():
@@ -249,7 +263,8 @@ def test_a_keyway_without_a_section_is_named(monkeypatch, change):
     tools.keyways = (row,)
     ok = run(drawing_nx(), "nx_create_part_drawing")
     assert not [a for a in tools.made("nx_create_drawing_view") if a["type"] == "section"]
-    assert ok.data["problems"] == 1 and any("! Keyway 8 wide" in t for t in ok.data["report"])
+    left = [t for t in ok.data["report"] if t.startswith("! Keyway 8 wide")]
+    assert ok.data["problems"] == 2 and "length" in left[0] and "no section view" in left[1]
 
 
 # ---- the dimension to the far side of a round --------------------------------------------------
@@ -353,3 +368,110 @@ def test_a_fit_too_long_for_its_bore_shows_only_its_class():
     assert (wide, display) == (False, "symbol") and abs(length - 18) < 0.5
     length, wide, display = placing._text(30, "⌀", wants[0], 60.0)
     assert (wide, display) == (True, "symbol_and_deviations") and abs(length - 34.7) < 0.5
+
+
+# ---- the length and place of a keyway ----------------------------------------------------------
+
+TOP = ((1, 0, 0), (0, 1, 0))  # looks into a keyway open to +z
+PLACE = {"length": 28.0, "distance": 8.0, "shoulder": "e:74", "shoulder_at": [30, 0, 0],
+         "ends": ["e:75", "e:76"], "at": [[38, 0, 11], [66, 0, 11]]}  # fmt: skip
+PLACED = {**KEYWAY, "rim_at": [80, 0, 0], "places": [PLACE]}
+
+
+def test_the_drawing_looks_into_the_keyway():
+    def drawn(ext, opens):
+        row = vp.views_of(ext, "turned", opens)[0]
+        return row["orientation"], row.get("turn"), row["size"]
+
+    assert drawn([80, 30, 30], [0, 0, 1]) == ("top", None, [80, 30])
+    assert drawn([80, 30, 30], [0, 0, -1]) == ("bottom", None, [80, 30])
+    assert drawn([80, 30, 30], [0, -1, 0]) == ("front", None, [80, 30])
+    assert drawn([30, 80, 30], [1, 0, 0]) == ("right", None, [80, 30])
+    assert drawn([30, 80, 30], [0, 0, 1]) == ("top", -90.0, [80, 30])
+    assert drawn([30, 30, 80], [0, 1, 0]) == ("back", -90.0, [80, 30])
+    aslant = [0, 0.6, 0.8]
+    assert drawn([80, 30, 30], aslant) == drawn([80, 30, 30], None)
+    assert vp.views_of([80, 50, 30], "prismatic", [0, 0, 1]) == vp.views_of(
+        [80, 50, 30], "prismatic"
+    )
+
+
+def test_the_length_of_a_keyway_and_its_place_are_dimensioned_where_it_is_seen_face_on():
+    rim = [{"id": "e:73", "center": [180, 100]}]
+    view = placing.ViewPlan("v:1", [100, 85, 180, 115])
+    fit = [{"length": 8, "fit": "P9"}]
+    assert sections.lengthwise(PLACED, TOP, rim, view, 1.0, fit) == 1
+    length, place = view.lines
+    assert (length.side, length.low, length.high) == ("bottom", 138, 166)
+    assert (length.arguments["first"], length.arguments["second"]) == ("e:75", "e:76")
+    assert (place.low, place.high, place.arguments["first"]) == (130, 138, "e:74")
+    assert place.arguments["far_side"] and place.arguments["orientation"] == "horizontal"
+    assert place.display == ""  # P9 is the width's, not this 8
+    side = placing.ViewPlan("v:1", [100, 85, 180, 115])
+    assert sections.lengthwise(PLACED, FRONT, rim, side, 1.0, []) == 0 and side.lines == []
+
+
+def test_a_fit_goes_to_the_width_of_a_keyway_not_to_its_place():
+    from nx_mcp.domains.drawing import layout
+
+    rows = [{"id": "dm:1", "kind": "length", "value": 8.0, "feature": "keyway"},
+            {"id": "dm:2", "kind": "length", "value": 8.0}]  # fmt: skip
+    assert layout.toleranced(rows, {"length": 8, "fit": "P9"}) == ([rows[1]], "")
+
+
+class FaceOn(Cutting):
+    keyways = ({**PLACED, "rim": "e:6", "rim_at": [100, 0, 0], "outline": ["e:75", "e:76"]},)
+
+    def nx_create_drawing_view(self, args):
+        made = super().nx_create_drawing_view(args)
+        if args["type"] != "section":
+            self.views[-1]["sheet_axes"] = TOP
+        return made
+
+    def nx_list_view_edges(self, args):
+        data = super().nx_list_view_edges(args)
+        x, y = self.nx_get_drawing_view(args)["details"]["center"]
+        arc = {"type": "circle", "radius": 4.0, "start": [x, y - 4], "end": [x, y + 4]}
+        data["items"] += [{**arc, "id": r, "center": [x + dx, y]}
+                          for r, dx in (("e:75", -8), ("e:76", 12))]  # fmt: skip
+        return data
+
+    def nx_create_drawing_dimension(self, args):
+        if args["first"] in ("e:74", "e:75"):
+            self.dims += 1
+            return {"dimension": {"id": f"dm:{self.dims}",
+                                  "value": 8.0 if args["first"] == "e:74" else 28.0}}  # fmt: skip
+        return super().nx_create_drawing_dimension(args)
+
+
+def test_the_drawing_gives_a_keyways_length_and_place(monkeypatch):
+    tools = FaceOn(monkeypatch)
+    ok = run(drawing_nx(), "nx_create_part_drawing", tolerances=[{"length": 8, "fit": "P9"}])
+    assert ok.ok, ok
+    assert tools.made("nx_create_drawing_view")[0]["orientation"] == "top"
+    asked = tools.made("nx_create_drawing_dimension")
+    pairs = {(a["first"], a["second"]) for a in asked if a["first"] in ("e:74", "e:75")}
+    assert pairs == {("e:74", "e:75"), ("e:75", "e:76")}
+    assert not [a for a in asked if a["kind"] == "radius"]  # the width says it
+    assert ok.data["problems"] == 0, ok.data["report"]
+    fits = [d for d in ok.data["dimensions"] if d.get("tolerance") == "P9"]
+    assert len(fits) == 1
+
+
+def test_a_dimension_takes_the_middle_of_a_round_end():
+    nx, view, _rim, _face, objects = shaft_nx()
+    ends = [arc_edge(nx, (x, 0, 0), 4, full=False) for x in (0, 20)]
+    for e, way in zip(ends, (1.0, -1.0), strict=True):
+        x = e.curve[1][0]
+        e.curve = ("arc", [x, 0.0, 0.0], 4.0, [0.0, way, 0.0], [-way, 0.0, 0.0], math.pi)
+    install_eval(nx, ends)
+    objects.update({int(o.Tag): o for o in ends})
+    nx.on_commit("LinearDimensionBuilder", dimension_hook(nx, 28.0))
+    asked = {"view": view.ref, "kind": "linear", "first": ends[0].ref, "second": ends[1].ref,
+             "far_side": True}  # fmt: skip
+    ok = run(nx, "nx_create_drawing_dimension", **asked, orientation="horizontal")
+    assert ok.ok, ok
+    assert ok.data["dimension"]["expected"] == 28
+    bad = run(nx, "nx_create_drawing_dimension", **asked, orientation="vertical")
+    assert bad.error["code"] == "NX_WRONG_GEOMETRY"
+    assert nx.live_builders == 0
