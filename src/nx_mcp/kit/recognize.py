@@ -45,6 +45,7 @@ from __future__ import annotations
 import math
 
 from nx_mcp.kit import geom
+from nx_mcp.kit.step_faces import box_points
 
 PLANE, CYLINDER, CONE, SPHERE, TORUS = 22, 16, 17, 18, 19
 AXIAL = (CYLINDER, CONE, TORUS)
@@ -490,7 +491,12 @@ def _cross_holes(faces, main, tol):
         if u is None or _parallel(u, main):
             continue
         plane = _across(u)
-        if plane is None:
+        if plane is None:  # a slanted hole: through the part, on a plane across its axis
+            hole = _slanted_hole(faces, f, u, tol)
+            if hole is not None:
+                feats.append(hole)
+                used.add(i)
+                edges.update(e.get("tag") for e in f["edges"] if e.get("tag") is not None)
             continue
         name, x0, y0, n = plane
         lo, hi = f["box"][:3], f["box"][3:]
@@ -513,6 +519,29 @@ def _cross_holes(faces, main, tol):
         used.add(i)
         edges.update(e.get("tag") for e in f["edges"] if e.get("tag") is not None)
     return feats, used, edges
+
+
+def _slanted_hole(faces, f, u, tol):
+    """A round hole along ``u`` (no main axis) that runs through the part: both its ends are
+    closed curves. Its cut is a circle on a plane across ``u``, extruded over the part's
+    extent along ``u`` (the plan puts the sketch on a datum plane: ``normal``)."""
+    ends = f["edges"]
+    if len(ends) != 2 or any(geom.dist(e["start"], e["end"]) > tol * 10 for e in ends):
+        return None
+    pts = [q for g in faces if g.get("box") for q in (g["box"][:3], g["box"][3:])]
+    lo = [min(q[k] for q in pts) for k in range(3)]
+    hi = [max(q[k] for q in pts) for k in range(3)]
+    span = [geom.dot([(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]], u)
+            for i in (0, 1) for j in (0, 1) for k in (0, 1)]  # fmt: skip
+    low, high = min(span), max(span)
+    base = DIRECTIONS[0] if abs(u[0]) < 0.9 else DIRECTIONS[1]
+    x0 = geom.unit(geom.sub(base, geom.scale(u, geom.dot(base, u))))
+    y0 = geom.cross(u, x0)
+    c = f["point"]
+    return {"op": "cut", "plane": "xy", "origin": geom.scale(u, low), "x_axis": x0,
+            "normal": u, "direction": u, "length": high - low, "loops": [], "arcs": [],
+            "circles": [{"center": [geom.dot(c, x0), geom.dot(c, y0)],
+                         "radius": f["radius"]}]}  # fmt: skip
 
 
 def _prismatic(faces, tol):
@@ -994,6 +1023,20 @@ def recognise(faces) -> dict:
     Raises :class:`Unsupported` naming the reason of the closer fit and its faces."""
     if not faces:
         raise Unsupported("The body has no faces")
+    try:
+        return _recognise(faces)
+    except Unsupported as error:
+        frame = _frame(faces)
+        if frame is None:
+            raise
+        try:  # a part turned away from the main axes: recognised in its own axes
+            shape = _recognise([_turn_face(f, frame) for f in faces])
+        except Unsupported:
+            raise error from None
+        return _to_world(shape, frame)
+
+
+def _recognise(faces) -> dict:
     tol = _tol(faces)
     errors = []
     for attempt in (_turned, _prismatic):
@@ -1004,6 +1047,120 @@ def recognise(faces) -> dict:
     # the fewest faces that do not fit; on a tie the later (prismatic) reason
     best = min(reversed(errors), key=lambda e: len(e.faces) or math.inf)
     raise Unsupported("; ".join(str(e) for e in errors), best.faces)
+
+
+# ---------------------------------------------------------------------------
+# Parts turned away from the main axes
+
+
+def _frame(faces):
+    """``(u, v, w)``: the part's own axes when its faces are not along the main axes, from
+    the most common face normal or axis (``w``) and the most common one across it (``u``);
+    None when every direction is a main axis."""
+    count: dict = {}
+    for f in faces:
+        if f["type"] in (PLANE, *AXIAL) and geom.norm(f["dir"]) > 1e-12:
+            d = geom.unit(f["dir"])
+            k = next(i for i in range(3) if abs(d[i]) > 1e-6)
+            d = geom.scale(d, -1.0) if d[k] < 0 else d
+            key = tuple(round(v, 4) for v in d)
+            count.setdefault(key, [d, 0])[1] += 1
+    if all(any(_parallel(d, a) for a in DIRECTIONS) for d, _ in count.values()):
+        return None
+    ranked = sorted(count.values(), key=lambda c: -c[1])
+    w = ranked[0][0]
+    across = [d for d, _ in ranked if _perpendicular(d, w)]
+    if across:
+        u = across[0]
+    else:  # a body of revolution: any axis across w
+        base = DIRECTIONS[0] if abs(w[0]) < 0.9 else DIRECTIONS[1]
+        u = geom.unit(geom.sub(base, geom.scale(w, geom.dot(base, w))))
+    return u, geom.cross(w, u), w
+
+
+def _into(v, frame):
+    return [geom.dot(a, v) for a in frame]
+
+
+def _out_of(v, frame):
+    u, v2, w = frame
+    return [u[i] * v[0] + v2[i] * v[1] + w[i] * v[2] for i in range(3)]
+
+
+def _turn_face(f, frame):
+    """A face record in the part's own axes (its box from its edges again)."""
+    out = {**f, "point": _into(f["point"], frame), "dir": _into(f["dir"], frame)}
+    edges = []
+    for e in f["edges"]:
+        e = dict(e)
+        for k in ("start", "end", "center", "normal", "turn"):
+            if e.get(k) is not None:
+                e[k] = _into(e[k], frame)
+        if e.get("poles"):
+            e["poles"] = [_into(q, frame) for q in e["poles"]]
+        edges.append(e)
+    out["edges"] = edges
+    pts = [q for e in edges for q in box_points(e)]
+    if f.get("box") and f["type"] == CONE:  # a drill point: the axis through its old box
+        lo, hi = f["box"][:3], f["box"][3:]
+        corners = [_into([(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]], frame)
+                   for i in (0, 1) for j in (0, 1) for k in (0, 1)]  # fmt: skip
+        d, p = out["dir"], out["point"]
+        ts = [geom.dot(geom.sub(c, p), d) for c in corners]
+        pts += [geom.add(p, geom.scale(d, t)) for t in (min(ts), max(ts))]
+    if pts:
+        out["box"] = [min(q[i] for q in pts) for i in range(3)] + [
+            max(q[i] for q in pts) for i in range(3)
+        ]
+    return out
+
+
+def _shift(feat, dx, dy):
+    """Move a feature's sketch geometry by ``(dx, dy)`` in its sketch plane."""
+
+    def mv(p):
+        return [p[0] + dx, p[1] + dy]
+
+    feat["loops"] = [[mv(p) for p in loop] for loop in feat["loops"]]
+    feat["circles"] = [{**c, "center": mv(c["center"])} for c in feat.get("circles", [])]
+    feat["arcs"] = [{**a, **{k: mv(a[k]) for k in ("a", "b", "center", "mid") if k in a}}
+                    for a in feat.get("arcs", [])]  # fmt: skip
+
+
+def _to_world(shape, frame):
+    """``shape`` recognised in the part's own axes, back in part coordinates: each feature
+    keeps its sketch plane's name for its 2D layout and gets the plane's ``normal``."""
+
+    def vec(d, *keys):
+        for k in keys:
+            if d.get(k) is not None:
+                d[k] = _out_of(d[k], frame)
+
+    for feat in shape["features"]:
+        x0, y0 = PLANES[feat["plane"]]
+        n = feat.get("normal") or geom.cross(x0, y0)  # a slanted hole brings its own
+        feat["normal"] = n
+        # a sketch on a datum plane starts where the part's origin drops onto it
+        at = geom.scale(n, geom.dot(feat["origin"], n))
+        x = geom.unit(feat["x_axis"])
+        off = geom.sub(feat["origin"], at)
+        dx, dy = geom.dot(off, x), geom.dot(off, geom.cross(n, x))
+        if abs(dx) > 1e-12 or abs(dy) > 1e-12:
+            _shift(feat, dx, dy)
+            feat["origin"] = at
+        vec(feat, "origin", "x_axis", "direction", "normal")
+        feat["x_axis"] = geom.unit(geom.sub(feat["x_axis"], geom.scale(
+            feat["normal"], geom.dot(feat["x_axis"], feat["normal"]))))  # fmt: skip
+        if feat.get("axis"):
+            feat["axis"] = dict(feat["axis"])
+            vec(feat["axis"], "origin", "direction")
+    for row in [*shape.get("blends", []), *shape.get("chamfers", [])]:
+        vec(row, "corner", "along")
+        if row.get("around"):
+            row["around"] = dict(row["around"])
+            vec(row["around"], "origin", "direction")
+    shape["frame"] = [list(a) for a in frame]
+    return shape
 
 
 # ---------------------------------------------------------------------------
@@ -1161,17 +1318,27 @@ def plan(shape, name: str | None = None) -> list[dict]:
     steps: list[dict] = []
     body = None  # placeholder of the base feature's body
     for k, feat in enumerate(shape["features"]):
+        # off the main axes NX revolves only about an axis exactly in the sketch plane
+        # (671623 live): there the numbers keep their full precision
+        tilted = feat.get("normal") is not None
+        digits = 15 if tilted else 6
+        placement: dict = {
+            "principal": feat["plane"],
+            "origin": [_r(v, digits) for v in feat["origin"]],
+            "x_axis": [_r(v, digits) for v in feat["x_axis"]],
+        }
+        if tilted:  # a datum plane through the part, the sketch on it
+            steps.append({"tool": "nx_create_datum_plane", "arguments": {
+                "method": "point_normal", "origin": placement["origin"],
+                "normal": [_r(v, digits) for v in feat["normal"]]}})  # fmt: skip
+            placement = {"on": f"${len(steps) - 1}.data.datum_plane",
+                         "x_direction": placement["x_axis"]}  # fmt: skip
         first = len(steps)
         sk = f"${first}.data.sketch"
         curves, cons, dims = _constrain(feat, shape["tol"], first, inline=True)
         inline = len(curves) <= INLINE and len(cons) <= INLINE and len(dims) <= INLINE
         if not inline:  # too many rows for one call
             curves, cons, dims = _constrain(feat, shape["tol"], first)
-        placement = {
-            "principal": feat["plane"],
-            "origin": [_r(v) for v in feat["origin"]],
-            "x_axis": [_r(v) for v in feat["x_axis"]],
-        }
         args: dict = {"placement": placement, "curves": curves}
         if name:
             args["name"] = name if k == 0 else f"{name}_{k}"
@@ -1181,7 +1348,8 @@ def plan(shape, name: str | None = None) -> list[dict]:
         else:
             steps += _sketch_calls(args, sk, cons, dims)
         if feat["op"] in ("revolve", "revolve_cut"):
-            axis = {key: [_r(v) for v in feat["axis"][key]] for key in ("origin", "direction")}
+            axis = {key: [_r(v, digits) for v in feat["axis"][key]]
+                    for key in ("origin", "direction")}  # fmt: skip
             revolve: dict = {"sketch": sk, "axis": axis}
             if feat["op"] == "revolve_cut":
                 if body is None:
@@ -1190,7 +1358,7 @@ def plan(shape, name: str | None = None) -> list[dict]:
             steps.append({"tool": "nx_create_revolve", "arguments": revolve})
         else:
             extrude: dict = {"sketch": sk, "end": _r(feat["length"]),
-                             "direction": [_r(v) for v in feat["direction"]]}  # fmt: skip
+                             "direction": [_r(v, digits) for v in feat["direction"]]}  # fmt: skip
             if feat["op"] == "cut":
                 if body is None:
                     raise Unsupported("A cut before the base feature")
