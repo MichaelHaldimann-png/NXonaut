@@ -210,3 +210,24 @@ def test_without_the_window_size_a_first_export_measures_it():
     assert (setup.RegionWidth, setup.RegionHeight) == (1324, 745) and shot.RegionMode
     sim = next(p for p in cae_parts(nx) if str(p.FullPath).endswith(".sim"))
     assert sim.view.fitted and len(sim.view.oriented) == 1  # turned by a matrix all the same
+
+
+MEMORY_LOG = """Simcenter Nastran started  Fri Dec 25 15:33:48 WEST 2026
+--------------------------------------------------
+Unable to allocate requested memory.
+Requested size = 14 Gbytes.
+Operating system error code = 12.
+--------------------------------------------------
+OPEN CORE Allocation Failed
+Simcenter Nastran finished Fri Dec 25 15:33:48 WEST 2026
+"""
+
+
+def test_a_solve_nastran_stopped_says_why():
+    nx = fem_nx()
+    nx.solver_log = MEMORY_LOG
+    *_rest, failed = _call(nx)
+    assert not failed.ok and failed.error["code"] == "NX_BUILD_FAILED"
+    message = failed.error["message"]
+    assert "Requested size = 14 Gbytes" in message and "OPEN CORE" in message
+    assert "free memory" in failed.error["hint"]

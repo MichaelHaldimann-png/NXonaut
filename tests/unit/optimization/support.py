@@ -166,7 +166,7 @@ def _sim(nx, part):
 
     def solution(solver, analysis, kind, name, _axisym):
         made = NS(solver=solver, analysis=analysis, kind=kind, Name=name, solved=False,
-                  requests=None)  # fmt: skip
+                  requests=None, part=part)  # fmt: skip
         made.PropertyTable = NS(
             SetNamedPropertyTablePropertyValue=lambda n, v: setattr(made, "requests", (n, v))
         )
@@ -257,6 +257,7 @@ def fem_nx():
     nx.find_needs_prefix = False
     nx.listed = None  # property names a BC table lists (None: it lists none)
     nx.solve_failed = False
+    nx.solver_log = None  # what Nastran's .log says when it stops without results
     nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}  # (peak, node index)
     nx.peak_locations = {"Stress": "ElementNodal", "Displacement": "Nodal"}
     nx.solves = []
@@ -274,7 +275,15 @@ def fem_nx():
 
     def chain(solutions, *_options):
         nx.solves.append(solutions)
-        return (0, 1, 0) if nx.solve_failed else (1, 0, 0)
+        if nx.solve_failed:
+            return (0, 1, 0)
+        sim = Path(solutions[0].part.FullPath)
+        base = sim.with_name(sim.stem + "-solution_1")
+        if nx.solver_log:  # Nastran stopped: NX still reports the solution as solved
+            base.with_suffix(".log").write_text(nx.solver_log, encoding="utf-8")
+        else:
+            base.with_suffix(".op2").write_bytes(b"results")
+        return (1, 0, 0)
 
     location = NS(Nodal=0, ElementNodal=1, Element=2)
     nx.nx.CAE = NS(

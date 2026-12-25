@@ -554,6 +554,48 @@ def _show(tx, condition, support: bool) -> None:
         display.UpdateDisplay()
 
 
+def _check_output(folder: Path, since: float) -> None:
+    """Nastran wrote a result file, or the call fails with what its log says: NX reports a
+    solve that Nastran stopped (memory) as solved, then cannot find the results."""
+
+    def new(pattern):
+        found = []
+        with contextlib.suppress(OSError):
+            found = [f for f in folder.glob(pattern) if f.stat().st_mtime >= since - 2]
+        return sorted(found, key=lambda f: f.stat().st_mtime)
+
+    if new("*.op2"):
+        return
+    said = solver_trouble([*new("*.log"), *new("*.f06")])
+    memory = "memory" in said.casefold() or "open core" in said.casefold()
+    fail(
+        "NX_BUILD_FAILED",
+        "Nastran wrote no results" + (f": {said}" if said else ""),
+        hint=("Close other programs or NX windows to free memory, or use a coarser mesh "
+              "(element_size)") if memory else
+        "Open the .f06 beside the SIM file for Nastran's messages",
+        details={"solver_log": said} if said else None,
+    )  # fmt: skip
+
+
+TROUBLE = ("unable to allocate", "requested size", "open core", "fatal", "insufficient",
+           "error code")  # fmt: skip
+
+
+def solver_trouble(logs: list[Path], lines: int = 80) -> str:
+    """Nastran's own words for why it stopped, from the ends of its .log and .f06: the
+    lines naming memory or a fatal message, folded into one short sentence."""
+    said: list[str] = []
+    for log in logs:
+        with contextlib.suppress(OSError):
+            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+            for line in tail:
+                text = " ".join(line.split())
+                if text and any(w in text.casefold() for w in TROUBLE) and text not in said:
+                    said.append(text)
+    return "; ".join(said)[:300]
+
+
 def _solve(tx, solution) -> None:
     cae = _cae(tx)
     options = cae.SimSolution
@@ -951,8 +993,10 @@ def nx_run_fem_analysis(
         setup = _snapshot(tx, "setup",
                           lambda png: _setup_picture(tx, sim, shown, png, box, spots),
                           sim_path.with_name(sim_path.stem + "_setup.png"))  # fmt: skip
+        solving = time.time()
         with native():
             _solve(tx, solution)
+        _check_output(sim_path.parent, solving)  # before a rollback deletes Nastran's log
         tx.checkpoint(4, STEPS)
         with native():
             result = tx.session.ResultManager.CreateSolutionResult(solution)

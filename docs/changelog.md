@@ -11,6 +11,8 @@
 **Fixed**
 - NX's listing-window output in a result (Nastran's model check writes pages there) is a short
   `NX_NOTE` with its first 300 characters, no longer a long `NX_UPDATE_WARNING`.
+- `nx_run_fem_analysis` says why when Nastran stopped without results (for example not
+  enough free memory, with the size it asked for) instead of "result file not found".
 
 ## 1.6.0 (2026-12-25)
 
