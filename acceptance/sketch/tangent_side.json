@@ -1,0 +1,293 @@
+{
+ "covers": {
+  "nx_create_sketch_constraints": [
+   "tangent"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "save": "ls",
+   "intent": "A circle drawn tangent above a fixed line stays above it (centre y 2, not -2)",
+   "args": {
+    "placement": {
+     "principal": "xy"
+    },
+    "curves": [
+     {
+      "type": "line",
+      "start": [
+       -20,
+       0
+      ],
+      "end": [
+       20,
+       0
+      ]
+     },
+     {
+      "type": "circle",
+      "center": [
+       0,
+       2
+      ],
+      "radius": 2
+     }
+    ],
+    "constraints": [
+     {
+      "type": "fixed",
+      "curves": [
+       "$$0"
+      ]
+     },
+     {
+      "type": "tangent",
+      "curves": [
+       "$$0",
+       "$$1"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.constraints": {
+     "count": 2
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$ls.data.sketch.id"
+   },
+   "expect": {
+    "data.curves.1.center.1": {
+     "close": 2,
+     "tol": 1e-06
+    },
+    "data.curves.1.radius": {
+     "close": 2,
+     "tol": 1e-09
+    }
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$ls.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "save": "out",
+   "intent": "Two circles drawn touching outside stay outside: centre distance 5 + 3",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      0,
+      20
+     ]
+    },
+    "curves": [
+     {
+      "type": "circle",
+      "center": [
+       0,
+       0
+      ],
+      "radius": 5
+     },
+     {
+      "type": "circle",
+      "center": [
+       8,
+       0
+      ],
+      "radius": 3
+     }
+    ],
+    "constraints": [
+     {
+      "type": "fixed",
+      "curves": [
+       "$$0"
+      ]
+     },
+     {
+      "type": "tangent",
+      "curves": [
+       "$$0",
+       "$$1"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$out.data.sketch.id"
+   },
+   "expect": {
+    "data.curves.1.center.0": {
+     "close": 8,
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$out.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "save": "inn",
+   "intent": "A circle drawn touching inside stays inside: centre distance 10 - 3",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      0,
+      40
+     ]
+    },
+    "curves": [
+     {
+      "type": "circle",
+      "center": [
+       0,
+       0
+      ],
+      "radius": 10
+     },
+     {
+      "type": "circle",
+      "center": [
+       7,
+       0
+      ],
+      "radius": 3
+     }
+    ],
+    "constraints": [
+     {
+      "type": "fixed",
+      "curves": [
+       "$$0"
+      ]
+     },
+     {
+      "type": "tangent",
+      "curves": [
+       "$$0",
+       "$$1"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$inn.data.sketch.id"
+   },
+   "expect": {
+    "data.curves.1.center.0": {
+     "close": 7,
+     "tol": 1e-06
+    }
+   }
+  },
+  {
+   "call": "nx_finish_sketch",
+   "setup": true,
+   "args": {
+    "sketch": "$inn.data.sketch.id"
+   }
+  },
+  {
+   "call": "nx_create_sketch",
+   "save": "apart",
+   "intent": "A circle drawn apart from the line may be solved to either side (NX's choice): accepted",
+   "args": {
+    "placement": {
+     "principal": "xy",
+     "origin": [
+      0,
+      0,
+      60
+     ]
+    },
+    "curves": [
+     {
+      "type": "line",
+      "start": [
+       -20,
+       0
+      ],
+      "end": [
+       20,
+       0
+      ]
+     },
+     {
+      "type": "circle",
+      "center": [
+       0,
+       3
+      ],
+      "radius": 2
+     }
+    ],
+    "constraints": [
+     {
+      "type": "fixed",
+      "curves": [
+       "$$0"
+      ]
+     },
+     {
+      "type": "tangent",
+      "curves": [
+       "$$0",
+       "$$1"
+      ]
+     }
+    ],
+    "finish": true
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.constraints.1.residual": {
+     "close": 0,
+     "tol": 1e-06
+    }
+   }
+  }
+ ]
+}

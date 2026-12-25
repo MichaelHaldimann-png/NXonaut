@@ -340,6 +340,10 @@ class Sketch(BaseSketch):
     def CreateMidpointConstraint(self, a, b):
         return self._add(CT.Midpoint, a, b)
 
+    def CreateTangentConstraint(self, a, help_a, b, help_b):  # NX 2512: a help point each
+        assert help_a.Point is not None and help_b.Point is not None
+        return self._add(CT.Tangent, a, b)
+
     def CreatePointOnCurveConstraint(self, a, b, _help):
         return self._add(CT.PointOnCurve, a, b)
 
@@ -699,7 +703,9 @@ class FakeSketchNX(FakeNX):
             normal = [-d[1] / n, d[0] / n]
             p = xyz(c.CenterPoint)
             dist = normal[0] * (p[0] - s[0]) + normal[1] * (p[1] - s[1])
-            shift = math.copysign(c.Radius, dist) - dist
+            # NX may pick the other of the two solutions (live: a fillet turned over)
+            side = -1 if getattr(self, "tangent_flip", False) else 1
+            shift = side * math.copysign(c.Radius, dist) - dist
             c.CenterPoint = P([p[0] + normal[0] * shift, p[1] + normal[1] * shift, p[2]])
             ctype = CT.Tangent
         sketch.constraints.append(Constraint(ctype, [(a, "NotSet"), (c, "NotSet")], sketch))
