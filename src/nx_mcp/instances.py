@@ -171,8 +171,24 @@ def claim(pid: int | None = None, *, folder: Path | None = None) -> str:
 OWNER_FILE = "host-owner.json"
 
 
+REFUSED = "refused-"  # <workspace>/.nx-mcp/refused-<pid>: a refused NX's own files
+
+
 class StateTaken(RuntimeError):
     """Another running NX already uses this instance's state folder (:func:`hold_state`)."""
+
+    user_facing = True  # the startup app writes the message alone, no traceback
+
+
+def tidy_refused(root) -> None:
+    """Remove the ``refused-<pid>`` folders of refused NX that have ended."""
+    import shutil
+
+    with contextlib.suppress(OSError):
+        for folder in (Path(root) / ".nx-mcp").glob(f"{REFUSED}*"):
+            pid = folder.name[len(REFUSED) :]
+            if folder.is_dir() and pid.isdigit() and not alive(int(pid)):
+                shutil.rmtree(folder, ignore_errors=True)
 
 
 def hold_state(root, instance: str, pid: int | None = None) -> Path:
@@ -202,10 +218,12 @@ def hold_state(root, instance: str, pid: int | None = None) -> Path:
             _write(path, entry)  # ours already, or an ended NX's
             time.sleep(CLAIM_SETTLE)
             if (_read(path) or {}).get("pid") == pid:
+                tidy_refused(root)
                 return path
             continue  # another NX took it at the same moment: check again
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             json.dump(entry, out)
+        tidy_refused(root)
         return path
     raise StateTaken(f"Another NX took NX {instance}'s state folder in {root} at the same moment")
 
