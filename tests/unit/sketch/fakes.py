@@ -699,7 +699,9 @@ class FakeSketchNX(FakeNX):
             normal = [-d[1] / n, d[0] / n]
             p = xyz(c.CenterPoint)
             dist = normal[0] * (p[0] - s[0]) + normal[1] * (p[1] - s[1])
-            shift = math.copysign(c.Radius, dist) - dist
+            # NX may pick the other of the two solutions (live: a fillet turned over)
+            side = -1 if getattr(self, "tangent_flip", False) else 1
+            shift = side * math.copysign(c.Radius, dist) - dist
             c.CenterPoint = P([p[0] + normal[0] * shift, p[1] + normal[1] * shift, p[2]])
             ctype = CT.Tangent
         sketch.constraints.append(Constraint(ctype, [(a, "NotSet"), (c, "NotSet")], sketch))

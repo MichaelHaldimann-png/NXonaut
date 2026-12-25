@@ -96,6 +96,22 @@ def test_tangent_line_and_circle():
     assert pytest.approx(2) == circle.CenterPoint.Y
 
 
+def test_a_tangent_that_turns_the_arc_over_is_rolled_back():
+    """Live NX 2512: a tangent solved to the other solution moved a fillet centre from
+    (37.5, -21) to (37.5, -31); the sketch still solved and only a later chamfer failed."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    circle = nx.arc(sk, (0, 3, 0), 2, 0, 360)
+    nx.tangent_flip = True
+    bad = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
+    assert bad.error["code"] == "NX_CONSTRAINT_UNSATISFIED", bad.error
+    assert "turned an arc over" in bad.error["message"] and bad.error["field"] == "/constraints/0"
+    arc = bad.error["details"]["arcs"][0]
+    assert arc["center_before"][1] == pytest.approx(3) and arc["center_after"][1] < 0
+    assert bad.mutation_outcome == "rolled_back"
+
+
 def test_fixed_curve_uses_fully_fixed_and_point_fix_uses_the_vertex():
     nx = sketch_nx()
     sk = nx.sketch(active=True)
