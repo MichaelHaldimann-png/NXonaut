@@ -20,6 +20,8 @@
   and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
   The symbols of a view are placed together, so their leaders keep apart and do not cross.
   Acceptance: `drawing/undimensioned_sizes`.
+- `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
+  colours on the deformed body with NX's legend, isometric, white background (`picture`).
 
 **Fixed**
 - The design rules' DIN 509 table named too large undercuts for alternating load; it now
