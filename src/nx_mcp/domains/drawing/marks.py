@@ -17,11 +17,14 @@ from dataclasses import dataclass, field
 from nx_mcp.domains.drawing import placing
 from nx_mcp.domains.drawing.placing import CHAR, ViewPlan
 
+VALUE_HIGH = 7.9  # its value above the foot (middle of the text, NX 2512)
 FINISH_HEIGHT = 9.0  # of a surface symbol, foot to bar
 # A sheet with a decimal comma is an ISO one; a US part keeps its own standard.
 SYMBOL: dict[bool, dict] = {True: {"standard": "iso_21920"}, False: {}}
 STUB = 5.0  # the level piece of a leader beside its text
 END = 4.0  # an arrow keeps this from the end of its surface
+PASSES = 3
+MANY = 8  # marks of one view
 GRID = 4.0
 REACH = 60.0  # a mark stands no farther from its surface
 CLEAR = 2.0
@@ -140,7 +143,7 @@ def _marks(want, index, view, targets, comma) -> list[Mark]:
     if want.get("datum"):
         out.append(Mark("datum", index, view, "nx_create_gdt",
                         {"view": view, "kind": "view_datum_feature", "letter": want["datum"]},
-                        targets, 6.0, 6.0))  # fmt: skip
+                        targets, 7.0, 7.0))  # fmt: skip
     if want.get("ra") is not None:
         text = finish_text(want["ra"], comma)
         call = {"view": view, "symbol": "surface_finish", "roughness_ra": text, **SYMBOL[comma]}
@@ -234,6 +237,7 @@ class Placed:
     box: list[float]
     arrow: list[float]
     stub: list[float]  # where the leader leaves the text
+    cost: float = 0.0
 
 
 def _arrow(target: Target, stub: Sequence[float]) -> list[float]:
@@ -285,12 +289,12 @@ def _datum_spots(mark: Mark, used: Sequence[Placed]):
             for part in range(1, 12) if target.a != target.b else (6,):
                 f = part / 12
                 foot = [target.a[i] + f * (target.b[i] - target.a[i]) + r * way[i] for i in (0, 1)]
-                for far in range(8, int(REACH), 2):
+                for far in range(10, int(REACH), 2):
                     stub = [foot[i] + far * way[i] for i in (0, 1)]
-                    # NX draws the line to the side of the box: above or below the surface
-                    # the box starts at the line, else the triangle would stand askew.
-                    x = stub[0] if way[1] else stub[0] - w / 2 + way[0] * w / 2
-                    y = stub[1] - h / 2 + way[1] * h / 2
+                    # NX draws the line square to the surface and, above or below it, bends
+                    # it level into the box on the right (origin = foot + stub, NX 2512).
+                    x = stub[0] + STUB if way[1] else stub[0] - w / 2 + way[0] * w / 2
+                    y = stub[1] - h / 2
                     crowd = APART * 4 * sum(math.dist(foot, u.arrow) < APART for u in used)
                     # Beside the middle of a surface: its other symbols need room too.
                     yield far + crowd + 4 * min(f, 1 - f), x, y, target, foot, stub
@@ -309,6 +313,42 @@ def grown(placed: Placed, got: Sequence[float] | None) -> None:
             if more > 0:
                 placed.box[i] -= more
                 placed.box[i + 2] += more
+
+
+def _side(placed: Placed) -> list[float]:
+    """Where the level piece of a leader meets the text."""
+    box, stub = placed.box, placed.stub
+    return [box[0] if stub[0] < box[0] else box[2], stub[1]]
+
+
+def place_all(
+    marks: Sequence[Mark], outline: Sequence[float], edges: Sequence[tuple],
+    taken: Sequence[Sequence[float]], area: Sequence[float],
+) -> list[Placed | None]:  # fmt: skip
+    """The marks of one view, in the order that gives the tidiest sheet: each at its best
+    spot in turn, then each once more now that the others stand, since the first ones did
+    not know who comes."""
+    turns = [list(range(len(marks)))]
+    turns.append(turns[0][::-1])
+    for kind in ("frame", "finish"):
+        first = [i for i in turns[0] if marks[i].kind == kind]
+        turns.append(first + [i for i in turns[0] if i not in first])
+    best: tuple[float, list[Placed | None]] | None = None
+    if len(marks) > MANY:  # each turn takes its time
+        turns = turns[:2]
+    for turn in dict.fromkeys(map(tuple, turns)):
+        out: list[Placed | None] = [None] * len(marks)
+        for _ in range(PASSES):
+            before = [p and p.box for p in out]
+            for i in turn:
+                others = [p for j, p in enumerate(out) if p and j != i]
+                out[i] = place(marks[i], outline, edges, taken, others, area) or out[i]
+            if [p and p.box for p in out] == before:
+                break
+        total = sum(p.cost if p else 100 * REACH for p in out)
+        if best is None or total < best[0]:
+            best = (total, out)
+    return best[1] if best else []
 
 
 def place(
@@ -362,8 +402,9 @@ def place(
         cost += 4 * REACH * sum(placing.crosses(end, stub, _near(u.box)) for u in used)
         cost += 12.0 * sum(placing._cut(end, stub, a, b) for a, b in edges)
         cost += 60.0 * sum(placing._cut(end, stub, u.arrow, u.stub) for u in used)
+        cost += 60.0 * sum(placing._cut(end, stub, u.stub, _side(u)) for u in used)
         whole = _near([min(edge[0], stub[0], x), y, max(edge[0], stub[0], x + w), y + h])
         cost += 4 * REACH * sum(placing.crosses(u.arrow, u.stub, whole) for u in used)
         if best is None or cost < best[0]:
-            best = (cost, Placed(target, box, arrow, stub))
+            best = (cost, Placed(target, box, arrow, stub, cost))
     return best[1] if best else None

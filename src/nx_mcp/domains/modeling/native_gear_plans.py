@@ -229,10 +229,9 @@ def bevel_gear(prefix: str, p: dict) -> Plan:
     plan.put("cone_distance", "{module}*{teeth}*sqrt(1+{slope}^2)/(2*{slope})")
     plan.put("breadth", "{width}/{cone_distance}", "unitless")
     distance = plan["cone_distance"]
-    most = min(distance / 3, 10 * m)
-    if width > most * 1.0001:
-        raise Refused("width", f"width must be at most {most:.4g}: a third of the cone distance "
-                      f"{distance:.4g} and 10 modules")  # fmt: skip
+    if not distance / 4 <= width <= distance / 3:  # NX's own limits
+        raise Refused("width", f"width must be {distance / 4:.4g} to {distance / 3:.4g}: a quarter"
+                      f" to a third of the cone distance {distance:.4g}")  # fmt: skip
     cone = math.atan(plan["slope"])
 
     def at(along: float, up: float) -> tuple[float, float]:
@@ -293,6 +292,7 @@ def bevel_gear(prefix: str, p: dict) -> Plan:
         "The pitch cone's apex is at the origin and the large end below it: put the origins of "
         "both gears on one point and turn one by half a tooth"
     )
+    plan.notes.append("After an edit, width must still be 1/4 to 1/3 of the cone distance")
     _mate(plan, helix, p.get("hand"))
     return plan
 

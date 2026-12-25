@@ -3,10 +3,25 @@
 ## 1.6.0 (unreleased)
 
 **Added**
-- The drawing check names what the sheet leaves open from the part's own faces: bores, slot
-  ends and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
-  and the one-call drawing lists them in its report. Eyes split by slots get their diameter,
-  and leaders on one surface keep apart. Acceptance: `drawing/undimensioned_sizes`.
+- O-ring grooves, undercuts and T-slots in one call each. `nx_create_grooves` takes `o_ring`
+  with the ring's section (`cord`, `dynamic` for a sliding seal) and rounds the groove floor;
+  `nx_create_undercuts` finds the shoulder of a shaft or bore and cuts DIN 509 form E or F by
+  the diameter; `nx_create_t_slots` cuts one DIN 650 T-slot or a row through a body. Fully
+  constrained, every size a named expression; about 3 s a call on NX 2512. The T-slot sizes
+  were found complete in one published table only: compare them with the standard for
+  critical parts. Acceptance: `modeling/grooves_o_ring`, `modeling/undercuts`,
+  `modeling/t_slots`.
+- Mechanisms move as a whole: in `nx_run_motion_sweep` everything the assembly constraints
+  tie to a turning or sliding part follows, closed loops included, so a crank drives its
+  linkage through a full turn. Every step is watched for collisions between moving parts (with
+  the value they start at), and positions and angles come back without naming points first.
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slots,
+  chamfers and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
+  The symbols of a view are placed together, so their leaders keep apart and do not cross.
+  Acceptance: `drawing/undimensioned_sizes`.
+- `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
+  colours on the deformed body with NX's legend, isometric, white background (`picture`).
 - `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
   (SPZ to SPC) or bearing block in one call, as native features on fully constrained
   sketches. Every size is a named expression, so tooth count, module, bore or centre height
@@ -19,9 +34,13 @@
   features make the teeth, driven by the named expressions; bore, hub and edge breaks are
   added. The answer gives pitch, tip and root diameters, the centre or mounting distance and
   what the mating gear needs. Acceptance: `modeling/basic_part_helical_gear`,
-  `_internal_gear`, `_bevel_gear`, `_rack` (not yet run on live NX).
+  `_internal_gear`, `_bevel_gear`, `_rack`.
 
 **Fixed**
+- The design rules' DIN 509 table named too large undercuts for alternating load; it now
+  also lists the width and form F's depth.
+- `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one
+  of them leaves sideways.
 - `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
   property names, the solve manager and Nastran's output requests are the ones NX takes;
   node and element counts and where the peaks sit are read back. Pressure and gravity loads

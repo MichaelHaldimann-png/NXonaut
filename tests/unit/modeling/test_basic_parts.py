@@ -192,6 +192,7 @@ def test_known_sizes():
         ("internal_gear", {**RING, "outer_diameter": 126.0}, "outer_diameter"),
         ("internal_gear", {**RING, "hand": "left"}, "hand"),
         ("bevel_gear", {**BEVEL, "width": 20.0}, "width"),
+        ("bevel_gear", {**BEVEL, "width": 10.0}, "width"),
         ("bevel_gear", {**BEVEL, "bore": 31.0}, "bore"),
         ("bevel_gear", {**BEVEL, "shaft_angle": 170.0}, "shaft_angle"),
         ("rack", {**RACK, "height": 5.0}, "height"),
@@ -262,10 +263,13 @@ def build(monkeypatch):
     return call
 
 
-def _gears(nx):
+def _gears(nx, faces=100):
     """NX's gear tools, with the members NX 2512 has."""
     made = Feature("GEAR")
-    made.GetBodies = lambda: [Body("GEAR")]
+    wheel = Body("GEAR")
+    wheel.OwningPart = nx.part
+    wheel.GetFaces = lambda: [None] * faces
+    made.GetBodies = lambda: [wheel]
     kinds = NS(BooleanType=NS(Create="create"))
     nx.nx.GeometricUtilities = NS(BooleanOperation=kinds)
     hands = NS(RightHand="right", LeftHand="left")
@@ -338,6 +342,17 @@ def test_nx_gets_the_sizes_as_expressions(build):
     nx, _plan, ok = build(kind="bevel_gear", parameters={**BEVEL, "helix_angle": 20.0})
     made = next(b for b in nx.builders if b.kind == "BevelGearBuilder")
     assert (made.Type, made.ParameterType, made.HandednessOfHelix) == ("h", "mate", "right")
+
+
+def test_a_gear_nx_left_toothless_gets_a_nudged_helix(build, monkeypatch):
+    """NX 2512, live 2026-12-25: no teeth at exactly 20 degrees, and no error."""
+    plain = _gears
+    monkeypatch.setattr(sys.modules[__name__], "_gears", lambda nx: plain(nx, faces=6))
+    _nx, _plan, ok = build(kind="bevel_gear", parameters={**BEVEL, "helix_angle": 20.0})
+    edits = [a["formula"] for name, a in build.seen if name == "nx_set_expression"]
+    assert edits == ["20.01", "19.99"]  # the fake never grows teeth; NX's volume check decides
+    assert ok.data["expressions"]["bevel_helix_angle"] == 19.99
+    assert any("bevel_helix_angle is 19.99" in w["message"] for w in ok.warnings), ok.warnings
 
 
 def test_an_nx_without_gear_features_says_so(build, monkeypatch):

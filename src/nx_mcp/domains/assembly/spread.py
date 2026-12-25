@@ -11,8 +11,9 @@ offset it has in the exploded view:
    it sits on; then the next. A group (a shaft with its bearings) is taken apart in itself.
    The held part, or else the largest, stays.
 3. In the reverse order, the order of assembly, each one is put back at its offset: it goes
-   with the part it sits on, unless that went the other way, and on along its own way until it stands clear of everything
-   already there.
+   with the part it sits on (a plate under several with the one that went aside the least), unless that
+   went the other way, and on along its own way until it stands clear of everything already
+   there.
 
 Parts no direction frees (geometry that overlaps) move away from the middle and are named in
 ``Plan.loose``. Lengths are part units, coordinates the assembly's.
@@ -412,8 +413,13 @@ def _put_back(parting: _Parting, keys, held, units, spread: float) -> Plan:
         boxes = [_shifted(shapes[k].box, inner.offsets[k]) for k in unit.keys]
         seat, best = [0.0, 0.0, 0.0], (0, 0.0)
         own = _centre(_join(shapes[k].box for k in unit.keys))
-        for other in out.order:  # where it sits most firmly, then most in line
-            firm = max(parting.sits_on(k, other, unit.way) for k in unit.keys)
+        firmly = {o: max(parting.sits_on(k, o, unit.way) for k in unit.keys) for o in out.order}
+        flat = [o for o, firm in firmly.items() if firm == 2]
+        size = max(footprint(shapes[k].box) for k in unit.keys)
+        if len(flat) > 1 and size > max(footprint(shapes[o].box) for o in flat):
+            # A plate under several stays by the one that went aside the least.
+            firmly = {min(flat, key=lambda o: geom.norm(geom.cross(out.offsets[o], unit.way))): 2}
+        for other, firm in firmly.items():  # where it sits most firmly, then most in line
             aside = geom.norm(geom.cross(geom.sub(_centre(shapes[other].box), own), unit.way))
             if firm and (firm > best[0] or (firm == best[0] and -aside > best[1] + parting.tol)):
                 seat, best = out.offsets[other], (firm, -aside)

@@ -1,0 +1,320 @@
+{
+ "covers": {
+  "nx_create_undercuts": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "sa",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "direction": "x",
+    "diameter": 40,
+    "height": 20
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "s",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     20,
+     0,
+     0
+    ],
+    "direction": "x",
+    "diameter": 25,
+    "height": 60,
+    "combine": {
+     "operation": "unite",
+     "targets": [
+      "$sa.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "sf",
+   "args": {
+    "owner": "$s.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     50,
+     0,
+     12.5
+    ]
+   }
+  },
+  {
+   "call": "nx_create_undercuts",
+   "save": "u",
+   "args": {
+    "undercuts": [
+     {
+      "face": "$sf.data.items.0.id",
+      "name": "UF"
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.undercuts.0.standard": "DIN 509 - F 0.8 x 0.3",
+    "data.undercuts.0.end": "start",
+    "data.undercuts.0.shoulder_width": {
+     "close": 2.279,
+     "tol": 0.01
+    },
+    "data.volume_removed": {
+     "close": 60.211,
+     "tol": 0.05
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$u.data.undercuts.0.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "UF_f",
+    "value": "4"
+   },
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "bodies": [
+     "$u.data.bodies.0.id"
+    ]
+   },
+   "expect": {
+    "data.volume": {
+     "close": 54490.042,
+     "tol": 0.1
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "data.healthy": true
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "ea",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     0,
+     60,
+     0
+    ],
+    "direction": "x",
+    "diameter": 40,
+    "height": 20
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "e",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     20,
+     60,
+     0
+    ],
+    "direction": "x",
+    "diameter": 25,
+    "height": 60,
+    "combine": {
+     "operation": "unite",
+     "targets": [
+      "$ea.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "ef",
+   "args": {
+    "owner": "$e.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     50,
+     60,
+     12.5
+    ]
+   }
+  },
+  {
+   "call": "nx_create_undercuts",
+   "save": "v",
+   "args": {
+    "undercuts": [
+     {
+      "face": "$ef.data.items.0.id",
+      "form": "E",
+      "size": "0.8x0.3"
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.undercuts.0.standard": "DIN 509 - E 0.8 x 0.3",
+    "data.volume_removed": {
+     "close": 34.537,
+     "tol": 0.05
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$v.data.undercuts.0.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "shape": "block",
+    "origin": [
+     125,
+     -25,
+     0
+    ],
+    "length": 50,
+    "width": 50,
+    "height": 40
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "c",
+   "args": {
+    "shape": "cylinder",
+    "origin": [
+     150,
+     0,
+     10
+    ],
+    "diameter": 25,
+    "height": 30,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$b.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_find_geometry",
+   "setup": true,
+   "save": "cf",
+   "args": {
+    "owner": "$c.data.bodies.0.id",
+    "kind": "face",
+    "geometry_type": "cylinder",
+    "limit": 1,
+    "order": "nearest",
+    "near": [
+     162.5,
+     0,
+     25
+    ]
+   }
+  },
+  {
+   "call": "nx_create_undercuts",
+   "save": "w",
+   "args": {
+    "undercuts": [
+     {
+      "face": "$cf.data.items.0.id"
+     }
+    ]
+   },
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.undercuts.0.side": "bore",
+    "data.volume_removed": {
+     "close": 58.876,
+     "tol": 0.05
+    }
+   }
+  },
+  {
+   "call": "nx_get_sketch",
+   "args": {
+    "sketch": "$w.data.undercuts.0.sketch.id",
+    "include": [
+     "status"
+    ]
+   },
+   "expect": {
+    "data.status.fully_constrained": true
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "data.healthy": true
+   }
+  }
+ ]
+}

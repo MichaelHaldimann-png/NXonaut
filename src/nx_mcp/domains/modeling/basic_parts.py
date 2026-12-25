@@ -181,6 +181,20 @@ def _new_names(tx, plan, prefix) -> None:
              details={"existing": taken[:10]})  # fmt: skip
 
 
+def _teeth_there(tx, plan, done: list[dict]) -> None:
+    """Nudge the helix angle when NX left the teeth out (``native_gears.toothless``)."""
+    asked, teeth = plan["helix_angle"], plan.number.get("teeth")
+    for angle in (asked + native_gears.NUDGE, asked - native_gears.NUDGE):
+        if not native_gears.toothless(tx, done[-1], teeth):
+            return
+        name = plan.prefix + "helix_angle"
+        tx.run("nx_set_expression", {"name": name, "formula": f"{angle:.6g}"}, mode="recipe")
+        plan.number["helix_angle"] = angle
+        note = f"NX makes no teeth at a helix angle of {asked:g} degrees here; {name} is "
+        plan.notes[:] = [n for n in plan.notes if not n.startswith("NX makes no teeth")]
+        plan.notes.append(f"{note}{angle:g}. Give the mating gear the same angle")
+
+
 @tool(
     effect="model",
     label="Create basic part",
@@ -238,6 +252,8 @@ def nx_create_basic_part(
         tx.checkpoint(done=len(done), total=total)
         if step["tool"] == plans.NATIVE:
             done.append(native_gears.make(tx, **step["arguments"]))
+            if "helix_angle" in plan.number:
+                _teeth_there(tx, plan, done)
             continue
         done.append(tx.run(step["tool"], step["arguments"], prior=done, mode="recipe"))
         row = done[-1]["data"]

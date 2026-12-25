@@ -21,6 +21,16 @@ CHOICES: dict[str, tuple[str, dict[str, tuple[str, ...]]]] = {
 }  # fmt: skip
 
 
+NUDGE = 0.01  # degrees
+
+
+def toothless(tx, step: dict, teeth: float | None) -> bool:
+    """NX 2512 gives some helical bevel gears no teeth and reports no error (seen at exactly
+    20 degrees, 24 teeth; 19 and 20.01 are fine): only the blank's few faces are there."""
+    body = tx.resolve(step["data"]["bodies"][0]["id"], "body")
+    return teeth is not None and len(list(body.GetFaces())) < teeth
+
+
 def make(tx, feature: str, type: str, sizes: dict, choices: dict) -> dict:
     """Build one toothed body at the origin, about Z (a rack along X); a step's answer."""
     tools = getattr(tx.part.Features, "GCToolsFeatureCollection", None)

@@ -6,9 +6,9 @@ import random
 
 import pytest
 
-from nx_mcp.domains.assembly.placing import Geo, Link, gap, place
 from nx_mcp.kit import geom
 from nx_mcp.kit import pose as kpose
+from nx_mcp.kit.placing import Geo, Link, gap, place
 
 ORIGIN = ([0.0, 0.0, 0.0], kpose.identity())
 RX180 = kpose.axis_rotation([1, 0, 0], 180)
