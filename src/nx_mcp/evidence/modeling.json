@@ -8,6 +8,7 @@
       "scenario_sha256": "aacb0e515a57aeecf7d573f58a850fb869840f44c18a97ac68d8e7ff85ce6aac",
       "source_sha256": "304fb4bc3f537207e35265fe9c30279b2cbff2d787ef394e3bc2b08d14992227",
       "variants": [
+        "bevel_gear",
         "helical_gear",
         "internal_gear",
         "rack"
