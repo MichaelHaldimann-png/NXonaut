@@ -1,0 +1,110 @@
+{
+ "covers": {
+  "nx_create_basic_part": [
+   "bevel_gear"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "p",
+   "args": {
+    "kind": "bevel_gear",
+    "parameters": {
+     "module": 2,
+     "teeth": 24,
+     "mate_teeth": 36,
+     "width": 12,
+     "bore": 12
+    }
+   },
+   "intent": "Acceptance: bevel gear in one call",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 14127.6,
+     "tol": 565.1
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$p.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.min.2": {
+     "close": -38.552,
+     "tol": 0.01
+    }
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "bevel_teeth",
+    "formula": "30"
+   },
+   "intent": "Acceptance: one size changed, the part follows",
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "scope": "part"
+   },
+   "expect": {
+    "data.volume": {
+     "close": 22097.4,
+     "tol": 883.9
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "q",
+   "args": {
+    "kind": "bevel_gear",
+    "parameters": {
+     "module": 2,
+     "teeth": 24,
+     "mate_teeth": 36,
+     "width": 12,
+     "bore": 12,
+     "helix_angle": 20
+    },
+    "prefix": "slant_"
+   },
+   "intent": "Acceptance: helical bevel gear",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 14127.6,
+     "tol": 565.1
+    }
+   }
+  }
+ ]
+}

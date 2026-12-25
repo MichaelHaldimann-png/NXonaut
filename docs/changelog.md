@@ -30,6 +30,19 @@
   `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
 - `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
+- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
+  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
+  sketches. Every size is a named expression, so tooth count, module, bore or centre height
+  can be changed afterwards; chamfers and fillets are included and the answer names the fits
+  for the drawing. The finished solid is compared with the volume worked out beforehand.
+  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
+  Acceptance: `modeling/basic_part_*`.
+- `nx_create_basic_part` also builds helical gears, internal gears (straight or helical),
+  bevel gears (straight or helical, any shaft angle from 30 to 120 degrees) and racks. NX's own gear
+  features make the teeth, driven by the named expressions; bore, hub and edge breaks are
+  added. The answer gives pitch, tip and root diameters, the centre or mounting distance and
+  what the mating gear needs. Acceptance: `modeling/basic_part_helical_gear`,
+  `_internal_gear`, `_bevel_gear`, `_rack`.
 
 **Fixed**
 - `scripts/dev_python.py` runs with a FEM or SIM in front (it read the work part's bodies,
@@ -90,13 +103,6 @@ Download `nxonaut.mcpb` below, drag it into Claude Desktop (Settings, then Exten
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
-- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
-  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
-  sketches. Every size is a named expression, so tooth count, module, bore or centre height
-  can be changed afterwards; chamfers and fillets are included and the answer names the fits
-  for the drawing. The finished solid is compared with the volume worked out beforehand.
-  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
-  Acceptance: `modeling/basic_part_*`.
 - Keyways and circlip grooves in one call: `nx_create_grooves` takes the cylindrical face of
   a shaft or bore and picks the size from its diameter: parallel keys DIN 6885-1, retaining
   rings DIN 471 and DIN 472, or your own width and depth for any turned groove. Turned
