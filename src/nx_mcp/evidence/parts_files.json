@@ -75,6 +75,17 @@
       "variants": []
     }
   },
+  "nx_create_snapshot": {
+    "v2512": {
+      "checks": 21,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T15:33:53Z",
+      "scenario": "acceptance/parts_files/file_snapshots.json",
+      "scenario_sha256": "66f761403c1928fd94da98ef150f0fe3a5c624f188b70089008b3a3df2eb710e",
+      "source_sha256": "44365baa956d316f3246ea14b372398eb7a3e3144ca9052114712895c6bc1597",
+      "variants": []
+    }
+  },
   "nx_delete_file": {
     "v2406": {
       "checks": 21,
@@ -83,6 +94,15 @@
       "scenario": "acceptance/parts_files/delete_file.json",
       "scenario_sha256": "f185f03f55f2137ed436648014d37b029a64d16a1e9e1de66511509df4a6aee9",
       "source_sha256": "90bea504968454cefe240c2404f783197b5cb9e2f17968f06409195f3dfcb75b",
+      "variants": []
+    },
+    "v2512": {
+      "checks": 21,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T15:34:14Z",
+      "scenario": "acceptance/parts_files/delete_file.json",
+      "scenario_sha256": "f185f03f55f2137ed436648014d37b029a64d16a1e9e1de66511509df4a6aee9",
+      "source_sha256": "4a7938b3ac5b9ec8fb382c52298c3566864c08531faeb37f6cc5d661e31abb6b",
       "variants": []
     }
   },
@@ -229,6 +249,17 @@
       "variants": []
     }
   },
+  "nx_list_snapshots": {
+    "v2512": {
+      "checks": 21,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T15:33:53Z",
+      "scenario": "acceptance/parts_files/file_snapshots.json",
+      "scenario_sha256": "66f761403c1928fd94da98ef150f0fe3a5c624f188b70089008b3a3df2eb710e",
+      "source_sha256": "44365baa956d316f3246ea14b372398eb7a3e3144ca9052114712895c6bc1597",
+      "variants": []
+    }
+  },
   "nx_open_part": {
     "v2406": {
       "checks": 15,
@@ -237,6 +268,17 @@
       "scenario": "acceptance/parts_files/subfolder_components.json",
       "scenario_sha256": "60d99ff22f2725fc3ea27c24d9ce2e6d2bee826c56f3aa502ec72f141536681e",
       "source_sha256": "0bad66e0f56638cda23bdf97f632409572c772b87b5628486cc568f1a268d382",
+      "variants": []
+    }
+  },
+  "nx_restore_snapshot": {
+    "v2512": {
+      "checks": 21,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T15:33:53Z",
+      "scenario": "acceptance/parts_files/file_snapshots.json",
+      "scenario_sha256": "66f761403c1928fd94da98ef150f0fe3a5c624f188b70089008b3a3df2eb710e",
+      "source_sha256": "44365baa956d316f3246ea14b372398eb7a3e3144ca9052114712895c6bc1597",
       "variants": []
     }
   },
