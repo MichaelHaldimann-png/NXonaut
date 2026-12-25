@@ -4,7 +4,7 @@ NX-free. ``nx_edit_dimension(tolerance={"type": "fit", ...})`` lets NX compute t
 limits from its own tables and checks them against these: the standard tolerance
 grades IT5-IT11 and the fundamental deviations of ISO 286-1 for nominal sizes up to
 500 mm, holes D E F G H JS K M N P and shafts d e f g h js k m n p (K, M, N up to
-grade 8 and P up to grade 7, where the delta rule applies). Other classes are refused
+grade 8). Other classes are refused
 before NX. Deviations are in micrometres.
 """
 
@@ -43,13 +43,13 @@ SHAFT_LOWER = {
     "p": (6, 12, 15, 18, 22, 26, 32, 37, 43, 50, 56, 62, 68),
 }
 # Holes K-P with the delta rule: ES = -ei(shaft) + delta, delta = IT(n) - IT(n-1)
-# for sizes over 3 mm; delta = 0 up to 3 mm.
+# for sizes over 3 mm; delta = 0 up to 3 mm. P has no delta above grade 7: ISO 286-1 works out
+# P9 at 24 to 30 mm as -22/-74.
 HOLE_DELTA_MAX = {"K": 8, "M": 8, "N": 8, "P": 7}
 
 CLASS = re.compile(r"^(JS|js|[A-Za-z])(\d{1,2})$")
 CLASS_HINT = {
-    "hole": "Use a hole class D E F G H JS K M N P with grade 5-11 (K M N up to 8, P up to "
-    "7), e.g. H7",
+    "hole": "Use a hole class D E F G H JS K M N P with grade 5-11 (K M N up to 8), e.g. H7",
     "shaft": "Use a shaft class d e f g h js k m n p with grade 5-11, e.g. g6",
 }
 
@@ -82,7 +82,7 @@ def parse(text, role):
         return f"{letter}{grade}: deviation {letter} is not supported (use {sorted(known)})"
     if not GRADES[0] <= grade <= GRADES[1]:
         return f"{letter}{grade}: grades IT{GRADES[0]}-IT{GRADES[1]} are supported"
-    if role == "hole" and grade > HOLE_DELTA_MAX.get(letter, 99):
+    if role == "hole" and letter != "P" and grade > HOLE_DELTA_MAX.get(letter, 99):
         return f"{letter}{grade}: {letter} is supported up to grade {HOLE_DELTA_MAX[letter]}"
     return letter, grade
 
@@ -120,7 +120,7 @@ def hole(letter, grade, size_mm):
         ei = -SHAFT_UPPER[letter.lower()][r]
         return float(ei + it), float(ei)
     # ISO 286-1: delta applies only above 3 mm; up to 3 mm ES = -ei of the shaft.
-    delta = it - IT[grade - 1][r] if r > 0 else 0
+    delta = it - IT[grade - 1][r] if r > 0 and grade <= HOLE_DELTA_MAX[letter] else 0
     es = -SHAFT_LOWER[letter.lower()][r] + delta
     return float(es), float(es - it)
 

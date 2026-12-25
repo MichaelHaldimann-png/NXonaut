@@ -68,6 +68,9 @@ def test_baseline_and_chain_values():
         ("shaft", "n6", 50, 33, 17),
         ("shaft", "p6", 70, 51, 32),
         ("shaft", "e8", 50, -50, -89),
+        ("hole", "P9", 27, -22, -74),  # the worked example of ISO 286-1
+        ("hole", "P9", 8, -15, -51),
+        ("hole", "P7", 8, -9, -24),
         ("shaft", "d9", 50, -80, -142),
         ("shaft", "h11", 500, 0, -400),
     ],
@@ -81,7 +84,6 @@ def test_iso_286_deviations(role, text, size, upper, lower):
     [
         ("hole", "Z7", 16, "not supported"),
         ("hole", "K9", 16, "up to grade 8"),
-        ("hole", "P8", 16, "up to grade 7"),
         ("hole", "H12", 16, "IT5-IT11"),
         ("hole", "h7", 16, "upper-case"),
         ("shaft", "G6", 16, "lower-case"),
