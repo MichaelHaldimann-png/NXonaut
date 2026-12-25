@@ -2,6 +2,10 @@
 
 ## 1.6.0 (unreleased)
 
+**Added**
+- `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
+  colours on the deformed body with NX's legend, isometric, white background (`picture`).
+
 **Fixed**
 - `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
   property names, the solve manager and Nastran's output requests are the ones NX takes;

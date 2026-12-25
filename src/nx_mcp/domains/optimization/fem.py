@@ -54,6 +54,12 @@ NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; confirmed on live NX
   Location" 1: ``STRESS(...,CORNER)``) and read from the element-nodal result type: at the
   centres a coarse automatic mesh read 28 instead of 60 MPa at a clamped root. NX's
   automatic element size is capped at half the body's smallest extent.
+- Picture ``<sim>_stress.png``: ``Session.Post.CreatePostviewForResult(0, result, False,
+  parameters)`` (von Mises), ``CreateDeformationParameters`` (``Scale`` 10, model
+  relative), ``PostviewSetLegend(view, True, PostLegend.Detailed)``, isometric fit at
+  0.72 of the scale centred on the body, ``ImageExportBuilder`` with
+  ``SetCustomBackgroundColor`` (the property does not exist on 2512), then
+  ``PostviewDelete``. A failed picture is a note; the numbers stand.
 """
 
 from __future__ import annotations
@@ -99,6 +105,10 @@ DESCRIPTORS = {
     "gravity": ("gravity", "Gravity", "gravityLoad"),
 }
 STRESS_LOCATION, CORNER = "Stress - Location", 1  # output request: STRESS(...,CORNER)
+PICTURE = (1920, 1080)  # px of the stress picture
+DEFORMATION = 10.0  # % of the model size the picture's deformation is drawn at
+FRAME = 0.72  # of the fitted view scale: room for NX's result header and legend
+SHIFT = (-0.09, 0.04)  # view origin from the body's centre, in body sizes (view x, y)
 READY = frozenset({"fixed", "pinned", "force"})  # names NX 2512 takes (module notes)
 # Property names: the candidates first, then any listed property whose name holds a key
 # word (``BasePropertyTable.GetPropertyCount`` / ``GetPropertyNameByIndex``).
@@ -158,6 +168,7 @@ class FemData(TypedDict):
     displacement_at: list[float] | None
     safety_factor: float | None
     conditions: list[Condition]
+    picture: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -523,22 +534,29 @@ def _solve(tx, solution) -> None:
         )
 
 
-def _peak(tx, sim, result, quantity, component, unit_name):
-    """(max, location) of ``quantity``'s ``component`` in the first load case."""
+def _result_type(tx, result, quantity):
+    """The first load case's result type of ``quantity``: element-nodal (corner) values
+    before element centres when NX has both; None when Nastran wrote none."""
     cae = _cae(tx)
-    manager = tx.session.ResultManager
     types = []
     with contextlib.suppress(Exception):
         case = list(result.GetLoadcases() or [])[0]
         iteration = list(case.GetIterations() or [])[0]
         types = [t for t in list(iteration.GetResultTypes() or [])
                  if getattr(t, "Quantity", None) == quantity]  # fmt: skip
-    if not types:
-        return None, None
     corners = [t for t in types if getattr(t, "Location", None) == cae.Result.Location.ElementNodal]
-    types = corners or types  # corner stresses, never the element centres when NX has both
+    return (corners or types or [None])[0]
+
+
+def _peak(tx, sim, result, quantity, component, unit_name):
+    """(max, location) of ``quantity``'s ``component`` in the first load case."""
+    cae = _cae(tx)
+    manager = tx.session.ResultManager
+    kind = _result_type(tx, result, quantity)
+    if kind is None:
+        return None, None
     parameters = manager.CreateResultParameters()
-    parameters.SetGenericResultType(types[0])
+    parameters.SetGenericResultType(kind)
     parameters.SetResultComponent(component)
     with contextlib.suppress(Exception):
         parameters.SetUnit(_unit_named(sim, unit_name))
@@ -556,6 +574,68 @@ def _peak(tx, sim, result, quantity, component, unit_name):
         points = list(result.AskNodeCoordinates(nodes))
         where = [sum(float(getattr(p, a)) for p in points) / len(points) for a in "XYZ"]
     return float(high), where
+
+
+def _picture(tx, sim, result, png: Path, box) -> None:
+    """A PNG of the von Mises colours on the deformed body (10 % of the model size), with
+    NX's legend, isometric, white background (module notes)."""
+    cae = _cae(tx)
+    post = tx.session.Post
+    manager = tx.session.ResultManager
+    parameters = manager.CreateResultParameters()
+    parameters.SetGenericResultType(_result_type(tx, result, cae.Result.Quantity.Stress))
+    parameters.SetResultComponent(cae.Result.Component.VonMises)
+    view = post.CreatePostviewForResult(0, result, False, parameters)
+    try:
+        moved = _result_type(tx, result, cae.Result.Quantity.Displacement)
+        with contextlib.suppress(Exception):  # no deformation: the colours alone
+            deform = manager.CreateDeformationParameters()
+            deform.GenericType = moved
+            deform.Component = cae.Result.Component.Magnitude
+            deform.DeformationType = cae.Result.DeformationScale.Model
+            deform.Scale = DEFORMATION
+            post.PostviewSetDeformation(view, deform)
+            post.PostviewSetDeformed(view, True)
+        with contextlib.suppress(Exception):
+            post.PostviewSetLegend(view, True, cae.PostLegend.Detailed)
+        post.PostviewUpdate(view)
+        _frame(tx, sim, box)
+        builder = sim.Views.CreateImageExportBuilder()
+        try:
+            builder.FileName = str(png)
+            builder.FileFormat = builder.FileFormats.Png
+            builder.DeviceWidth, builder.DeviceHeight = PICTURE
+            builder.BackgroundOption = builder.BackgroundOptions.CustomColor
+            builder.SetCustomBackgroundColor([1.0, 1.0, 1.0])
+            builder.Commit()
+        finally:
+            with contextlib.suppress(Exception):
+                builder.Destroy()
+    finally:
+        with contextlib.suppress(Exception):
+            post.PostviewDelete(view)
+
+
+def _frame(tx, sim, box) -> None:
+    """Isometric, fitted, then smaller and the body moved right and down: ``Fit`` alone
+    puts it under NX's result header and beside the legend (as proven on NX 2512)."""
+    nx = tx.nx
+    view = sim.ModelingViews.WorkView
+    view.Orient(nx.View.Canned.Isometric, nx.View.ScaleAdjustment.Fit)
+    with contextlib.suppress(Exception):
+        view.SetScale(float(view.Scale) * FRAME)
+    if box is None:
+        return
+    with contextlib.suppress(Exception):
+        low, high = box
+        centre = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
+        size = max(b - a for a, b in zip(low, high, strict=True))
+        dx, dy = SHIFT[0] * size, SHIFT[1] * size  # in the view plane
+        m = view.Matrix
+        x, y = (m.Xx, m.Xy, m.Xz), (m.Yx, m.Yy, m.Yz)
+        view.SetOrigin(
+            nx.Point3d(*(c + a * dx + b * dy for c, a, b in zip(centre, x, y, strict=True)))
+        )
 
 
 def _unload(tx, part) -> None:
@@ -613,8 +693,8 @@ def nx_run_fem_analysis(
     path: Annotated[str, PathTo("new", ".sim"), Doc("Default fem/<part>/")] | None = None,
 ) -> FemData:
     """Linear static FEM of one solid body with Simcenter NX Nastran (SOL 101), meshed and solved.
-    Makes FEM and SIM files (tet mesh), applies supports and loads, solves; returns max von
-    Mises (MPa), max displacement and safety factor vs yield. The body needs a material
+    Makes FEM and SIM files, applies supports and loads, solves; returns max von Mises
+    (MPa), max displacement, safety factor vs yield and a stress PNG. The body needs a material
     (nx_set_material); its part is not changed. NX is blocked while Nastran runs."""
     with tx.checks():
         master = tx.part
@@ -643,10 +723,10 @@ def nx_run_fem_analysis(
         licenses.require(tx, LICENSES, "Simcenter FEM is not licensed on this NX seat",
                          hint=LICENSE_HINT)  # fmt: skip
         size_mm = None if element_size is None else float(element_size) * units.MM_PER[unit]
-        thinnest = None
+        thinnest = box = None
         with contextlib.suppress(Exception):  # no box: NX's automatic size as it is
-            low, high = measure.bounds(tx, solid)
-            thinnest = min(b - a for a, b in zip(low, high, strict=True)) * units.MM_PER[unit]
+            box = measure.bounds(tx, solid)
+            thinnest = min(b - a for a, b in zip(*box, strict=True)) * units.MM_PER[unit]
     started = time.monotonic()
     session_parts = tx.session.Parts
     display, work = session_parts.Display, session_parts.Work
@@ -724,6 +804,14 @@ def nx_run_fem_analysis(
             fail("NX_INCOMPLETE_RESULT", "Nastran wrote no stress or displacement result",
                  hint="Open the SIM in NX and check the solution's output requests")  # fmt: skip
         _save(tx, sim)
+        png = sim_path.with_name(sim_path.stem + "_stress.png")
+        picture = None
+        try:
+            with native(default="NX_CAPTURE_FAILED"):
+                _picture(tx, sim, result, png, box)
+            picture = png if png.is_file() else None
+        except Exception as error:  # noqa: BLE001 - the numbers stand without the picture
+            tx.warn("NX_NOTE", f"No stress picture: {error}")
     except BaseException:
         if display is not None:
             with contextlib.suppress(Exception):
@@ -759,6 +847,7 @@ def nx_run_fem_analysis(
         "displacement_at": None if moved_at is None else [v * scale for v in moved_at],
         "safety_factor": _factor(yielding, stress),
         "conditions": descriptors,
+        "picture": None if picture is None else _relative(picture, root),
     }
 
 

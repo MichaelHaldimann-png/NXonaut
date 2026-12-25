@@ -3211,7 +3211,7 @@ List the work part's topology optimization studies, or describe one. Rows: desig
 
 **Run FEM analysis (Nastran)** · effect `file` · NX 2406: untested (refused in production)
 
-Linear static FEM of one solid body with Simcenter NX Nastran (SOL 101), meshed and solved. Makes FEM and SIM files (tet mesh), applies supports and loads, solves; returns max von Mises (MPa), max displacement and safety factor vs yield. The body needs a material (nx_set_material); its part is not changed. NX is blocked while Nastran runs.
+Linear static FEM of one solid body with Simcenter NX Nastran (SOL 101), meshed and solved. Makes FEM and SIM files, applies supports and loads, solves; returns max von Mises (MPa), max displacement, safety factor vs yield and a stress PNG. The body needs a material (nx_set_material); its part is not changed. NX is blocked while Nastran runs.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
