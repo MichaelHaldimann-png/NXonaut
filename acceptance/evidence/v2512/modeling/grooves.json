@@ -9,9 +9,9 @@
   "nx_version": "v2512",
   "nx_build": "2512.6002",
   "sources": {
-    "nx_create_grooves": "60b1267133d5161fe5a3fccb6f48ab2bca36cde581fb06e98f6b812cb3cae7e7"
+    "nx_create_grooves": "b5d6b9124edd496a870b4fbd5a77e40855bfc53db8a77a64e08fd7cb194d3ea2"
   },
-  "recorded": "2026-12-24T15:10:12Z",
+  "recorded": "2026-12-25T10:47:16Z",
   "passed": true,
   "checks": 25,
   "failed_checks": 0,
