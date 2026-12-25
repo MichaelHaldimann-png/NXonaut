@@ -225,6 +225,71 @@ def _line_distance(a, b, p):
     return abs(geom.cross2(d, geom.sub(p, a))) / geom.norm(d)
 
 
+TANGENT_DRAWN = 1e-3  # a gap below this share of the radius counts as drawn tangent
+
+
+def _tangent_side(tx, sk, objs):
+    """Which of its two tangent solutions an arc drawn tangent already sits in, or None:
+    for a line and an arc the side of the line the centre lies on (+1/-1); for two arcs
+    whether they touch outside (+1) or one inside the other (-1). With ``"centers"``, the
+    centres. Only for curves drawn tangent (live: a fillet placed right turned over); a
+    curve drawn apart may be solved to either side, as NX chooses (accepted, as before)."""
+    try:
+        gap, _tol = _residual(tx, sk, "tangent", objs)
+    except Exception:  # a pair the residual cannot measure: nothing to keep
+        return None
+    a, b = objs["curves"]
+    radii = [float(c.Radius) for c in (a, b) if ksketch.curve_kind(tx, c) in ("arc", "circle")]
+    if not radii or gap > TANGENT_DRAWN * max(1.0, *radii):
+        return None
+    kinds = (ksketch.curve_kind(tx, a), ksketch.curve_kind(tx, b))
+    if "line" in kinds:
+        line, arc = (a, b) if kinds[0] == "line" else (b, a)
+        if ksketch.curve_kind(tx, arc) not in ("arc", "circle"):
+            return None
+        s, e = _local(tx, sk, line, "start"), _local(tx, sk, line, "end")
+        c = _local(tx, sk, arc, "center")
+        side = geom.cross2(geom.sub(e, s), geom.sub(c, s))
+        tol = geom.tol(s, e, c) * 10 * geom.norm(geom.sub(e, s))
+        if abs(side) <= tol:  # the centre on the line: no side to keep
+            return None
+        return {"side": 1 if side > 0 else -1, "centers": [(arc, c)]}
+    ca, cb = _local(tx, sk, a, "center"), _local(tx, sk, b, "center")
+    ra, rb, d = float(a.Radius), float(b.Radius), geom.dist(ca, cb)
+    outside = abs(d - (ra + rb)) <= abs(d - abs(ra - rb))
+    return {"side": 1 if outside else -1, "centers": [(a, ca), (b, cb)]}
+
+
+def _refuse_turned_arc(tx, sk, objs, before, field) -> None:
+    """A tangent that NX solved to the other solution: the arc turned over to the other
+    side of the line (or from touching outside to inside). Seen live, NX 2512: a fillet
+    arc's centre jumped from (37.5, -21) to (37.5, -31); the sketch still solved, so the
+    outline was silently wrong and only a later chamfer failed."""
+    after = _tangent_side(tx, sk, objs)
+    if after is None or after["side"] == before["side"]:
+        return
+    moved = [
+        {"curve": tx.ref(arc, "curve")["id"], "center_before": c,
+         "center_after": _local(tx, sk, arc, "center"), "radius": float(arc.Radius)}
+        for arc, c in before["centers"]
+    ]  # fmt: skip
+    most = max(moved, key=lambda m: geom.dist(m["center_before"], m["center_after"]))
+    fail(
+        "NX_CONSTRAINT_UNSATISFIED",
+        "The tangent turned an arc over to its other tangent solution (centre "
+        f"{_fmt(most['center_before'])} -> {_fmt(most['center_after'])}); rolled back",
+        field=field,
+        hint="Draw the arc already touching on the side you want (its centre where it should "
+        "end up), then add the tangent; or leave the tangent out where the drawn ends "
+        "already meet tangentially",
+        details={"arcs": moved},
+    )
+
+
+def _fmt(p) -> str:
+    return "(" + ", ".join(f"{v:.4g}" for v in p[:2]) + ")"
+
+
 def _foot(tx, sk, curve, p):
     """Closest point to ``p`` on the (extended) line or the circle of ``curve``, and the gap."""
     if ksketch.curve_kind(tx, curve) == "line":
@@ -498,7 +563,10 @@ def _create_and_drag(tx, sk, kind, objs, field=None):
 # a solve of their own: live NX 2512, a fastener profile drew 27 to 45 such items at
 # 0.7-0.9 s each, most of it the drag builder and two updates per item. One update after
 # the loop solves them all; every item's residual is still checked after it.
-HELD_AS_DRAWN = ("horizontal", "vertical", "point_on_curve")
+HELD_AS_DRAWN = ("horizontal", "vertical", "point_on_curve", "tangent")
+# A tangent drawn so: created directly (CreateTangentConstraint), so NX's relation builder
+# does not re-solve it, which live (NX 2512) moved a circle drawn touching inside a fixed
+# circle to the outside.
 
 
 def _create_held(tx, sk, kind, objs, field=None):
@@ -510,6 +578,14 @@ def _create_held(tx, sk, kind, objs, field=None):
         )
         with _refusal(kind + " constraint", field):
             create(ksketch.constraint_geometry(tx, objs["curves"][0]))
+        return
+    if kind == "tangent":
+        a, b = objs["curves"]
+        help_ = undo.tangent_help(tx, a, b)  # NX 2512: (geom1, help1, geom2, help2)
+        with _refusal("tangent constraint", field):
+            s.CreateTangentConstraint(
+                ksketch.constraint_geometry(tx, a), help_, ksketch.constraint_geometry(tx, b), help_
+            )
         return
     (src, which), target = objs["points"][0], objs["curves"][0]
     help_ = tx.nx.Sketch.ConstraintGeometryHelp()
@@ -756,6 +832,7 @@ def nx_create_sketch_constraints(
         rows: list[AppliedConstraint] = []
         touched: list = []
         deferred = False
+        sides: list[tuple] = []  # tangents drawn so: the side they must keep
         for i, item in enumerate(items):
             tx.checkpoint(done=i, total=len(items))
             field, kind = f"/constraints/{i}", item["type"]
@@ -772,6 +849,7 @@ def nx_create_sketch_constraints(
                 continue
             _refuse_collapse(tx, sk, kind, objs, field)
             _refuse_second_end_tangent(tx, sk, kind, objs, field)
+            side = _tangent_side(tx, sk, objs) if kind == "tangent" else None
             known = {int(c.Tag) for c in ksketch.constraints(tx, sk)}
             quick = kind in HELD_AS_DRAWN and _holds(tx, sk, kind, objs)
             deferred = deferred or quick
@@ -796,6 +874,9 @@ def nx_create_sketch_constraints(
                     field=field,
                     details={"residual": residual, "drag_status": row.get("drag_status")},
                 )
+            if side is not None:
+                _refuse_turned_arc(tx, sk, objs, side, field)
+                sides.append((objs, side, field))
             row["constraints"] = [tx.ref(c, "sketch_constraint") for c in created]
             row["residual"] = residual
             applied.append((kind, objs, field))
@@ -806,6 +887,8 @@ def nx_create_sketch_constraints(
         if deferred:  # one solve for the constraints the drawing already met
             with native(default="NX_UPDATE_FAILED"):
                 ksketch.update(tx, sk.sketch)
+        for objs, side, field in sides:  # the one solve must not turn one over either
+            _refuse_turned_arc(tx, sk, objs, side, field)
         for kind, objs, field in applied:  # later constraints must not break earlier ones
             residual, tol = _residual(tx, sk, kind, objs)
             if not residual <= tol:

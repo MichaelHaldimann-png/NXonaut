@@ -13,6 +13,12 @@
 ### Fixed
 
 - A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
+- A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
+  turned over to the other side of the line, or from touching outside to inside) is rolled
+  back with the centre it had and the one NX moved it to. Live, a fillet centre jumped from
+  (37.5, -21) to (37.5, -31) and the sketch still solved. A tangent the drawing already
+  meets is created directly, without NX's relation builder, so it keeps the drawn side.
+  Acceptance: `sketch/tangent_side`.
 
 ## 1.6.0 (2026-12-25)
 

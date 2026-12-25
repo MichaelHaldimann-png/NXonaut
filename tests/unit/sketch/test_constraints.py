@@ -96,6 +96,52 @@ def test_tangent_line_and_circle():
     assert pytest.approx(2) == circle.CenterPoint.Y
 
 
+def test_a_tangent_drawn_so_is_created_without_the_relation_builder():
+    """Live NX 2512: the relation builder moved a circle drawn touching inside a fixed
+    circle to the outside; a tangent the drawing meets is created directly."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    circle = nx.arc(sk, (0, 2, 0), 2, 0, 360)
+    ok = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
+    assert ok.ok, ok
+    assert not [b for b in nx.builders if b.kind == "SketchMakeTangentBuilder"]
+    assert [c.ConstraintType for c in sk.constraints] == [CT.Tangent]
+    assert pytest.approx(2) == circle.CenterPoint.Y
+
+
+def test_a_tangent_that_turns_the_arc_over_is_rolled_back(monkeypatch):
+    """Live NX 2512: a tangent solved to the other solution moved a fillet centre from
+    (37.5, -21) to (37.5, -31); the sketch still solved and only a later chamfer failed."""
+    from nx_mcp.domains.sketch import constraints as mod
+
+    monkeypatch.setattr(mod, "HELD_AS_DRAWN", ("horizontal", "vertical", "point_on_curve"))
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    circle = nx.arc(sk, (0, 2, 0), 2, 0, 360)  # drawn tangent, above the line
+    nx.tangent_flip = True
+    bad = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
+    assert bad.error["code"] == "NX_CONSTRAINT_UNSATISFIED", bad.error
+    assert "turned an arc over" in bad.error["message"] and bad.error["field"] == "/constraints/0"
+    arc = bad.error["details"]["arcs"][0]
+    assert arc["center_before"][1] == pytest.approx(2) and arc["center_after"][1] < 0
+    assert bad.mutation_outcome == "rolled_back"
+
+
+def test_a_circle_drawn_apart_may_be_solved_to_either_side():
+    """Live NX 2512 (sketch_constraints step 4): a circle drawn 1 mm off the line is put
+    on the other side by NX; that is NX's choice for an untangent drawing, accepted."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    circle = nx.arc(sk, (0, 3, 0), 2, 0, 360)
+    nx.tangent_flip = True
+    ok = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
+    assert ok.ok, ok
+    assert pytest.approx(-2) == circle.CenterPoint.Y
+
+
 def test_fixed_curve_uses_fully_fixed_and_point_fix_uses_the_vertex():
     nx = sketch_nx()
     sk = nx.sketch(active=True)
@@ -559,3 +605,23 @@ def test_a_second_tangent_on_a_slot_end_is_refused_before_nx():
     second = _constrain(nx, sk, {"type": "tangent", "curves": [top, right]})
     assert second.error["code"] == "NX_SKETCH_OVERCONSTRAINED", second
     assert second.mutation_outcome == "rolled_back" and "Update Sketch" in second.error["message"]
+
+
+def test_tangent_help_points_lie_where_the_curves_touch():
+    """NX 2512 wants CreateTangentConstraint(geom1, help1, geom2, help2): the help point is
+    the touching point, also for a circle touching inside a larger one."""
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.domains.sketch import undo
+
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    tx = NS(nx=nx.nx, session=nx.session, part=nx.part)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    above = nx.arc(sk, (3, 2, 0), 2, 0, 360)
+    big = nx.arc(sk, (0, 50, 0), 10, 0, 360)
+    inner = nx.arc(sk, (7, 50, 0), 3, 0, 360)
+    p = undo.tangent_help(tx, above, line).Point
+    assert pytest.approx((3, 0)) == (p.X, p.Y)
+    p = undo.tangent_help(tx, inner, big).Point
+    assert pytest.approx((10, 50)) == (p.X, p.Y)

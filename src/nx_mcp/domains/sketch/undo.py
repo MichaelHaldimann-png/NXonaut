@@ -313,6 +313,32 @@ def _set_back(tx, e, curve, old: dict) -> None:
         ksketch.set_construction(tx, [curve], bool(old["construction"]))
 
 
+def tangent_help(tx, a, b):
+    """NX's help point for ``CreateTangentConstraint(a, help, b, help)`` (NX 2512 wants
+    one per curve): where the two touch, on the line or the larger circle nearest to the
+    other one's centre (inside a circle that is the near side, outside too)."""
+    big, small = a, b
+    if ksketch.curve_kind(tx, b) == "line" or (
+        ksketch.curve_kind(tx, a) != "line" and float(b.Radius) > float(a.Radius)
+    ):
+        big, small = b, a
+    c = ksketch.point(tx, small, "center")
+    if ksketch.curve_kind(tx, big) == "line":
+        s, e = ksketch.point(tx, big, "start"), ksketch.point(tx, big, "end")
+        d = geom.sub(e, s)
+        touch = geom.add(s, geom.scale(d, geom.dot(geom.sub(c, s), d) / geom.dot(d, d)))
+    else:
+        o = ksketch.point(tx, big, "center")
+        u = geom.sub(c, o)
+        n = geom.norm(u)
+        touch = geom.add(o, geom.scale(u, float(big.Radius) / n)) if n > 0 else c
+    help_ = tx.nx.Sketch.ConstraintGeometryHelp()
+    help_.Type = tx.nx.Sketch.ConstraintGeometryHelpType.Point
+    help_.Point = tx.nx.Point3d(*(float(v) for v in touch))
+    help_.Parameter = 0.0
+    return help_
+
+
 def _recreate(tx, e, row) -> None:
     s, nx = e.sketch, tx.nx
     geometry = []
@@ -329,6 +355,9 @@ def _recreate(tx, e, row) -> None:
             help_.Point = nx.Point3d(*ksketch.point(tx, point[0], point[1] or "start"))
             help_.Parameter = 0.0
             method(*parts, help_)
+        elif row["type"] == "tangent":
+            help_ = tangent_help(tx, geometry[0][0], geometry[1][0])
+            method(parts[0], help_, parts[1], help_)
         else:
             method(*parts)
 
