@@ -572,7 +572,7 @@ def _constraint_note(tx, sk) -> dict:
     if not ksketch.geometry(sk):
         return {}
     try:
-        state = common.status(tx, sk, dof=False)
+        state = common.status(tx, sk, dof=False, reuse=True)  # known after a dimension step
     except Exception:  # noqa: BLE001 - the note is advice, the finish goes on
         return {}
     row: dict = {"fully_constrained": state["fully_constrained"]}

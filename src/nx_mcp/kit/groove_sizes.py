@@ -204,6 +204,7 @@ def undercut_size(r: float, t1: float) -> Undercut | None:
 # -- T-slots DIN 650 / ISO 299 -------------------------------------------------------------
 
 # slot width a: head width b, head height c, depth h (least values), greatest h, bolt
+# Found complete in one published table only (2026-12-24), not compared with the standard.
 T_SLOTS: dict[float, tuple[float, float, float, float, str]] = {
     5: (10, 3.5, 8, 10, "M4"), 6: (11, 5, 11, 13, "M5"), 8: (14.5, 7, 15, 18, "M6"),
     10: (16, 7, 17, 21, "M8"), 12: (19, 8, 20, 25, "M10"), 14: (23, 9, 23, 28, "M12"),

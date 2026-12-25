@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from nx_mcp.core.errors import NXError, fail, listed_names, nearest
+from nx_mcp.core.tx import CAE_SUFFIXES, is_cae
 from nx_mcp.core.types import REF_PATTERN, expand_kinds
 from nx_mcp.core.validate import get_at, pointer
 
@@ -330,7 +331,7 @@ def part_from_text(services, text: str, field: str = "/part"):
                     f"(e.g. {EXAMPLE}) or p:N from nx_list_parts"
                 )
             raise
-    name = text if text.casefold().endswith(".prt") else text + ".prt"
+    name = text if text.casefold().endswith((".prt", *CAE_SUFFIXES)) else text + ".prt"
     on_disk = False
     if re.search(r"[/\\:]", text):  # a path: inside the workspace only, never by stem
         try:
@@ -558,6 +559,15 @@ def resolve(spec, checked, services, *, part: str | None = None, parent=None) ->
             chosen = mine[0]  # the engineer's work part: the agent's only part (as _fallback)
         return _target(services, chosen, "any", count, "/part" if part is not None else None)
     explicit = part_from_text(services, part) if part is not None else None
+    if is_cae(explicit):
+        fail(
+            "NX_WRONG_PART_CONTEXT",
+            f"/part names {file_name(explicit)}, a Simcenter FEM/SIM file; "
+            f"{spec.name} needs a .prt",
+            field="/part",
+            hint=f"Pass a .prt: {_names(_models(loaded)) or 'nx_list_parts lists them'}",
+            details={"part": rows(services, [explicit])[0]},
+        )
     if explicit is not None and getattr(spec.target_resolver, "yields_to_part", False):
         return _target(services, explicit, "part", count, "/part")  # batch: part wins
     if policy == "resolver" and spec.target_resolver is not None:
@@ -729,15 +739,20 @@ def _into_assembly(spec) -> bool:
     )
 
 
+def _models(loaded: list) -> list:
+    """The loaded parts a modelling call can act on: no Simcenter ``.fem``/``.sim``."""
+    return [p for p in loaded if not is_cae(p)]
+
+
 def _fallback(spec, services, loaded: list, parent) -> Target | None:
     count = len(loaded)
     if parent is not None and parent.part is not None:
         return Target(
             parent.part, parent.key, parent.file, parent.file_key, "parent", count, parent.field
         )
-    mine = agent_parts(services, loaded)
+    mine = agent_parts(services, _models(loaded))  # a FEM or SIM is never a modelling target
     work = services.work_part()
-    if len(mine) == 1 and work is not None and not counts(services, work):
+    if len(mine) == 1 and work is not None and (is_cae(work) or not counts(services, work)):
         # the engineer tab guard keeps the engineer's part displayed and work: the
         # agent's only part is still its target (gate 4s switches to it)
         return _target(services, mine[0], "only", count)

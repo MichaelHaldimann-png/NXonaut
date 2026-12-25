@@ -623,6 +623,12 @@ class Tx:
         part = self._services.work_part()
         if part is None:
             fail("NX_NO_WORK_PART", "No work part is open", hint="Open a part with nx_open_part")
+        if is_cae(part):
+            fail(
+                "NX_WRONG_PART_CONTEXT",
+                f"The work part {_file(part)} is a Simcenter FEM/SIM file; this tool needs a .prt",
+                hint="Make a .prt the work part with nx_activate_part (or nx_open_part)",
+            )
         self.touched = True
         return part
 
@@ -963,3 +969,27 @@ def _mark_alive(services, mark) -> bool:
         return bool(services.mark_exists(mark))
     except Exception:
         return True
+
+
+CAE_SUFFIXES = (".fem", ".sim", ".afm", ".afem")
+CAE_CLASSES = ("FemPart", "SimPart", "AssyFemPart", "CaePart", "BaseFemPart")
+
+
+def is_cae(part) -> bool:
+    """True for a Simcenter part (``.fem``, ``.sim``, ``.afm``): no modelling tool takes one."""
+    if part is None:
+        return False
+    if type(part).__name__ in CAE_CLASSES:
+        return True
+    return Path(_path(part).replace("\\", "/")).suffix.lower() in CAE_SUFFIXES
+
+
+def _path(part) -> str:
+    try:
+        return str(getattr(part, "FullPath", "") or "")
+    except Exception:  # noqa: BLE001 - a part NX cannot name is no CAE part we know of
+        return ""
+
+
+def _file(part) -> str:
+    return Path(_path(part).replace("\\", "/")).name or "?"

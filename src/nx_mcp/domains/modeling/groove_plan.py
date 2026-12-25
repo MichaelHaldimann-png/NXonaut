@@ -203,6 +203,7 @@ def t_slot_sketch(slot: TSlotSizes) -> dict:
         {"type": "symmetric", "curves": ["$5", "$7"], "centerline": "$0"},
         {"type": "point_on_curve", "points": [_at(2, "start")], "curves": ["$1"]},
     ]
+    # c on one side only: NX's symmetry carries the end points, a second one over-constrains
     dims = [
         {"kind": "horizontal", "first": _at(2, "start"), "second": _at(2, "end"),
          "value": f"{n}_a"},

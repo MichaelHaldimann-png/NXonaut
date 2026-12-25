@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `c7015e243ee3649234c86d7062b08c769870abfb4f216c2d6d98c7de3fba2c54`.
+Canonical SHA-256 (catalogue evidence): `98de3a37f4a1d2d8734c98b987876598070bab7e8fc5e83265e3d89ba634d5a6`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 284 |
-| Experimental | 23 |
+| Native-tested | 287 |
+| Experimental | 20 |
 
 ## Catalogue tools
 
@@ -27,7 +27,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_capture_studio_views | Native-tested | display | view | v2512: tested; 25 checks in acceptance/display/looks.json |
 | nx_capture_view | Native-tested | display | view | v2406: tested; 65 checks in acceptance/display/natural_args.json; v2512: tested; 9 checks in acceptance/display/camera_fit_uneven.json |
 | nx_check_continuity | Native-tested | inspection | read | v2406: tested; 140 checks in acceptance/inspection/analysis.json |
-| nx_check_drawing | Native-tested | drawing | read | v2512: tested; 8 checks in acceptance/drawing/check_drawing.json |
+| nx_check_drawing | Native-tested | drawing | read | v2512: tested; 2 checks in acceptance/drawing/undimensioned_sizes.json |
 | nx_check_drawing_changes | Native-tested | drawing | read | v2406: tested; 30 checks in acceptance/drawing/drawing_compare.json |
 | nx_check_face_continuity | Native-tested | inspection | read | v2406: tested; 61 checks in acceptance/inspection/surface_quality.json |
 | nx_check_interference | Native-tested | inspection | read | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
@@ -90,7 +90,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
 | nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json; v2512: view_datum_feature, view_fcf (untested: datum_feature, fcf, view_datum_target); 14 checks in acceptance/drawing/surface_symbols.json |
 | nx_create_general_conic | Native-tested | freeform | model | v2406: all variants; 42 checks in acceptance/freeform/curve_law.json |
-| nx_create_grooves | Native-tested | modeling | model | v2512: tested; 25 checks in acceptance/modeling/grooves.json |
+| nx_create_grooves | Native-tested | modeling | model | v2512: tested; 13 checks in acceptance/modeling/grooves_o_ring.json |
 | nx_create_hatch | Native-tested | drawing | model | v2406: tested; 61 checks in acceptance/drawing/sheet_sketch_hatch.json |
 | nx_create_helix | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/shape_checks.json |
 | nx_create_hole | Native-tested | modeling | model | v2406: all variants; 48 checks in acceptance/modeling/thread_natural_args.json |
@@ -151,7 +151,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_sweep | Native-tested | modeling | model | v2406: tested; 29 checks in acceptance/modeling/sweep.json |
 | nx_create_sweep_along_guide | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/sweep_guide.json |
 | nx_create_swept_volume | Native-tested | freeform | model | v2406: tested; 32 checks in acceptance/freeform/swept_volume.json |
-| nx_create_t_slots | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
+| nx_create_t_slots | Native-tested | modeling | model | v2512: tested; 13 checks in acceptance/modeling/t_slots.json |
 | nx_create_text | Native-tested | modeling | model | v2406: tested; 22 checks in acceptance/modeling/text.json |
 | nx_create_thicken | Native-tested | freeform | model | v2406: tested; 41 checks in acceptance/freeform/surface_checks.json |
 | nx_create_thread | Native-tested | modeling | model | v2406: tested; 48 checks in acceptance/modeling/thread_natural_args.json |
@@ -163,7 +163,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_trim_curve | Native-tested | freeform | model | v2406: all variants; 91 checks in acceptance/freeform/curve_edit.json |
 | nx_create_trim_sheet | Native-tested | freeform | model | v2406: tested; 31 checks in acceptance/freeform/trim_sheet.json |
 | nx_create_tube | Native-tested | modeling | model | v2406: tested; 3 checks in acceptance/modeling/tube_inch.json |
-| nx_create_undercuts | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
+| nx_create_undercuts | Native-tested | modeling | model | v2512: tested; 18 checks in acceptance/modeling/undercuts.json |
 | nx_create_unsew | Native-tested | modeling | model | v2406: all variants; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_untrim | Native-tested | modeling | model | v2406: tested; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_variable_offset | Native-tested | freeform | model | v2406: tested; 36 checks in acceptance/freeform/variable_offset.json |
@@ -280,7 +280,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_restore_snapshot | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_run_batch | Native-tested | session | model | v2406: tested; 43 checks in acceptance/session/run_batch.json |
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
-| nx_run_fem_analysis | Experimental | optimization | file | no acceptance evidence: hidden and refused in production |
+| nx_run_fem_analysis | Native-tested | optimization | file | v2512: tested; 33 checks in acceptance/optimization/fem.json |
 | nx_run_journal | Native-tested | session | model | v2512: tested; 10 checks in acceptance/session/run_journal_tools.json |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
