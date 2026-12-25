@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 from nx_mcp.domains.drawing import recipe, undrawn
 from nx_mcp.domains.drawing.undrawn import Face
 from tests.kit import run
-from tests.unit.drawing.fakes import arc_edge, install_eval
+from tests.unit.drawing.fakes import arc_edge, install_eval, line_edge
 from tests.unit.drawing.test_check_drawing import sheet_nx
 
 
@@ -41,8 +41,47 @@ def test_the_check_names_a_bore_no_view_gives():
     nx.part.Bodies = [NS(Tag=77, IsSolidBody=True, GetFaces=lambda: [slot, bore])]
     data = run(nx, "nx_check_drawing").data
     assert data["undimensioned"] == [
-        {"kind": "radius", "size": 1.5, "faces": 1}, {"kind": "diameter", "size": 8.0, "faces": 1}
+        {"kind": "diameter", "size": 8.0, "faces": 1}, {"kind": "radius", "size": 1.5, "faces": 1}
     ]  # fmt: skip
+
+
+def test_slots_and_chamfers_are_named_as_what_they_are():
+    nx, _view, edges, *_ = sheet_nx()
+    end, wall, other = nx.face(kind="cylinder"), nx.face(), nx.face()
+    sides = [line_edge(nx, (0, y, 0), (0, y, 5)) for y in (1.5, -1.5)]
+    small, large = arc_edge(nx, (50, 0, 1), 8), arc_edge(nx, (50, 0, 0), 9)
+    cone, bore, top = nx.face(kind="cone"), nx.face(kind="cylinder"), nx.face()
+    install_eval(nx, [*edges, *sides, small, large])
+    for edge, face in zip(sides, (wall, other), strict=True):
+        edge.GetFaces = lambda face=face: [end, face]
+    small.GetFaces, large.GetFaces = (lambda: [cone, bore]), (lambda: [cone, top])
+    end.GetEdges, cone.GetEdges, bore.GetEdges = (
+        lambda: sides), (lambda: [small, large]), (lambda: [small])  # fmt: skip
+    kinds = {
+        int(end.Tag): (16, 1.5, -1),
+        int(cone.Tag): (17, 9.0, -1),
+        int(bore.Tag): (16, 8.0, -1),
+    }
+
+    def data(tag):
+        kind, radius, sense = kinds.get(int(tag), (22, 0.0, 1))
+        way = [0, 1, 0] if int(tag) in (int(wall.Tag), int(other.Tag)) else [0, 0, 1]
+        return (kind, [0, 0, 0], way, [0] * 6, radius, 0.0, sense)
+
+    nx.uf.Modeling.AskFaceData = data
+    tx = NS(uf=nx.uf, nx=nx.nx, part=nx.part, checkpoint=lambda: None)
+    nx.part.Bodies = [NS(Tag=77, IsSolidBody=True, GetFaces=lambda: [end, cone, bore])]
+    rows = undrawn.open_sizes(tx, undrawn.read(tx), [16.0])
+    assert rows == [{"kind": "slot", "size": 3.0, "faces": 1},
+                    {"kind": "chamfer", "size": 1.0, "faces": 1}]  # fmt: skip
+    circle = {"type": "circle"}
+    assert undrawn.breaks(tx, large, circle)  # only the chamfer ends there
+    assert not undrawn.breaks(tx, small, circle)  # the bore's own edge
+
+
+def test_a_slanted_wall_is_no_step():
+    wall = Face("plane", [0, 0, 0], [0.6, 0.8, 0.0])
+    assert undrawn._steps([wall, Face("plane", [3, 4, 0], [0.6, 0.8, 0.0])], [9.0]) == []
 
 
 def test_the_report_names_what_is_left_open(tmp_path):
@@ -50,8 +89,11 @@ def test_the_report_names_what_is_left_open(tmp_path):
     steps = recipe.check(report, {"id": "sh:1"}, own=True)
     next(steps)
     rows = [{"kind": "radius", "size": 1.5, "faces": 4}, {"kind": "step", "size": 3.0, "faces": 1},
-            {"kind": "diameter", "size": 8.0, "faces": 1}]  # fmt: skip
+            {"kind": "diameter", "size": 8.0, "faces": 1}, {"kind": "slot", "size": 3, "faces": 2},
+            {"kind": "chamfer", "size": 0.5, "faces": 1}]  # fmt: skip
     found = {"missing": [{"kind": "diameter", "size": 8.0, "view": "v:1"}], "undimensioned": rows}
     with contextlib.suppress(StopIteration):
         steps.send(found)
-    assert report.lines[-1].endswith("(section or detail view): R1.5 (4 faces), step 3")
+    assert report.lines[-1].endswith(
+        "(section or detail view): R1.5 (4 faces), step 3, slot 3 wide (2 faces), chamfer 0.5 x 45°"
+    )

@@ -1,5 +1,6 @@
 """nx_create_part_drawing: the plan, shaft diameters from the side and the one-call recipe."""
 
+import math
 from types import SimpleNamespace as NS
 
 import pytest
@@ -323,7 +324,8 @@ def test_a_datum_stands_straight_off_its_surface():
     for used in ([], [marks.Placed(target, [0, 0, 1, 1], [120, 50], [120, 40])]):
         spot = marks.place(mark, [95, 50, 145, 90], [], [], used, [20, 10, 200, 200])
         assert spot and spot.box[3] < 50 and spot.arrow[1] == 50
-        assert spot.box[0] == pytest.approx(spot.arrow[0])  # its line leaves straight up
+        assert spot.stub[0] == pytest.approx(spot.arrow[0])  # square to the surface
+        assert spot.box[0] == pytest.approx(spot.stub[0] + marks.STUB)
         assert not used or abs(spot.arrow[0] - 120) >= marks.APART
 
 
@@ -444,13 +446,13 @@ def test_surfaces_get_their_symbols_datums_and_frames(monkeypatch):
     a, b = nx.face().ref, nx.face().ref
     tools = Marking(monkeypatch)
     edges = tools.nx_list_view_edges
-    placed, real = [], marks.place
+    placed, real = [], marks.place_all
 
-    def place(*args):
-        placed.append(real(*args))
-        return placed[-1]
+    def place_all(*args):
+        placed.extend(found := real(*args))
+        return found
 
-    monkeypatch.setattr(marks, "place", place)
+    monkeypatch.setattr(marks, "place_all", place_all)
 
     def with_faces(args):
         data, spans = edges(args), {a: (0, 1), b: (4, 5)}  # rows of SHAFT at its ends
@@ -472,6 +474,8 @@ def test_surfaces_get_their_symbols_datums_and_frames(monkeypatch):
         assert not any(
             placing.crosses(one.arrow, one.stub, other.box) for other in placed if other is not one
         )
+        assert all(math.dist(one.arrow, other.arrow) >= marks.APART
+                   for other in placed if other is not one)  # fmt: skip
     assert gdt[2]["object"] == "fa:2"
     assert [(s["roughness_ra"], s.get("process")) for s in finish] == [
         ("0,8", "ground"), ("0,8", "ground"), ("1,6", None), ("3,2", None)]  # fmt: skip
