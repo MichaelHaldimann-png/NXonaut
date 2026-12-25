@@ -3,6 +3,10 @@
 ## 1.6.0 (unreleased)
 
 **Added**
+- Mechanisms move as a whole: in `nx_run_motion_sweep` everything the assembly constraints
+  tie to a turning or sliding part follows, closed loops included, so a crank drives its
+  linkage through a full turn. Every step is watched for collisions between moving parts (with
+  the value they start at), and positions and angles come back without naming points first.
 - The drawing check names what the sheet leaves open from the part's own faces: bores, slots,
   chamfers and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
   and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
@@ -14,6 +18,8 @@
   `drawing/part_drawing_keyway`.
 
 **Fixed**
+- `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one
+  of them leaves sideways.
 - `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
   property names, the solve manager and Nastran's output requests are the ones NX takes;
   node and element counts and where the peaks sit are read back. Pressure and gravity loads

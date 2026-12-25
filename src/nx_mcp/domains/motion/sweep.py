@@ -7,6 +7,14 @@ A sweep drives one degree of freedom through ``steps`` equal steps from ``start`
 - ``revolute``: the ``moving`` components turn together about ``axis`` by the value in
   degrees (0 = their current pose; right hand about the axis direction).
 - ``slider``: they shift along the axis direction by the value in part units.
+- In both, what the assembly constraints tie to the moving group follows, up to the fixed
+  components (``kinematics.followers``): their poses are computed from the constraints
+  (``kit.linkage``) and NX places them, as NX 2512 does not solve a closed loop in one
+  network. Their constraints are suppressed meanwhile: ``MoveComponent`` on a constrained
+  component solves the assembly at once and stops short (18.6 degrees of 30, live NX 2512).
+  They stay so until the scratch undo, so nothing shifts between placing and measuring. So a crank turns a linkage all the way round, which an angle constraint (0 to 180
+  degrees) cannot. Constraints without a computed form (a tangent touch, a centre constraint)
+  are solved by NX instead, all of the followers' together with the rest grounded.
 - ``constraint``: an angle or distance assembly constraint is set to the value and the
   assembly solves, so every component its constraints tie to it follows (a 4-bar
   steering linkage, a tilt ram). A value the solver cannot reach ends the sweep there
@@ -23,6 +31,11 @@ read 0 to -60 about an axis pointing the other way) and the minimum distance of 
 clearance pair (0: touching or overlapping; NX's minimum distance gives no depth).
 For each pair the first step below ``min_clearance`` (contact when 0) is reported and
 the limit value is bisected between that step and the clear one before.
+
+Collisions need no pairs: components that move against each other are watched at every step
+(``kit.clash.Watch``) and reported when they overlap more than in the design pose (a screw
+in its thread overlaps there too). Without ``track`` every moved component's origin and
+turned angle are reported.
 
 Everything happens inside ``tx.scratch()``: the moves and constraint values are undone
 and every component is read back at its pose from before the sweep. NX Motion is not
@@ -52,12 +65,16 @@ from nx_mcp.core.types import (
     convert_quantity,
     forbid_extra,
 )
-from nx_mcp.kit import bodies, geom, kinematics, select, units
+from nx_mcp.kit import bodies, clash, geom, kinematics, linkage, positioning, select, units
 from nx_mcp.kit import pose as kpose
 from nx_mcp.kit.result import Row
 
 MAX_STEPS = 120
 REFINE_ITERATIONS = 14
+COLLISION_ITERATIONS = 8
+COLLISION_MM3 = 0.01  # overlap beyond the design pose's that counts
+MOST_COLLISIONS = 20
+MOST_TRACKED = 12  # moved components reported without ``track``
 CONTACT_MM = 0.01  # distance at or below which two bodies touch
 VALUE_MAX = 100000.0
 
@@ -136,6 +153,15 @@ class Clearance(TypedDict, total=False):
     clear_range: list[float] | None
 
 
+class Collision(TypedDict, total=False):
+    a: Row
+    b: Row
+    first: Step
+    volume: float  # the largest overlap, beyond the design pose's
+    at: float
+    limit: float
+
+
 class SweepData(TypedDict, total=False):
     joint: str
     unit: str
@@ -146,6 +172,7 @@ class SweepData(TypedDict, total=False):
     points: list[PointPath]
     angles: list[AnglePath]
     clearances: list[Clearance]
+    collisions: list[Collision]
     contact_tolerance: float
     min_clearance: float
     restored: bool
@@ -234,13 +261,13 @@ def nx_run_motion_sweep(
     track: Annotated[list[Track], Items(0, 10), Doc("Points/angles to follow")] | None = None,
     pairs: Annotated[list[Pair], Items(0, 10), Doc("Clearance pairs")] | None = None,
     min_clearance: Annotated[Length, Range(ge=0), Doc("Required gap; 0: contact")] = 0,
+    collisions: Annotated[bool, Doc("Overlaps of all moving parts")] = True,
 ) -> SweepData:
-    """Sweep a hinge, slider or driven assembly constraint through its range of motion.
-    Per step: tracked points, angles, pair gaps; first contact and limit. Components move
-    for the sweep only and are put back. Angles are signed, right hand about the track axis
-    from the start pose (a driven angle constraint's value is unsigned: flip the axis to
-    flip the sign). A gap of 0 is touching or overlapping (no depth): nx_check_interference
-    at that pose tells them apart."""
+    """Sweep a hinge, slider or driven assembly constraint through its range of motion. What
+    constraints tie to the moving parts follows (linkages, crank slides; fix the frame).
+    Per step: positions and angles, pair gaps; which parts collide, from which value; where
+    the mechanism stops. Everything is put back. Angles are signed, right hand about the axis
+    from the start pose. A gap of 0 is touching or overlapping."""
     if not 1 <= steps <= MAX_STEPS:
         fail("NX_INVALID_ARGUMENT", f"steps is 1 to {MAX_STEPS}", field="/steps")
     needed = ("constraint",) if joint == "constraint" else ("moving", "axis")
@@ -314,37 +341,79 @@ def nx_run_motion_sweep(
     threshold = max(min_gap, contact)
     design = {int(c.Tag): (c, kinematics.pose(c)) for c in children}
     values = [begin + (finish - begin) * i / steps for i in range(steps + 1)]
-    group_start = [kinematics.pose(c) for c in group]
+
+    tail, ties = kinematics.followers(tx, group) if group else ([], [])
+    if group and not tail and positioning.all_constraints(part) and not positioning.fixed(tx, part):
+        tx.warn("NX_NOTE", "No component is fixed, so only the moving ones move: fix the frame "
+                "(nx_create_assembly_constraint type fix) and linkages follow")  # fmt: skip
+    tx.scale_budget(steps + 1, per_item=10.0)
+
+    def target(tag: int, value: float):
+        p0 = design[tag][1]
+        if joint == "revolute":
+            return kpose.rotate_about(p0, origin, direction, value)
+        return geom.add(p0[0], geom.scale(direction, value)), p0[1]
+
+    chain = None
+    if tail:
+        poses = {tag: p for tag, (_c, p) in design.items()}
+        mine, behind = [int(c.Tag) for c in group], [int(c.Tag) for c in tail]
+        with tx.checks():
+            held = linkage.ties(tx, kinematics.tying(tx, group, tail), poses, mine)
+        if held is not None and linkage.Chain.fits(held, behind):
+            chain = linkage.Chain(held, mine, behind, poses, target)
 
     def apply(value: float, mark) -> list:
         """Put the mechanism at ``value``; the constraints that do not solve there."""
         if joint == "constraint":
             return kinematics.drive(tx, driven, value, mark)
-        for c, p0 in zip(group, group_start, strict=True):
-            if joint == "revolute":
-                target = kpose.rotate_about(p0, origin, direction, value)
-            else:
-                target = (geom.add(p0[0], geom.scale(direction, value)), p0[1])
-            kinematics.place(tx, c, target)
+        if chain is not None:
+            missed = chain.go(value)
+            if missed:
+                return missed
+            kinematics.release(tx, (*group, *tail))
+        for c in (*group, *tail) if chain is not None else group:
+            tag = int(c.Tag)
+            goal = chain.poses[tag] if chain is not None else target(tag, value)
+            kinematics.place(tx, c, goal)
             got = kinematics.pose(c)
-            if not kpose.close(got, target, tol=max(1e-6, geom.tol(target[0]))):
+            if not kpose.close(got, goal, tol=max(1e-6, geom.tol(goal[0]))):
                 fail("NX_CONSTRAINT_UNSATISFIED",
                      f"{c.Name} did not move freely: assembly constraints hold it",
                      hint="Drive the constraint that positions it (joint constraint), or "
                      "suppress its constraints first", field="/moving")  # fmt: skip
-        return []
+        if chain is not None:
+            return []
+        return kinematics.follow(tx, tail, ties, mark) if tail else []
 
-    def reset(mark) -> None:
-        if joint == "constraint":  # a solve past the reach opens the loop: restart
+    def reset(mark, sample=None) -> None:
+        """Before a try: a solve past the reach opens the loop. A driven constraint restarts
+        from the design pose, followers from the poses of the clear ``sample`` before."""
+        if chain is not None:
+            if sample is not None:
+                chain.restart(sample["value"], sample["poses"])
+            return
+        if joint == "constraint" or tail:
             tx.services.undo_to(mark)
+        if tail and sample is not None:
+            for c in (*group, *tail):
+                kinematics.place(tx, c, sample["poses"][int(c.Tag)])
+
+    def now() -> dict:
+        return {tag: kinematics.pose(c) for tag, (c, _p) in design.items()}
 
     def gaps():
         return [kinematics.gap(tx, a[1], b[1]) for a, b in sides]
 
+    watch = (
+        clash.Watch(tx, children, {t: p for t, (_c, p) in design.items()}) if collisions else None
+    )
+    found: list[dict] = []
     samples: list[dict] = []
     stopped: dict = {}
     moved: dict[int, object] = {}
     refined: dict[int, float] = {}
+    active = [c for c in positioning.all_constraints(part) if not c.Suppressed]
     with tx.scratch() as mark:
         for i, value in enumerate(values):
             tx.checkpoint(i, len(values))
@@ -359,9 +428,10 @@ def nx_run_motion_sweep(
                 break
             sample = {
                 "value": value,
-                "poses": {tag: kinematics.pose(c) for tag, (c, _p) in design.items()},
+                "poses": now(),
                 "gaps": gaps(),
             }
+            sample["hits"] = watch.look(sample["poses"]) if watch else {}
             for tag, (c, p0) in design.items():
                 if not kpose.close(sample["poses"][tag], p0, tol=max(1e-6, geom.tol(p0[0]))):
                     moved[tag] = c
@@ -372,7 +442,7 @@ def nx_run_motion_sweep(
                 for _ in range(REFINE_ITERATIONS):
                     tx.checkpoint()
                     mid = (good + bad) / 2.0
-                    reset(mark)
+                    reset(mark, samples[-1])
                     if apply(mid, mark):
                         bad = mid
                     else:
@@ -387,23 +457,109 @@ def nx_run_motion_sweep(
                 for _ in range(REFINE_ITERATIONS):
                     tx.checkpoint()
                     mid = (good + bad) / 2.0
-                    reset(mark)
+                    reset(mark, samples[first - 1])
                     ok = not apply(mid, mark)
                     if ok and kinematics.gap(tx, sides[k][0][1], sides[k][1][1])[0] > threshold:
                         good = mid
                     else:
                         bad = mid
                 refined[k] = (good + bad) / 2.0
-    _restored(tx, design)
+            if watch:
+                tx.services.undo_to(mark)
+                found = _collisions(tx, watch, samples, now())
+                first = found[0]["index"] if found else 0
+                if first:  # where the earliest one begins
+                    good, bad = samples[first - 1]["value"], samples[first]["value"]
+                    for _ in range(COLLISION_ITERATIONS):
+                        tx.checkpoint()
+                        mid = (good + bad) / 2.0
+                        reset(mark, samples[first - 1])
+                        if not apply(mid, mark) and (
+                            watch.volume(found[0]["pair"], now()) <= found[0]["allowed"]
+                        ):
+                            good = mid
+                        else:
+                            bad = mid
+                    found[0]["limit"] = (good + bad) / 2.0
+    _restored(tx, design, active)
     if not samples:
         fail("NX_CONSTRAINT_UNSATISFIED", f"The assembly does not solve at start={begin:g}",
-             field="/start", details={"stopped": stopped})  # fmt: skip
-    return _result(tx, joint, unit, values, samples, stopped, moved, tracked_points,
-                   tracked_angles, sides, refined, contact, min_gap, threshold, design)  # fmt: skip
+             field="/start", details={"stopped": stopped},
+             hint=_held(tx, group) if group else None)  # fmt: skip
+    if stopped and group and stopped["index"] == 1:
+        stopped["hint"] = _held(tx, group)
+    if track is None:
+        for tag, c in list(moved.items())[:MOST_TRACKED]:
+            p0 = design[tag][1]
+            if any(geom.dist(s["poses"][tag][0], p0[0]) > contact for s in samples):
+                tracked_points.append((c, p0[0]))
+            about = direction if joint == "revolute" else None
+            turning = kinematics.turning_axis(p0, [s["poses"][tag] for s in samples], about)
+            if turning is not None:
+                tracked_angles.append((c, turning))
+    out = _result(tx, joint, unit, values, samples, stopped, moved, tracked_points,
+                  tracked_angles, sides, refined, contact, min_gap, threshold, design)  # fmt: skip
+    if watch:
+        out["collisions"] = [_collision(tx, row, samples, design) for row in found]
+        if watch.full:
+            tx.warn("NX_INCOMPLETE_RESULT", f"Collisions: stopped after {clash.MAX_CHECKS} pair "
+                    "checks; use fewer steps")  # fmt: skip
+        if watch.failed:
+            names = [" / ".join(str(design[t][0].Name) for t in pair) for pair in watch.failed]
+            tx.warn("NX_INCOMPLETE_RESULT", "Collisions NX could not check: "
+                    + ", ".join(sorted(names)[:5]))  # fmt: skip
+    return out
 
 
-def _restored(tx, design) -> None:
-    """Every component is back at its pose from before the sweep."""
+def _held(tx, group) -> str:
+    """What to do when the moving group cannot start to move."""
+    for c in group:
+        for row in positioning.holding(tx, tx.part, c):
+            if row["type"] in ("angle", "distance"):
+                return (f"The {row['type']} constraint {row['constraint']['id']} holds {c.Name}: "
+                        "sweep it (joint constraint) or suppress it")  # fmt: skip
+    return "Check that axis is the joint's own and that the constraints leave it free"
+
+
+def _collisions(tx, watch, samples, poses) -> list[dict]:
+    """The pairs that overlap more on the way than in the design pose (shown now), the
+    earliest first."""
+    pairs = dict.fromkeys(pair for s in samples for pair in s["hits"])
+    slack = COLLISION_MM3 * units.part_tolerance(tx, 1.0) ** 3
+    out = []
+    for pair in pairs:
+        base = watch.volume(pair, poses)
+        allowed = base * 1.01 + slack
+        hits = [i for i, s in enumerate(samples) if s["hits"].get(pair, 0.0) > allowed]
+        if hits:
+            worst = max(hits, key=lambda i: samples[i]["hits"][pair])
+            out.append({"pair": pair, "index": hits[0], "worst": worst, "allowed": allowed,
+                        "volume": samples[worst]["hits"][pair] - base})  # fmt: skip
+    out.sort(key=lambda row: (row["index"], -row["volume"]))
+    return out[:MOST_COLLISIONS]
+
+
+def _collision(tx, row, samples, design) -> Collision:
+    a, b = (tx.ref(design[tag][0], "component") for tag in row["pair"])
+    out: Collision = {
+        "a": a,
+        "b": b,
+        "first": {"index": row["index"], "value": _num(samples[row["index"]]["value"])},
+        "volume": _num(row["volume"]),
+        "at": _num(samples[row["worst"]]["value"]),
+    }
+    if "limit" in row:
+        out["limit"] = _num(row["limit"])
+    return out
+
+
+def _restored(tx, design, active) -> None:
+    """Every component is back at its pose from before the sweep, every constraint active."""
+    off = [tx.ref(c, "assembly_constraint") for c in active if c.Suppressed]
+    if off:
+        fail("NX_ROLLBACK_FAILED", "Constraints stayed suppressed after the sweep",
+             details={"constraints": off[:20]},
+             hint="Switch them on with nx_edit_assembly_constraint (suppressed false)")  # fmt: skip
     for c, p0 in design.values():
         got = kinematics.pose(c)
         if not kpose.close(got, p0, tol=max(1e-6, geom.tol(p0[0]))):

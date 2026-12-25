@@ -12,12 +12,12 @@
   },
   "nx_create_assembly": {
     "v2512": {
-      "checks": 26,
+      "checks": 21,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T15:07:00Z",
-      "scenario": "acceptance/assembly/create_assembly.json",
-      "scenario_sha256": "0635d9fb400d0643c4f5c8f1ef8ce10bf0246d26ec7a827169df7a13fcea3329",
-      "source_sha256": "edfffb701c58fc5d80c4ad7697e4dd04e3053ae180336a1c40aebd4769bc7eca",
+      "recorded": "2026-12-25T10:40:50Z",
+      "scenario": "acceptance/motion/crank_linkage.json",
+      "scenario_sha256": "5ec091f219a8e2d8241a882ede6a927a0ef33a7dfc738503d4199bbab778f943",
+      "source_sha256": "c7ee6576b62a19d112956b7a8fb247d66c929879eccbbd3ff1410b64a65bb3c1",
       "variants": []
     }
   },

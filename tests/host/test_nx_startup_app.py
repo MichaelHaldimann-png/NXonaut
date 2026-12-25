@@ -131,7 +131,8 @@ def test_nx_with_another_registry_but_the_same_workspace_is_refused(tmp_path, mo
 
     assert instances.entries() == []  # the registry slot is free again
     own = tmp_path / ".nx-mcp" / f"refused-{os.getpid()}"
-    assert "StateTaken" in (own / "resident-error.txt").read_text()
+    message = (own / "resident-error.txt").read_text()
+    assert "same registry" in message and "Traceback" not in message
     assert app.RESTART_FILE.parent == own and not (tmp_path / ".nx-mcp" / "dev-state.json").exists()
     assert json.loads((tmp_path / ".nx-mcp" / "host-owner.json").read_text()) == owner
 
