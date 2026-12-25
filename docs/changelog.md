@@ -13,6 +13,9 @@
   `NX_NOTE` with its first 300 characters, no longer a long `NX_UPDATE_WARNING`.
 - `nx_run_fem_analysis` says why when Nastran stopped without results (for example not
   enough free memory, with the size it asked for) instead of "result file not found".
+- `nx_run_fem_analysis` gives Nastran a memory size from the mesh (2 GB up to 200,000 nodes,
+  4 GB up to a million, else 8 GB). Without one, Nastran asked for 14 GB on a 32 GB PC and
+  stopped.
 
 ## 1.6.0 (2026-12-25)
 

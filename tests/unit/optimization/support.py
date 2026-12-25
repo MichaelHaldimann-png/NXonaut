@@ -167,6 +167,10 @@ def _sim(nx, part):
     def solution(solver, analysis, kind, name, _axisym):
         made = NS(solver=solver, analysis=analysis, kind=kind, Name=name, solved=False,
                   requests=None, part=part)  # fmt: skip
+        made.options = {}
+        made.SolverOptionsPropertyTable = NS(
+            SetStringPropertyValue=lambda n, v: made.options.__setitem__(n, v)
+        )
         made.PropertyTable = NS(
             SetNamedPropertyTablePropertyValue=lambda n, v: setattr(made, "requests", (n, v))
         )

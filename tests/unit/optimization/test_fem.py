@@ -61,6 +61,7 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     v = force.values["Local Axis"].vector
     assert (v.X, v.Y, v.Z) == (0.0, 0.0, -1.0)
     assert nx.solves == [[sim.solutions[0]]]
+    assert sim.solutions[0].options == {"memory": "2gb"}  # not Nastran's 14 GB default
     assert Path(fem.FullPath).is_file() and Path(sim.FullPath).is_file()  # both saved
     assert nx.session.Parts.Display is not sim  # the tab active before is back
     assert data["picture"] == data["sim"].replace(".sim", "_stress.png")
@@ -231,3 +232,10 @@ def test_a_solve_nastran_stopped_says_why():
     message = failed.error["message"]
     assert "Requested size = 14 Gbytes" in message and "OPEN CORE" in message
     assert "free memory" in failed.error["hint"]
+
+
+def test_nastran_memory_grows_with_the_mesh():
+    assert fem_module.solver_memory(11_678) == "2gb"
+    assert fem_module.solver_memory(500_000) == "4gb"
+    assert fem_module.solver_memory(3_000_000) == "8gb"
+    assert fem_module.solver_memory(None) == "4gb"  # no count from NX: the middle size

@@ -554,6 +554,31 @@ def _show(tx, condition, support: bool) -> None:
         display.UpdateDisplay()
 
 
+MEMORY = ((200_000, "2gb"), (1_000_000, "4gb"))  # nodes up to -> Nastran's memory
+MEMORY_MAX = "8gb"
+
+
+def solver_memory(nodes: int | None) -> str:
+    """Nastran's memory for a mesh: without a value it asked 14 GB on a 32 GB PC and stopped
+    with 5 GB free (live); a small static mesh needs far less."""
+    if nodes is None:  # NX gave no count: the middle size
+        return MEMORY[-1][1]
+    for most, memory in MEMORY:
+        if nodes <= most:
+            return memory
+    return MEMORY_MAX
+
+
+def _limit_memory(tx, solution, nodes) -> None:
+    """The solution's solver option ``memory`` (string, empty by default on NX 2512; the
+    value goes to Nastran's ``memory=`` keyword, which takes sizes like ``2gb``)."""
+    memory = solver_memory(nodes)
+    try:
+        solution.SolverOptionsPropertyTable.SetStringPropertyValue("memory", memory)
+    except Exception as error:  # noqa: BLE001 - Nastran's own choice then
+        tx.warn("NX_NOTE", f"Nastran's memory left to Nastran ({error})")
+
+
 def _check_output(folder: Path, since: float) -> None:
     """Nastran wrote a result file, or the call fails with what its log says: NX reports a
     solve that Nastran stopped (memory) as solved, then cannot find the results."""
@@ -972,6 +997,7 @@ def nx_run_fem_analysis(
             requests.PropertyTable.SetIntegerPropertyValue(STRESS_LOCATION, CORNER)
             solution.PropertyTable.SetNamedPropertyTablePropertyValue("Output Requests", requests)
             occurrence = simulation.Femodel
+        _limit_memory(tx, solution, nodes)
         shown = []  # the SimBCs, for the setup picture
         for i, (support, faces) in enumerate(zip(supports, held, strict=True)):
             with native():
