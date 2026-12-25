@@ -28,7 +28,7 @@
   can be changed afterwards; chamfers and fillets are included and the answer names the fits
   for the drawing. The finished solid is compared with the volume worked out beforehand.
   Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
-  Acceptance: `modeling/basic_part_*` (not yet run on live NX).
+  Acceptance: `modeling/basic_part_*`.
 - `nx_create_basic_part` also builds helical gears, internal gears (straight or helical),
   bevel gears (straight or helical, any shaft angle from 30 to 120 degrees) and racks. NX's own gear
   features make the teeth, driven by the named expressions; bore, hub and edge breaks are
@@ -37,6 +37,9 @@
   `_internal_gear`, `_bevel_gear`, `_rack`.
 
 **Fixed**
+- `scripts/dev_python.py` runs with a FEM or SIM in front (it read the work part's bodies,
+  which a SIM has not), and the acceptance cleanup also closes the FEM and SIM that
+  `nx_run_fem_analysis` made for the run's own part, so the next scenario is not blocked.
 - The design rules' DIN 509 table named too large undercuts for alternating load; it now
   also lists the width and form F's depth.
 - `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one

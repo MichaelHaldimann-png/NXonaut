@@ -2,7 +2,8 @@
 
 It answers what the fake NX cannot: whether the constraints and dimensions fix the sketch
 completely without one too many (a square system of full rank), and where the curves go when
-the expressions behind the dimensions change.
+the expressions behind the dimensions change. As NX does (live, 2026-12-25), it makes an arc
+tangent to the curve it is drawn tangent to at a shared end, without a constraint for it.
 """
 
 from __future__ import annotations
@@ -41,6 +42,23 @@ class Sketch:
         self.joints = [(a, b) for n, a in enumerate(ends) for b in ends[n + 1:]
                        if a[0] != b[0] and math.dist(self.point(*a), self.point(*b)) < 1e-6]  # fmt: skip
         self.drawn = list(self.x)
+        self.smooth = [(a, b) for a, b in self.joints
+                       if "arc" in (self.kinds[a[0]], self.kinds[b[0]])
+                       and abs(self._bend(a, b, self.x)) < 1e-6]  # fmt: skip
+
+    def _bend(self, a, b, x):
+        """The sine of the angle between two curves at the end they share."""
+        ways = []
+        for i, which in (a, b):
+            (u, v), (p, q) = self.point(i, "start", x), self.point(i, "end", x)
+            du, dv = p - u, q - v
+            if self.kinds[i] == "arc":
+                (p, q), (u, v) = self.point(i, which, x), self.point(i, "center", x)
+                du, dv = v - q, p - u
+            size = math.hypot(du, dv)
+            ways.append((du / size, dv / size))
+        (a1, a2), (b1, b2) = ways
+        return a1 * b2 - a2 * b1
 
     def point(self, i, which, x=None):
         x, k = self.x if x is None else x, self.at[i]
@@ -51,16 +69,6 @@ class Sketch:
         a = x[k + (3 if which == "start" else 4)]
         return x[k] + x[k + 2] * math.cos(a), x[k + 1] + x[k + 2] * math.sin(a)
 
-    def _lean(self, i, j, x):
-        """How far a line and an arc that share an end are from tangent there: the part of
-        the radius to that end along the line (a distance to the line has a double root)."""
-        line, arc = (i, j) if self.kinds[i] == "line" else (j, i)
-        which = next(w for joint in self.joints for (k, w), (m, _) in (joint, joint[::-1])
-                     if (k, m) == (arc, line))  # fmt: skip
-        (a, b), (c, d) = self.point(line, "start", x), self.point(line, "end", x)
-        (u, v), (p, q) = self.point(arc, "center", x), self.point(arc, which, x)
-        return ((c - a) * (p - u) + (d - b) * (q - v)) / math.hypot(c - a, d - b)
-
     def residuals(self, x, values):
         def pick(p):
             return int(p["curve"][1:]), p["point"]
@@ -68,18 +76,16 @@ class Sketch:
         out = []
         for a, b in self.joints:
             out += [p - q for p, q in zip(self.point(*a, x), self.point(*b, x), strict=True)]
+        out += [self._bend(a, b, x) for a, b in self.smooth]
         for c in self.step["constraints"]:
             if c["type"] == "fixed":
                 spot = pick(c["points"][0])
                 out += [p - q for p, q in zip(self.point(*spot, x), self.point(*spot, self.drawn),
                                               strict=True)]  # fmt: skip
                 continue
-            i, *rest = [int(s[1:]) for s in c["curves"]]
-            if c["type"] == "tangent":
-                out.append(self._lean(i, rest[0], x))
-            else:
-                way = {"vertical": 0, "horizontal": 1}[c["type"]]
-                out.append(self.point(i, "start", x)[way] - self.point(i, "end", x)[way])
+            i = int(c["curves"][0][1:])
+            way = {"vertical": 0, "horizontal": 1}[c["type"]]
+            out.append(self.point(i, "start", x)[way] - self.point(i, "end", x)[way])
         for d in self.step["dimensions"]:
             want = values[d["value"]]
             assert want > 0, d
