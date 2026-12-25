@@ -130,7 +130,7 @@ def drawn_lines(label: Label, mm: float) -> tuple[list[Segment], list[Segment]]:
     if label.pivot is not None:
         end: Point = tuple(label.center)
         if label.level:
-            end = elbow(label.center, label.width, label.height, label.pivot, mm)
+            end = elbow(label.center, label.width, label.height, mm)
         return [], [(label.pivot, end)]
     return ([], list(label.lines)) if label.note else (list(label.lines), [])
 

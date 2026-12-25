@@ -534,14 +534,10 @@ def stacked(plan: ViewPlan, taken: list[list[float]]) -> list[tuple[Line, list[f
     return out
 
 
-def elbow(
-    center: Sequence[float], width: float, height: float, target: Sequence[float], mm: float = 1.0
-) -> list[float]:
-    """Where the leader of a level callout leaves the line under its text: at the end
-    nearer the ``target``, as NX draws it."""
-    out = width / 2 + STUB * mm
-    x = center[0] + (-out if target[0] <= center[0] else out)
-    return [x, center[1] - height / 2 - UNDER * mm]
+def elbow(center: Sequence[float], width: float, height: float, mm: float = 1.0) -> list[float]:
+    """Where the leader of a level callout leaves the line under its text: at the left end,
+    also when the hole lies to the right of the text (NX 2512, three sheets)."""
+    return [center[0] - width / 2 - STUB * mm, center[1] - height / 2 - UNDER * mm]
 
 
 def radial_points(
@@ -570,7 +566,7 @@ def radial_points(
                 end = point
                 cost = math.dist(center, point)
                 if radial.threaded:
-                    end = elbow(point, radial.text, LETTER, center)
+                    end = elbow(point, radial.text, LETTER)
                     text = around(point, radial.text, LETTER + CLEAR)
                     cost += 200.0 * crosses(center, end, text)  # through its own text
                 cost += 30.0 * sum(crosses(center, end, o) for o in others)
@@ -583,7 +579,7 @@ def radial_points(
             continue
         _cost, circle, point, angle = best
         used.append((circle.center, angle))
-        end = elbow(point, radial.text, LETTER, circle.center) if radial.threaded else point
+        end = elbow(point, radial.text, LETTER) if radial.threaded else point
         leaders.append((circle.center, end))
         taken.append(around(point, *_room(radial, angle)))
         out.append((radial, circle.ref, [round(v, 3) for v in point]))
