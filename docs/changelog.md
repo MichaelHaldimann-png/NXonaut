@@ -36,6 +36,10 @@
   customer defaults say so: a shaft had two on the same axis. `nx_create_centerline` adds them.
 - Thread callouts read `6× M6 through` also where the customer defaults of NX write `THRU` for a
   through hole, and their leader no longer runs through their own text.
+- Topology optimisation reads masses and units right in an NX that is not English: a German
+  NX 2512 names the unit "Kilogramm" (abbreviation "Kg"), which was taken for pounds, so the
+  target mass came out 0.45 times too small, and the study then stopped. Units are now read
+  by NX's English identifier, and an unknown mass unit is an error, never a guess.
 - A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
 - A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
   turned over to the other side of the line, or from touching outside to inside) is rolled

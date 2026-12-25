@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `03680d221e19637e84c26ee6ba8be3b75c6211ba8622e71f8de2013413a1df10`.
+Canonical SHA-256 (catalogue evidence): `e0b4b7eef04aa5b539624ae2af36a7bb6bd0349c90b3a0758c0c10c162d0ac59`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -156,9 +156,9 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_text | Native-tested | modeling | model | v2406: tested; 22 checks in acceptance/modeling/text.json |
 | nx_create_thicken | Native-tested | freeform | model | v2406: tested; 41 checks in acceptance/freeform/surface_checks.json |
 | nx_create_thread | Native-tested | modeling | model | v2406: tested; 48 checks in acceptance/modeling/thread_natural_args.json |
-| nx_create_topology_condition | Native-tested | optimization | model | v2406: all variants; 24 checks in acceptance/optimization/timeline.json |
+| nx_create_topology_condition | Native-tested | optimization | model | v2406: all variants; 24 checks in acceptance/optimization/timeline.json; v2512: fixed, force, keep_in (untested: extrude, keep_out, member_size, pinned, pressure, symmetry); 108 checks in acceptance/optimization/contour.json |
 | nx_create_topology_environment | Native-tested | optimization | model | v2406: all variants; 24 checks in acceptance/optimization/timeline.json |
-| nx_create_topology_study | Native-tested | optimization | model | v2406: tested; 71 checks in acceptance/optimization/bracket.json |
+| nx_create_topology_study | Native-tested | optimization | model | v2406: tested; 71 checks in acceptance/optimization/bracket.json; v2512: tested; 71 checks in acceptance/optimization/bracket.json |
 | nx_create_transform | Native-tested | modeling | model | v2406: tested; 19 checks in acceptance/modeling/transform_copy_order.json |
 | nx_create_trim_body | Native-tested | modeling | model | v2406: all variants; 19 checks in acceptance/modeling/trim_body.json |
 | nx_create_trim_curve | Native-tested | freeform | model | v2406: all variants; 91 checks in acceptance/freeform/curve_edit.json |
@@ -179,7 +179,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_delete_objects | Native-tested | session | model | v2406: tested; 33 checks in acceptance/session/delete_objects.json |
 | nx_delete_results | Native-tested | session | file | v2406: tested; 21 checks in acceptance/session/results_scope.json |
 | nx_delete_surface_analysis | Native-tested | inspection | model | v2406: tested; 61 checks in acceptance/inspection/surface_quality.json |
-| nx_delete_topology_results | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
+| nx_delete_topology_results | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json; v2512: tested; 108 checks in acceptance/optimization/contour.json |
 | nx_download_file | Native-tested | parts_files | read | v2406: all variants; 36 checks in acceptance/parts_files/download_file.json |
 | nx_edit_annotation | Native-tested | drawing | model | v2406: tested; 61 checks in acceptance/drawing/sheet_sketch_hatch.json |
 | nx_edit_arrangement | Native-tested | assembly | model | v2406: all variants; 40 checks in acceptance/assembly/assembly_cut.json |
@@ -241,7 +241,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_get_sketch | Native-tested | sketch | read | v2406: tested; 55 checks in acceptance/sketch/sketch_natural_args.json |
 | nx_get_standard_part | Experimental | assembly | read | no acceptance evidence: hidden and refused in production |
 | nx_get_status | Native-tested | session | read | v2406: tested; 62 checks in acceptance/session/status_operations.json |
-| nx_get_topology_study | Native-tested | optimization | read | v2406: tested; 61 checks in acceptance/optimization/environment.json |
+| nx_get_topology_study | Native-tested | optimization | read | v2406: tested; 61 checks in acceptance/optimization/environment.json; v2512: tested; 71 checks in acceptance/optimization/bracket.json |
 | nx_get_true_shading | Native-tested | display | read | v2406: tested; 39 checks in acceptance/display/lights_background.json |
 | nx_get_visual_material | Native-tested | display | read | v2406: tested; 74 checks in acceptance/display/visual_materials.json |
 | nx_import_expressions | Native-tested | modeling | model | v2406: all variants; 70 checks in acceptance/modeling/expression_files.json |
@@ -284,7 +284,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_run_fem_analysis | Native-tested | optimization | file | v2512: tested; 7 checks in acceptance/optimization/fem_symbols.json |
 | nx_run_journal | Native-tested | session | model | v2512: tested; 10 checks in acceptance/session/run_journal_tools.json |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json; v2512: all variants; 38 checks in acceptance/motion/steering_linkage.json |
-| nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
+| nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json; v2512: tested; 108 checks in acceptance/optimization/contour.json |
 | nx_save_all | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_save_part | Native-tested | parts_files | file | v2406: tested; 18 checks in acceptance/session/refs_survive_undo_save.json |
 | nx_save_presentation | Native-tested | display | file | v2406: tested; 12 checks in acceptance/display/presentation_paths.json |
@@ -312,7 +312,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_set_sheet_borders | Native-tested | drawing | model | v2406: tested; 36 checks in acceptance/drawing/borders.json |
 | nx_set_sheet_image | Native-tested | drawing | model | v2406: tested; 7 checks in acceptance/drawing/sheet_image_tiff.json |
 | nx_set_sheet_metal_defaults | Native-tested | sheet_metal | model | v2406: tested; 14 checks in acceptance/sheet_metal/inch.json |
-| nx_set_topology_contour | Native-tested | optimization | view | v2406: tested; 108 checks in acceptance/optimization/contour.json |
+| nx_set_topology_contour | Native-tested | optimization | view | v2406: tested; 108 checks in acceptance/optimization/contour.json; v2512: tested; 108 checks in acceptance/optimization/contour.json |
 | nx_set_true_shading | Native-tested | display | model | v2406: tested; 74 checks in acceptance/display/visual_materials.json |
 | nx_set_view_sectioning | Native-tested | drawing | model | v2406: tested; 25 checks in acceptance/drawing/bolt_circle_section_in_view.json |
 | nx_set_view_settings | Native-tested | drawing | model | v2406: tested; 38 checks in acceptance/drawing/view_visibility.json |
