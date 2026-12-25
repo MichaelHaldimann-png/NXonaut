@@ -31,7 +31,7 @@ from nx_mcp import design_rules
 from nx_mcp.core import catalogue, kernel, summary, target
 from nx_mcp.core.errors import NXError, classify
 from nx_mcp.core.receipts import new_operation_id
-from nx_mcp.core.tx import NOT_GRANTED_HINT
+from nx_mcp.core.tx import NOT_GRANTED_HINT, is_cae
 from nx_mcp.core.validate import validate
 from nx_mcp.host import autosave
 from nx_mcp.host.quiet import Calm
@@ -165,6 +165,8 @@ def run_dev_tool(services, method: str, handler, params: dict) -> dict:
     except TypeError as error:
         raise NXError("NX_INVALID_ARGUMENT", str(error)) from error
     part = services.work_part()
+    if is_cae(part):  # a FEM or SIM in front: no modelling objects to compare
+        part = None
     shown = services.shown_parts()
     before = services.snapshot(part) if part is not None else {}
     state = _dev_state(services)
