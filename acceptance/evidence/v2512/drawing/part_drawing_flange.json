@@ -9,9 +9,9 @@
   "nx_version": "v2512",
   "nx_build": "2512.6002",
   "sources": {
-    "nx_create_part_drawing": "b0b9353b58256eccf138cd54552404d27a7ead4c880eb036e43bb026ccb1ba93"
+    "nx_create_part_drawing": "927434dc22917854d69a1d3042df86b9f08f12e57099453c0369d8f9368bc35d"
   },
-  "recorded": "2026-12-24T15:05:03Z",
+  "recorded": "2026-12-25T14:36:22Z",
   "passed": true,
   "checks": 8,
   "failed_checks": 0,
