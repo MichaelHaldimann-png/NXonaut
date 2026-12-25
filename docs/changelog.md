@@ -9,6 +9,8 @@
   are refused before NX for now (NX did not take any name tried for them).
   Stresses are read at the element corners and NX's automatic element size is capped at
   half the body's smallest extent: a coarse mesh read only half the stress at a clamped root.
+  Proven on live NX 2512 (`optimization/fem`, 33 checks), so the tool is now visible:
+  a 100 x 20 x 10 mm steel bar under 200 N gives 0.19 mm and 62 MPa (hand 60) in 24 s.
 - NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
   display and work part reads there ("Part file is not a .prt file"), which failed every
   call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
