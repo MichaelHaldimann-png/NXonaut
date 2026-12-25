@@ -1,0 +1,112 @@
+{
+ "covers": {
+  "nx_create_basic_part": [
+   "spur_gear"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "p",
+   "args": {
+    "kind": "spur_gear",
+    "parameters": {
+     "module": 2,
+     "teeth": 30,
+     "width": 20,
+     "bore": 20,
+     "hub_diameter": 40,
+     "hub_length": 12
+    }
+   },
+   "intent": "Acceptance: spur gear in one call",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 60818.8,
+     "tol": 60.8
+    },
+    "data.sketches": 3,
+    "data.fits.0.tolerance": "H7"
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$p.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.max.2": {
+     "close": 32.0,
+     "tol": 0.001
+    },
+    "data.min.2": {
+     "close": 0,
+     "tol": 0.001
+    }
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "gear_teeth",
+    "formula": "45"
+   },
+   "intent": "Acceptance: one size changed, the part follows",
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "scope": "part"
+   },
+   "expect": {
+    "data.volume": {
+     "close": 131185.7,
+     "tol": 131.2
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "args": {
+    "kind": "spur_gear",
+    "parameters": {
+     "module": 2,
+     "teeth": 30,
+     "width": 20,
+     "bore": 20,
+     "hub_diameter": 40,
+     "hub_length": 12
+    }
+   },
+   "intent": "Acceptance: the same names twice are refused",
+   "expect": {
+    "error.code": "NX_NAME_CONFLICT",
+    "mutation_outcome": "not_started"
+   }
+  }
+ ]
+}

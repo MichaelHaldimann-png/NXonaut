@@ -217,7 +217,7 @@ class _File:
         tags = [e["tag"] for e in edges]
         edges = [e for e in edges if tags.count(e["tag"]) == 1]
         rec["edges"] = edges
-        pts = [_box_points(e) for e in edges]
+        pts = [box_points(e) for e in edges]
         flat = [q for group in pts for q in group]
         if apex is not None and loops < 2:
             flat.append(apex)  # a drill point: the face runs to its apex
@@ -228,7 +228,7 @@ class _File:
         return rec
 
 
-def _box_points(edge) -> list[list[float]]:
+def box_points(edge) -> list[list[float]]:
     if edge["kind"] != "arc":
         return [edge["start"], edge["end"], *edge.get("poles", [])]
     c, n, r = edge["center"], edge.get("turn", edge["normal"]), edge["radius"]
