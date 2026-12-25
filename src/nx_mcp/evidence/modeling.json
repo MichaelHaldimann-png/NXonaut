@@ -9,7 +9,11 @@
       "source_sha256": "304fb4bc3f537207e35265fe9c30279b2cbff2d787ef394e3bc2b08d14992227",
       "variants": [
         "bearing_block",
+        "bevel_gear",
+        "helical_gear",
+        "internal_gear",
         "pulley",
+        "rack",
         "sprocket",
         "spur_gear"
       ]

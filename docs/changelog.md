@@ -1,6 +1,53 @@
 # Changelog
 
-## 1.6.0 (unreleased)
+## 1.7.0 (unreleased)
+
+**Fixed**
+- A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
+  turned over to the other side of the line, or from touching outside to inside) is rolled
+  back with the centre it had and the one NX moved it to. Live, a fillet centre jumped from
+  (37.5, -21) to (37.5, -31) and the sketch still solved. A tangent the drawing already
+  meets is created directly, without NX's relation builder, so it keeps the drawn side.
+  Acceptance: `sketch/tangent_side`.
+
+## 1.6.0 (2026-12-25)
+
+**Machine parts, mechanisms and strength.** Gears and other machine parts come in one call, linkages move as a whole, and NXonaut calculates stresses with Simcenter.
+
+### Highlights
+
+- **Machine parts in one call.** Spur, helical, internal and bevel gears, racks, chain sprockets, V-belt pulleys and bearing blocks. Every size is a named expression, so you can change tooth count, module or bore afterwards.
+- **FEM is available.** One part, fixed or pinned faces and forces: you get the highest stress, the deformation, the safety factor and a coloured stress picture. A simple steel bar took 24 s; its stress was 62 MPa, 60 MPa by hand. Needs your own Simcenter licence.
+- **Mechanisms move as a whole.** Turn a crank and the linkage follows through a full turn. Every step is checked for collisions between moving parts.
+- **O-ring grooves, undercuts and T-slots** in one call each, about 3 s.
+- **Drawings that say what is missing.** The check at the end names bores, slots, chamfers and pocket floors that have no dimension yet. Datum triangles stand square and leaders no longer cross.
+- **STEP to native features** also for parts that lie at an angle, and for slanted through holes.
+- **Works with a FEM or SIM file in front.** Before, every call failed there.
+
+### Tested in real NX
+
+**Passed in NX 2512:** all eight kinds of machine parts, FEM with forces, linkages, O-ring grooves, undercuts and T-slots, the drawing check, turned and slanted STEP parts, and the refusal of a second NX on the same state folder.
+
+**Sketches:** 24 of 27 test scenarios pass. In the other three, NX 2512 answers differently than the test expects: a contradicting sketch is reported as over-constrained instead of inconsistent, a refused constraint is named horizontal instead of vertical, and one free, unconstrained curve moves along when its neighbours are solved. Fully constrained sketches avoid the last one.
+
+**Available, but without a complete check in real NX:** the buttons in the NXonaut tab, and sharing work between several NX windows.
+
+**Not available yet:** FreeCAD import and export, part variants, joints, bills of materials, snapshots and a few smaller tools are built, but stay switched off until they have passed in real NX. The full list is in the [test status](https://github.com/MichaelHaldimann-png/NXonaut/blob/master/docs/capability-matrix.md).
+
+### Good to know
+
+- **FEM takes forces only.** Pressure and gravity are refused for now.
+- **T-slot sizes** were found complete in one published table only. Compare them with DIN 650 for critical parts.
+- **Sprocket teeth:** only the largest tip diameter could be checked against a published source.
+- **Speed:** machine parts take from 2 s (rack) to about 20 s; internal helical gears up to 56 s. NXonaut now asks NX for the state of a sketch less often; how much time that saves has not been measured.
+
+### Update
+
+Download `nxonaut.mcpb` below, drag it into Claude Desktop (Settings, then Extensions), then restart Claude and NX.
+
+### All changes
+
+Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
 - O-ring grooves, undercuts and T-slots in one call each. `nx_create_grooves` takes `o_ring`
@@ -22,14 +69,30 @@
   Acceptance: `drawing/undimensioned_sizes`.
 - `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
+- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
+  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
+  sketches. Every size is a named expression, so tooth count, module, bore or centre height
+  can be changed afterwards; chamfers and fillets are included and the answer names the fits
+  for the drawing. The finished solid is compared with the volume worked out beforehand.
+  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
+  Acceptance: `modeling/basic_part_*`.
+- `nx_create_basic_part` also builds helical gears, internal gears (straight or helical),
+  bevel gears (straight or helical, any shaft angle from 30 to 120 degrees) and racks. NX's own gear
+  features make the teeth, driven by the named expressions; bore, hub and edge breaks are
+  added. The answer gives pitch, tip and root diameters, the centre or mounting distance and
+  what the mating gear needs. Acceptance: `modeling/basic_part_helical_gear`,
+  `_internal_gear`, `_bevel_gear`, `_rack`.
+- Reverse engineering of parts turned away from the main axes (as they often arrive from
+  other CAD): the part is recognised in its own axes and each sketch goes on a datum plane
+  through the part. Slanted through holes are cut from a datum plane across their axis.
 
 **Fixed**
-- A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
-  turned over to the other side of the line, or from touching outside to inside) is rolled back with the centre it
-  had and the one NX moved it to. Live, a fillet centre jumped from (37.5, -21) to
-  (37.5, -31) and the sketch still solved. A tangent the drawing already meets is created
-  directly, without NX's relation builder, so it keeps the drawn side. Acceptance:
-  `sketch/tangent_side`.
+- Faster fully constrained sketches: a horizontal, vertical or point-on-curve constraint that
+  the drawn geometry already meets is created without a drag and solve of its own; one solve
+  after all items, and every item is still checked. Live, such items cost 0.7-0.9 s each.
+- A one-call sketch asks NX for its solver status once per change instead of three times:
+  the dimension pre-check and the finish reuse the status an earlier step computed for the
+  same constraints and geometry (0.23 s each, live NX 2512).
 - `scripts/dev_python.py` runs with a FEM or SIM in front (it read the work part's bodies,
   which a SIM has not), and the acceptance cleanup also closes the FEM and SIM that
   `nx_run_fem_analysis` made for the run's own part, so the next scenario is not blocked.
@@ -50,6 +113,10 @@
   call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
   activate instead, and a `.fem` or `.sim` loaded beside the `.prt` is never
   picked as a modelling call's part.
+- Two NX windows started on the same workspace with different registries no longer share one
+  state folder (`refs.json`, part owners, reload marker): the second is refused with a plain
+  message in `resident-error.txt` that says what to do. Folders of refused NX that have
+  ended are removed.
 
 ## 1.5.0 (2026-12-24)
 
@@ -88,13 +155,6 @@ Download `nxonaut.mcpb` below, drag it into Claude Desktop (Settings, then Exten
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
 **Added**
-- `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
-  (SPZ to SPC) or bearing block in one call, as native features on fully constrained
-  sketches. Every size is a named expression, so tooth count, module, bore or centre height
-  can be changed afterwards; chamfers and fillets are included and the answer names the fits
-  for the drawing. The finished solid is compared with the volume worked out beforehand.
-  Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
-  Acceptance: `modeling/basic_part_*`.
 - Keyways and circlip grooves in one call: `nx_create_grooves` takes the cylindrical face of
   a shaft or bore and picks the size from its diameter: parallel keys DIN 6885-1, retaining
   rings DIN 471 and DIN 472, or your own width and depth for any turned groove. Turned
@@ -345,12 +405,6 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
-- Faster fully constrained sketches: a horizontal, vertical or point-on-curve constraint that
-  the drawn geometry already meets is created without a drag and solve of its own; one solve
-  after all items, and every item is still checked. Live, such items cost 0.7-0.9 s each.
-- A one-call sketch asks NX for its solver status once per change instead of three times:
-  the dimension pre-check and the finish reuse the status an earlier step computed for the
-  same constraints and geometry (0.23 s each, live NX 2512).
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.

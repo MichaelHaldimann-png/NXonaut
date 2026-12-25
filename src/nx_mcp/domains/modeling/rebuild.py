@@ -233,7 +233,8 @@ def _rebuild(tx, solid, shape, name, blends_mode, source=None) -> Rebuilt:
         tx.run(step["tool"], step["arguments"], mode="batch", prior=tx.children[first:])
     mine = tx.children[first:]
     features = [c for c in mine if c["tool"] in ("nx_create_revolve", "nx_create_extrude")]
-    sketch, base, made = mine[0]["data"], features[0]["data"], features[-1]["data"]
+    sketch = next(c for c in mine if c["tool"] == "nx_create_sketch")["data"]  # after a datum
+    base, made = features[0]["data"], features[-1]["data"]
     rows = made.get("bodies") or base.get("bodies") or []
     blended, after = 0, float(made.get("volume") or 0.0)
     chamfers = shape.get("chamfers") or []

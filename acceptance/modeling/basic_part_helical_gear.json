@@ -1,0 +1,92 @@
+{
+ "covers": {
+  "nx_create_basic_part": [
+   "helical_gear"
+  ]
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_basic_part",
+   "save": "p",
+   "args": {
+    "kind": "helical_gear",
+    "parameters": {
+     "module": 2,
+     "teeth": 24,
+     "width": 20,
+     "bore": 15,
+     "helix_angle": 15,
+     "hub_diameter": 35,
+     "hub_length": 10
+    }
+   },
+   "intent": "Acceptance: helical gear in one call",
+   "expect": {
+    "mutation_outcome": "committed",
+    "data.volume": {
+     "close": 42417.4,
+     "tol": 509.0
+    }
+   }
+  },
+  {
+   "call": "nx_measure_bounds",
+   "args": {
+    "bodies": [
+     "$p.data.body.id"
+    ],
+    "precision": "exact"
+   },
+   "expect": {
+    "data.max.2": {
+     "close": 30,
+     "tol": 0.001
+    },
+    "data.min.2": {
+     "close": 0,
+     "tol": 0.001
+    }
+   }
+  },
+  {
+   "call": "nx_set_expression",
+   "args": {
+    "name": "gear_teeth",
+    "formula": "30"
+   },
+   "intent": "Acceptance: one size changed, the part follows",
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_measure_mass",
+   "args": {
+    "scope": "part"
+   },
+   "expect": {
+    "data.volume": {
+     "close": 64159.8,
+     "tol": 769.9
+    }
+   }
+  },
+  {
+   "call": "nx_check_model",
+   "args": {},
+   "expect": {
+    "ok": true
+   }
+  }
+ ]
+}

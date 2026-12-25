@@ -1,0 +1,71 @@
+{
+  "format": 2,
+  "scenario": "acceptance/modeling/basic_part_bevel_gear.json",
+  "scenario_sha256": "84e67e87c6e86da96c7bf0a2e5ead799319c33e76bc61118f4c420c7acf224e4",
+  "domain": "modeling",
+  "covers": {
+    "nx_create_basic_part": [
+      "bevel_gear"
+    ]
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_create_basic_part": "4713cfac2ed3524f330ea37973fe1c5725e72e83354cb48ef53652657eddde50"
+  },
+  "recorded": "2026-12-25T11:30:54Z",
+  "passed": true,
+  "checks": 8,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_basic_part",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    },
+    {
+      "index": 3,
+      "call": "nx_measure_bounds",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 4,
+      "call": "nx_set_expression",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 5,
+      "call": "nx_measure_mass",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 6,
+      "call": "nx_check_model",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 7,
+      "call": "nx_create_basic_part",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    }
+  ]
+}
