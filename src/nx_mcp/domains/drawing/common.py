@@ -354,7 +354,7 @@ def stub_side(sides, anchor, origin):
     attachment point lies right of the annotation's origin and Left otherwise."""
     if origin is None or anchor is None:
         return sides.Inferred
-    return sides.Right if float(anchor[0]) > float(origin[0]) else sides.Left
+    return sides.Right if float(anchor[0]) > float(origin[0]) + 1e-2 else sides.Left
 
 
 FOOT_MM = 8.0  # from the tip of a surface symbol to the right end of its stub

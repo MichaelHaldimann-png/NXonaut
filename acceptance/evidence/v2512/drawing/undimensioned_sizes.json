@@ -1,0 +1,55 @@
+{
+  "format": 2,
+  "scenario": "acceptance/drawing/undimensioned_sizes.json",
+  "scenario_sha256": "0766c11ee377d89e0815d86823fcb89b85a666bcfcb691ad380bfbc13fd564cc",
+  "domain": "drawing",
+  "covers": {
+    "nx_check_drawing": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_check_drawing": "674f556d270b185a7edd809aebffa1e54165e7f687fe5b0226c0dba5a344ec3f"
+  },
+  "recorded": "2026-12-25T09:53:49Z",
+  "passed": true,
+  "checks": 2,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 4,
+      "call": "nx_create_part_drawing",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 5,
+      "call": "nx_check_drawing",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    }
+  ]
+}

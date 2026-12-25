@@ -11,9 +11,9 @@
   "nx_version": "v2512",
   "nx_build": "2512.6002",
   "sources": {
-    "nx_run_motion_sweep": "34fe0f0a5f89723d55c09588069c26363da457f42e9d0a15195ce8d45ce58ab5"
+    "nx_run_motion_sweep": "3d2132f01928365c9c3ac8cce710424a308173ca6495088d1e22676db8372a42"
   },
-  "recorded": "2026-12-24T13:34:44Z",
+  "recorded": "2026-12-25T10:20:37Z",
   "passed": true,
   "checks": 38,
   "failed_checks": 0,

@@ -22,7 +22,7 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan, freecad_sketch,
   freecad_form and freecad_formula (FreeCAD files, NX-free), freecad_read, freecad_constraints,
   freecad_expressions and freecad_write (NX to
-  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, kinematics, licenses, linkage, massprops, measure,
+  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, groove_sizes, kinematics, licenses, linkage, massprops, measure,
   mesh, model, parts, placing, pose, positioning, readback, records, result, scripting, select,
   selftest, sketch, snapshots, surface, switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,
@@ -30,7 +30,8 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   sheet_metal, display, optimization).
 - `host/dispatch.py` -> `core/kernel.py`, with `host/services.py` (`NXServices`),
   `host/quiet.py` (no NX prompts), `host/dialogs.py` (modal dialogs) and
-  `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/buttons.py`
+  `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/cae_session.py`
+  (NX-free: the session every call gets, readable with a FEM or SIM in front), `host/buttons.py`
   (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; the drawing recipe is
   `domains/drawing/recipe.py`, shared with `nx_create_part_drawing`; `button_plan.py`
   is NX-free, `button_input.py` asks for the FEM faces and force).

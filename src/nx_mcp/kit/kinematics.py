@@ -127,6 +127,19 @@ def tying(tx, group, tail) -> list:
     return out
 
 
+def release(tx, components) -> None:
+    """Suppress the active constraints that position ``components``, so ``place`` puts each
+    exactly where it is told; a fixed component stays held. For a scratch block, whose undo
+    switches them on again."""
+    mine = {int(c.Tag) for c in components}
+    for c in positioning.all_constraints(tx.part):
+        if c.Suppressed or positioning.kind_name(tx, c) == "fix":
+            continue
+        if mine & {int(o.Tag) for o in positioning.components(c)}:
+            with native(default="NX_BUILD_FAILED"):
+                c.Suppressed = True
+
+
 def follow(tx, moving, constraints, mark=None) -> list:
     """Solve ``constraints`` in one network in which only the ``moving`` components move;
     the constraints of the work part that do not solve then (empty: all followed)."""
@@ -243,6 +256,7 @@ __all__ = [
     "gap",
     "place",
     "pose",
+    "release",
     "turning_axis",
     "tying",
     "unsolved",

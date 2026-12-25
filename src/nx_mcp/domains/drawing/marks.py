@@ -21,6 +21,7 @@ FINISH_HEIGHT = 9.0  # of a surface symbol, foot to bar
 # A sheet with a decimal comma is an ISO one; a US part keeps its own standard.
 SYMBOL: dict[bool, dict] = {True: {"standard": "iso_21920"}, False: {}}
 STUB = 5.0  # the level piece of a leader beside its text
+END = 4.0  # an arrow keeps this from the end of its surface
 GRID = 4.0
 REACH = 60.0  # a mark stands no farther from its surface
 CLEAR = 2.0
@@ -89,7 +90,7 @@ def _cylinders(edges: list[dict], diameter: float) -> list[tuple[str, list[Targe
         first = rows[0]
         k = 0 if first["orientation"] == "vertical" else 1  # the axis along sheet x or y
         at = sorted(e["center"][k] for e in rows)
-        margin = (at[-1] - at[0]) / 10
+        margin = min(max((at[-1] - at[0]) / 10, END), (at[-1] - at[0]) / 3)
         targets = []
         for corner in (first["start"], first["end"]):
             across = corner[1 - k]
@@ -255,7 +256,7 @@ def _steep(target: Target, arrow, stub) -> bool:
         return True
     way = [stub[i] - arrow[i] for i in (0, 1)]
     size = math.hypot(*way) or 1.0
-    return (way[0] * target.out[0] + way[1] * target.out[1]) / size >= 0.35
+    return (way[0] * target.out[0] + way[1] * target.out[1]) / size >= 0.6
 
 
 def _stubs(mark: Mark, x: float, y: float) -> list[list[float]]:
@@ -286,7 +287,9 @@ def _datum_spots(mark: Mark, used: Sequence[Placed]):
                 foot = [target.a[i] + f * (target.b[i] - target.a[i]) + r * way[i] for i in (0, 1)]
                 for far in range(8, int(REACH), 2):
                     stub = [foot[i] + far * way[i] for i in (0, 1)]
-                    x = stub[0] - w / 2 + way[0] * w / 2
+                    # NX draws the line to the side of the box: above or below the surface
+                    # the box starts at the line, else the triangle would stand askew.
+                    x = stub[0] if way[1] else stub[0] - w / 2 + way[0] * w / 2
                     y = stub[1] - h / 2 + way[1] * h / 2
                     crowd = APART * 4 * sum(math.dist(foot, u.arrow) < APART for u in used)
                     # Beside the middle of a surface: its other symbols need room too.
@@ -332,8 +335,8 @@ def place(
                         continue
                     if (arrow[0] > stub[0] + CLEAR) if left else (arrow[0] < stub[0] - CLEAR):
                         continue  # the leader would run back under its own text
-                    cost = far + APART * 4 * sum(
-                        math.dist(arrow, u.arrow) < APART for u in used)  # fmt: skip
+                    cost = far + 20 * sum(
+                        max(0.0, APART - math.dist(arrow, u.arrow)) for u in used)  # fmt: skip
                     right = max(target.a[0], target.b[0])
                     long = right - min(target.a[0], target.b[0])
                     if mark.shared and long > SAME:

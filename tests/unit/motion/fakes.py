@@ -159,10 +159,15 @@ def motion_nx():
     nx.overlap = lambda a, b: 0.0
     nx.uf.ModlGeneral = NS(AskBoundingBox=lambda tag: [-1e3] * 3 + [1e3] * 3)
     nx.undos = 0
+    nx.stops_short = False
     root = Component(nx, "ROOT", ([0.0, 0.0, 0.0], geom.IDENTITY), None)
     nx.root = root
 
     def move(c, shift, m):
+        # Live NX 2512: moving a constrained component solves the assembly at once, and in a
+        # closed loop it stops short.
+        if nx.stops_short and any(c in k.tied and not k.Suppressed for k in nx.constraints):
+            return
         delta = geom.rows(m)
         c.t = geom.add(geom.matvec(delta, c.t), geom.xyz(shift))
         c.r = geom.matmul(delta, c.r)
@@ -183,7 +188,7 @@ def motion_nx():
     def state():
         return (
             {c: (list(c.t), [list(r) for r in c.r]) for c in components()},
-            {c: (c.Expression.Value, c.status) for c in nx.constraints},
+            {c: (c.Expression.Value, c.status, c.Suppressed) for c in nx.constraints},
         )
 
     def set_undo_mark(*args):
@@ -197,8 +202,8 @@ def motion_nx():
         poses, values = marks[mark]
         for c, (t, r) in poses.items():
             c.t, c.r = list(t), [list(row) for row in r]
-        for c, (value, status) in values.items():
-            c.Expression.Value, c.status = value, status
+        for c, (value, status, off) in values.items():
+            c.Expression.Value, c.status, c.Suppressed = value, status, off
 
     session.SetUndoMark, session.UndoToMark = set_undo_mark, undo_to_mark
 

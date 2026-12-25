@@ -570,6 +570,7 @@ def _deviations(run: Report, texts: list[str]) -> Recipe:
             run.notes.append(made["annotation"]["id"])
 
 
+OPEN_ROWS = 8  # sizes not on the sheet that the report names
 FAULTS = {
     "covered": "covered by {by}",
     "off_middle": "not in the middle of its dimension line",
@@ -584,6 +585,12 @@ def _fault(row: dict) -> str:
     by = ["another text or line" if ":" in b else names.get(b, b) for b in row.get("by", [])]
     text = FAULTS.get(row["kind"], row["kind"]).format(by=" and ".join(dict.fromkeys(by)))
     return f"{row.get('text') or row['id']}: {text}"
+
+
+def _open_size(row: dict) -> str:
+    sign = {"diameter": "⌀", "radius": "R"}.get(row["kind"], "step ")
+    text = f"{sign}{row['size']:g}"
+    return text + (f" ({row['faces']} faces)" if row["faces"] > 1 else "")
 
 
 def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
@@ -639,6 +646,14 @@ def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
     for want in missing():
         sign = {"diameter": "⌀", "radius": "R"}.get(want["kind"], "")
         run.problem(f"Missing size: {sign}{want['size']:g}")
+    if drawing_own:
+        said = {(w["kind"], round(w["size"], 3)) for w in missing()}
+        rows = [r for r in found.get("undimensioned", [])
+                if (r["kind"], round(r["size"], 3)) not in said]  # fmt: skip
+        if rows:
+            run.problem("Not dimensioned, add what the part needs (section or detail view): "
+                        + ", ".join(map(_open_size, rows[:OPEN_ROWS]))
+                        + (f" and {len(rows) - OPEN_ROWS} more" if len(rows) > OPEN_ROWS else ""))  # fmt: skip
     if found.get("unread"):
         run.problem(f"{counted(found['unread'], 'dimension')} without a position from NX: look "
                     "at the sheet once")  # fmt: skip

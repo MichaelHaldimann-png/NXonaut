@@ -587,3 +587,17 @@ def test_a_reused_pid_does_not_hold_a_crashed_nx_slot(registry, monkeypatch):
     started[os.getpid()] = now - 7200  # started before the claim: the same NX
     assert instances.alive(os.getpid(), now - 3600)
     assert instances.alive(os.getpid())  # no claim time: as before
+
+
+def test_one_state_folder_per_running_nx(tmp_path, monkeypatch):
+    from nx_mcp import instances
+
+    path = instances.hold_state(tmp_path, "2", 4242)
+    assert path == tmp_path / ".nx-mcp" / "nx-2" / instances.OWNER_FILE
+    assert instances.hold_state(tmp_path, "2", 4242) == path  # the same NX again (a reload)
+    monkeypatch.setattr(instances, "alive", lambda pid, since=None: pid == 4242)
+    with pytest.raises(instances.StateTaken, match="same registry"):
+        instances.hold_state(tmp_path, "2", 7)
+    monkeypatch.setattr(instances, "alive", lambda pid, since=None: False)  # NX 4242 ended
+    instances.hold_state(tmp_path, "2", 7)
+    assert json.loads(path.read_text())["pid"] == 7

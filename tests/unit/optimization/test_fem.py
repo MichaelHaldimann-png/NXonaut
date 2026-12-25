@@ -40,7 +40,12 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     ]
     fem, sim = cae_parts(nx)
     assert fem.template == "FemNxNastranMetric.fem" and fem.application == "CaeFemTemplate"
-    assert sim.template == "SimNxNastranMetric.sim" and sim.application == "SimTemplate"
+    assert sim.template == "SimNxNastranMetric.sim" and sim.application == "CaeSimTemplate"
+    solution = sim.solutions[0]
+    assert solution.requests[0] == "Output Requests"  # else Nastran writes no results
+    assert solution.requests[1].kind == "Structural Output Requests"
+    assert solution.requests[1].values == {"Stress - Location": 1}  # CORNER
+    assert nx.solve_session is nx.session  # NX's own session, not the wrapper
     calls = dict(fem.created.calls)
     assert calls["SetCadData"] == (master, "") and calls["SetAutoGenIdeal"] == (False,)
     assert calls["SetSolverOptions"][:2] == ("NX NASTRAN", "Structural")
@@ -51,42 +56,52 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     fixed, force = sim.bcs
     assert [m.Obj.occ.face for m in fixed.members] == holes
     assert [m.Obj.occ.face for m in force.members] == [end]
-    assert force.values["Magnitude"].expression.text == "500.0"
-    assert force.values["Magnitude"].expression.unit.Name == "Newton"
-    v = force.values["Direction"].vector
+    assert force.values["TotalForce"].expression.text == "500.0"
+    assert force.values["TotalForce"].expression.unit.Name == "Newton"
+    v = force.values["Local Axis"].vector
     assert (v.X, v.Y, v.Z) == (0.0, 0.0, -1.0)
     assert nx.solves == [[sim.solutions[0]]]
     assert Path(fem.FullPath).is_file() and Path(sim.FullPath).is_file()  # both saved
     assert nx.session.Parts.Display is not sim  # the tab active before is back
 
 
-def test_fem_size_pressure_gravity_pinned_and_fallback_names():
+def test_fem_size_pinned_element_peak_and_find_fallback():
     nx = fem_nx()
-    nx.descriptors = {"fixedTranslationConstraint", "Pressure", "gravity"}
-    nx.find_needs_prefix = True  # the occurrence finds faces by the journal's full name
+    nx.find_needs_prefix = True  # FindOccurrence fails: the journal's full name finds faces
+    nx.peak_locations["Stress"] = "Element"
     plate, holes, end = bracket(nx)
     ok = run(
         nx,
         "nx_run_fem_analysis",
         supports=[{"kind": "pinned", "faces": [holes[0].ref]}],
-        loads=[
-            {"kind": "pressure", "faces": [end.ref], "magnitude": 2},
-            {"kind": "gravity", "magnitude": 1, "direction": [0, -1, 0]},
-        ],
+        loads=[{"kind": "force", "faces": [end.ref], "magnitude": 2, "direction": [0, -1, 0]}],
         element_size=2.5,
     )
     assert ok.ok, ok
     assert [c["descriptor"] for c in ok.data["conditions"]] == [
         "fixedTranslationConstraint",
-        "Pressure",
-        "gravity",
+        "magnitudeDirectionForce",
     ]
     assert ok.data["element_size"] == 2.5
+    assert ok.data["stress_at"] == [8.0, 1.0, 2.0]  # the centre of element 7's nodes 7 and 9
     _fem, sim = cae_parts(nx)
-    pinned, pressure, gravity = sim.bcs
-    assert pressure.values["Pressure"].expression.unit.Name == "PressureNewtonPerSquareMilliMeter"
-    assert "Direction" not in pressure.values
-    assert gravity.members == [] and float(gravity.values["Magnitude"].expression.text) == 9806.65
+    pinned, force = sim.bcs
+    assert [m.Obj.occ.face for m in pinned.members] == [holes[0]]
+
+
+@pytest.mark.parametrize("load", [
+    {"kind": "pressure", "magnitude": 2},
+    {"kind": "gravity", "magnitude": 1},
+])  # fmt: skip
+def test_fem_pressure_and_gravity_wait_for_their_nx_names(load):
+    nx = fem_nx()
+    plate, holes, end = bracket(nx)
+    if load["kind"] == "pressure":
+        load = {**load, "faces": [end.ref]}
+    bad = run(nx, "nx_run_fem_analysis",
+              supports=[{"kind": "fixed", "faces": [holes[0].ref]}], loads=[load])  # fmt: skip
+    assert bad.error["code"] == "NX_UNSUPPORTED_OPTION" and bad.error["field"] == "/loads/0/kind"
+    assert bad.mutation_outcome == "not_started" and not nx.file_news
 
 
 def test_fem_refusals_before_nx():
@@ -96,11 +111,6 @@ def test_fem_refusals_before_nx():
                    supports=[{"kind": "fixed", "faces": [holes[0].ref]}],
                    loads=[{"kind": "force", "magnitude": 5}])  # fmt: skip
     assert no_faces.error["field"] == "/loads/0/faces"
-    pressed = run(nx, "nx_run_fem_analysis",
-                  supports=[{"kind": "fixed", "faces": [holes[0].ref]}],
-                  loads=[{"kind": "pressure", "faces": [end.ref], "magnitude": 5,
-                          "direction": "x"}])  # fmt: skip
-    assert pressed.error["field"] == "/loads/0/direction"
     nx.body_material = None
     bare = run(nx, "nx_run_fem_analysis",
                supports=[{"kind": "fixed", "faces": [holes[0].ref]}],
@@ -149,3 +159,11 @@ def test_fem_names_the_listed_properties_when_none_fits():
     *_rest, bad = _call(nx)
     assert bad.error["code"] == "NX_UNSUPPORTED_OPTION"
     assert bad.error["details"]["listed"] == ["Something"]
+
+
+def test_fem_auto_size_gives_two_elements_through_the_thickness(monkeypatch):
+    nx = fem_nx()
+    monkeypatch.setattr(fem_module.measure, "bounds", lambda tx, body: ([0, 0, 0], [100, 20, 6]))
+    *_rest, ok = _call(nx)
+    assert ok.ok, ok
+    assert ok.data["element_size"] == 3.0  # NX's 4.0, capped at half of 6 mm

@@ -902,7 +902,7 @@ def edge_in_view(tx, view, edge, drawn=None, part_per_sheet=1.0):
     other), ``start``, ``end``, ``center``; lines add ``length`` on the sheet,
     ``model_length`` (the length seen, in part units: what an aligned dimension reads) and
     ``orientation`` (horizontal, vertical, inclined; None seen end-on); circles seen true
-    shape add ``radius`` (part units). A circle or arc seen edge-on is drawn as a line: it
+    shape add ``radius`` (part units), arcs ``turn`` (degrees). A circle or arc seen edge-on is drawn as a line: it
     is reported as one (its projected extent) with ``edge_on``. ``drawn``: the model length
     NX drafts, to flag a partly drawn edge (``partial``)."""
     found = facts.edge(tx, edge)
@@ -924,6 +924,8 @@ def edge_in_view(tx, view, edge, drawn=None, part_per_sheet=1.0):
             out["center"] = to_sheet(tx, view, found["center"])
             if seen_true_shape(normal, toward):
                 out["radius"] = float(found["radius"])
+                if not found.get("closed") and total:
+                    out["turn"] = math.degrees(total / out["radius"])
     elif found["kind"] == "arc":
         out["center"] = to_sheet(tx, view, found["center"])
     if drawn is not None and total and drawn < total * (1 - 1e-6):

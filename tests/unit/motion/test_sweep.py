@@ -416,7 +416,7 @@ def four_bar(crank=40.0):
     def follow(moving, constraints):
         raise AssertionError("NX does not solve a closed loop")
 
-    nx.follow = follow
+    nx.follow, nx.stops_short = follow, True
     return nx, driven, rod, rocker, last
 
 
@@ -438,6 +438,7 @@ def test_a_closed_loop_is_computed_and_only_placed_in_nx():
     assert rocks["angles"][12] == pytest.approx(0, abs=1e-5) and 60 < rocks["travel"] < 75
     assert ends and max(ends) < 1e-5
     assert [list(c.t) for c in (crank, rod, rocker)] == was
+    assert not any(c.Suppressed for c in nx.constraints)
 
 
 def test_a_loop_past_its_reach_stops_there():
@@ -449,3 +450,18 @@ def test_a_loop_past_its_reach_stops_there():
     stopped = ok.data["stopped"]
     assert ok.ok and stopped["value"] == 150 and stopped["constraints"]
     assert stopped["limit"] == pytest.approx(reach, abs=0.05)
+
+
+def test_a_constraint_left_suppressed_is_reported(monkeypatch):
+    nx, crank, _rod, _rocker, last = four_bar()
+    undo = nx.session.UndoToMark
+
+    def forgetful(mark, *args):
+        undo(mark, *args)
+        last[0].Suppressed = True
+
+    monkeypatch.setattr(nx.session, "UndoToMark", forgetful)
+    bad = run(nx, "nx_run_motion_sweep", joint="revolute", moving=[crank.ref], axis=ABOUT_Z,
+              start=0, end=30, steps=1, collisions=False)  # fmt: skip
+    assert bad.error["code"] == "NX_ROLLBACK_FAILED", bad
+    assert [c["id"] for c in bad.error["details"]["constraints"]] == [last[0].ref]

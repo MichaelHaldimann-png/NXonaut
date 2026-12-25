@@ -10,7 +10,9 @@ A sweep drives one degree of freedom through ``steps`` equal steps from ``start`
 - In both, what the assembly constraints tie to the moving group follows, up to the fixed
   components (``kinematics.followers``): their poses are computed from the constraints
   (``kit.linkage``) and NX places them, as NX 2512 does not solve a closed loop in one
-  network. So a crank turns a linkage all the way round, which an angle constraint (0 to 180
+  network. Their constraints are suppressed meanwhile: ``MoveComponent`` on a constrained
+  component solves the assembly at once and stops short (18.6 degrees of 30, live NX 2512).
+  They stay so until the scratch undo, so nothing shifts between placing and measuring. So a crank turns a linkage all the way round, which an angle constraint (0 to 180
   degrees) cannot. Constraints without a computed form (a tangent touch, a centre constraint)
   are solved by NX instead, all of the followers' together with the rest grounded.
 - ``constraint``: an angle or distance assembly constraint is set to the value and the
@@ -369,6 +371,7 @@ def nx_run_motion_sweep(
             missed = chain.go(value)
             if missed:
                 return missed
+            kinematics.release(tx, (*group, *tail))
         for c in (*group, *tail) if chain is not None else group:
             tag = int(c.Tag)
             goal = chain.poses[tag] if chain is not None else target(tag, value)
@@ -410,6 +413,7 @@ def nx_run_motion_sweep(
     stopped: dict = {}
     moved: dict[int, object] = {}
     refined: dict[int, float] = {}
+    active = [c for c in positioning.all_constraints(part) if not c.Suppressed]
     with tx.scratch() as mark:
         for i, value in enumerate(values):
             tx.checkpoint(i, len(values))
@@ -477,7 +481,7 @@ def nx_run_motion_sweep(
                         else:
                             bad = mid
                     found[0]["limit"] = (good + bad) / 2.0
-    _restored(tx, design)
+    _restored(tx, design, active)
     if not samples:
         fail("NX_CONSTRAINT_UNSATISFIED", f"The assembly does not solve at start={begin:g}",
              field="/start", details={"stopped": stopped},
@@ -549,8 +553,13 @@ def _collision(tx, row, samples, design) -> Collision:
     return out
 
 
-def _restored(tx, design) -> None:
-    """Every component is back at its pose from before the sweep."""
+def _restored(tx, design, active) -> None:
+    """Every component is back at its pose from before the sweep, every constraint active."""
+    off = [tx.ref(c, "assembly_constraint") for c in active if c.Suppressed]
+    if off:
+        fail("NX_ROLLBACK_FAILED", "Constraints stayed suppressed after the sweep",
+             details={"constraints": off[:20]},
+             hint="Switch them on with nx_edit_assembly_constraint (suppressed false)")  # fmt: skip
     for c, p0 in design.values():
         got = kinematics.pose(c)
         if not kpose.close(got, p0, tol=max(1e-6, geom.tol(p0[0]))):

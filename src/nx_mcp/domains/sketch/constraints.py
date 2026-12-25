@@ -494,6 +494,36 @@ def _create_and_drag(tx, sk, kind, objs, field=None):
     return ksketch.drag(tx, sk, src, which, goal)
 
 
+# Constraints that, when the drawn geometry already meets them, need neither the drag nor
+# a solve of their own: live NX 2512, a fastener profile drew 27 to 45 such items at
+# 0.7-0.9 s each, most of it the drag builder and two updates per item. One update after
+# the loop solves them all; every item's residual is still checked after it.
+HELD_AS_DRAWN = ("horizontal", "vertical", "point_on_curve")
+
+
+def _create_held(tx, sk, kind, objs, field=None):
+    """Create a constraint the geometry already satisfies (``HELD_AS_DRAWN``)."""
+    s = sk.sketch
+    if kind in ("horizontal", "vertical"):
+        create = (
+            s.CreateHorizontalConstraint if kind == "horizontal" else s.CreateVerticalConstraint
+        )
+        with _refusal(kind + " constraint", field):
+            create(ksketch.constraint_geometry(tx, objs["curves"][0]))
+        return
+    (src, which), target = objs["points"][0], objs["curves"][0]
+    help_ = tx.nx.Sketch.ConstraintGeometryHelp()
+    help_.Type = tx.nx.Sketch.ConstraintGeometryHelpType.Point
+    help_.Point = sk.point(_local(tx, sk, src, which))
+    help_.Parameter = 0.0
+    with _refusal("point on curve constraint", field):
+        s.CreatePointOnCurveConstraint(
+            ksketch.constraint_geometry(tx, src, which),
+            ksketch.constraint_geometry(tx, target),
+            help_,
+        )
+
+
 def _fix(tx, sk, objs, field=None):
     s = sk.sketch
     with _refusal("fixed constraint", field):
@@ -725,6 +755,7 @@ def nx_create_sketch_constraints(
         applied: list[tuple] = []
         rows: list[AppliedConstraint] = []
         touched: list = []
+        deferred = False
         for i, item in enumerate(items):
             tx.checkpoint(done=i, total=len(items))
             field, kind = f"/constraints/{i}", item["type"]
@@ -742,8 +773,13 @@ def nx_create_sketch_constraints(
             _refuse_collapse(tx, sk, kind, objs, field)
             _refuse_second_end_tangent(tx, sk, kind, objs, field)
             known = {int(c.Tag) for c in ksketch.constraints(tx, sk)}
+            quick = kind in HELD_AS_DRAWN and _holds(tx, sk, kind, objs)
+            deferred = deferred or quick
             try:
-                _apply(tx, sk, kind, objs, row, field)
+                if quick:  # drawn so already: no drag and no solve per item
+                    _create_held(tx, sk, kind, objs, field)
+                else:
+                    _apply(tx, sk, kind, objs, row, field)
             except NXError as error:
                 if error.code == "NX_SKETCH_OVERCONSTRAINED":
                     common.explain_conflict(tx, sk, error, curves, before, field)
@@ -767,6 +803,9 @@ def nx_create_sketch_constraints(
             common.require_fixed_unmoved(tx, fixed, field)
             if kind == "fixed":
                 fixed = common.fixed_positions(tx, sk)
+        if deferred:  # one solve for the constraints the drawing already met
+            with native(default="NX_UPDATE_FAILED"):
+                ksketch.update(tx, sk.sketch)
         for kind, objs, field in applied:  # later constraints must not break earlier ones
             residual, tol = _residual(tx, sk, kind, objs)
             if not residual <= tol:
@@ -1315,7 +1354,7 @@ def _fully_constrained(tx, sk, items):
     driving = [i for i, item in enumerate(items) if not item.get("reference")]
     if not driving:
         return
-    if ksketch.status(tx, sk)["status"] != "WellConstrained":
+    if ksketch.known_status(tx, sk)["status"] != "WellConstrained":
         return
     fail(
         "NX_SKETCH_OVERCONSTRAINED",
