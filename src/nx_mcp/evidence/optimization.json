@@ -79,6 +79,17 @@
       "variants": []
     }
   },
+  "nx_run_fem_analysis": {
+    "v2512": {
+      "checks": 33,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T09:02:29Z",
+      "scenario": "acceptance/optimization/fem.json",
+      "scenario_sha256": "354917842a150ce296ebc3e732de6c41ed6430f4bbed2f656015a8a2a462d58c",
+      "source_sha256": "018c2896f69841596035170bc67703706f6996c16218f4115da319bb235d758b",
+      "variants": []
+    }
+  },
   "nx_run_topology_study": {
     "v2406": {
       "checks": 108,
