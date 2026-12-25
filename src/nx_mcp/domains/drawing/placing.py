@@ -32,6 +32,8 @@ DEVIATIONS = 1.7 + 6 * SMALL_CHAR  # "+0,021" with the space before it
 LETTER = 3.5
 TEXT_HEIGHT = 5.0
 CLEAR = 2.0
+STUB = 5.0  # a callout's line under its text goes that far past it
+UNDER = 1.0  # and stands that far below it
 ROW = 18.0  # room of an ordinate row
 RADIAL_ROOM = 16.0  # around a view with hole or arc sizes
 PLAIN_ROOM = 6.0
@@ -532,6 +534,16 @@ def stacked(plan: ViewPlan, taken: list[list[float]]) -> list[tuple[Line, list[f
     return out
 
 
+def elbow(
+    center: Sequence[float], width: float, height: float, target: Sequence[float], mm: float = 1.0
+) -> list[float]:
+    """Where the leader of a level callout leaves the line under its text: at the end
+    nearer the ``target``, as NX draws it."""
+    out = width / 2 + STUB * mm
+    x = center[0] + (-out if target[0] <= center[0] else out)
+    return [x, center[1] - height / 2 - UNDER * mm]
+
+
 def radial_points(
     plan: ViewPlan, taken: list[list[float]], area: Box
 ) -> list[tuple[Radial, str, list[float]]]:
@@ -555,10 +567,15 @@ def radial_points(
                 point = _free(center, angle, circle.radius, size, plan.box, taken, area)
                 if point is None:
                     continue
+                end = point
                 cost = math.dist(center, point)
-                cost += 30.0 * sum(crosses(center, point, o) for o in others)
-                cost += 40.0 * sum(crosses(center, point, t) for t in taken)
-                cost += 60.0 * sum(_cut(center, point, *seen) for seen in leaders)
+                if radial.threaded:
+                    end = elbow(point, radial.text, LETTER, center)
+                    text = around(point, radial.text, LETTER + CLEAR)
+                    cost += 200.0 * crosses(center, end, text)  # through its own text
+                cost += 30.0 * sum(crosses(center, end, o) for o in others)
+                cost += 40.0 * sum(crosses(center, end, t) for t in taken)
+                cost += 60.0 * sum(_cut(center, end, *seen) for seen in leaders)
                 if best is None or cost < best[0] - 1e-9:
                     best = (cost, circle, point, angle)
         if best is None:  # no free place: NX's own default
@@ -566,7 +583,8 @@ def radial_points(
             continue
         _cost, circle, point, angle = best
         used.append((circle.center, angle))
-        leaders.append((circle.center, point))
+        end = elbow(point, radial.text, LETTER, circle.center) if radial.threaded else point
+        leaders.append((circle.center, end))
         taken.append(around(point, *_room(radial, angle)))
         out.append((radial, circle.ref, [round(v, 3) for v in point]))
     return out

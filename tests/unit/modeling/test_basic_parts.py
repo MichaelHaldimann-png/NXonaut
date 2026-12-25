@@ -195,6 +195,11 @@ def test_known_sizes():
         ("bevel_gear", {**BEVEL, "width": 10.0}, "width"),
         ("bevel_gear", {**BEVEL, "bore": 31.0}, "bore"),
         ("bevel_gear", {**BEVEL, "shaft_angle": 170.0}, "shaft_angle"),
+        (
+            "bevel_gear",
+            {**BEVEL, "teeth": 32, "mate_teeth": 12, "shaft_angle": 107.0, "width": 9.0},
+            "shaft_angle",
+        ),
         ("rack", {**RACK, "height": 5.0}, "height"),
         ("rack", {**RACK, "length": 3.0}, "length"),
         ("pulley", {**PULLEY, "datum_diameter": 30.0}, "datum_diameter"),
@@ -335,7 +340,7 @@ def test_nx_gets_the_sizes_as_expressions(build):
     assert ok.ok, ok.error
     made = next(b for b in nx.builders if b.kind == "CylinderGearBuilder")
     assert made.TeethNumber.RightHandSide == "ring_teeth"
-    assert made.OutsideDiameter.RightHandSide == "ring_outer_diameter"
+    assert made.OutsideDiameter.RightHandSide == "ring_blank_diameter"  # the cut turns the outside
     assert (made.Type, made.MachiningType, made.HandednessOfHelix) == ("ih", "shape", "right")
     assert made.destroyed
     nx, _plan, ok = build(kind="bevel_gear", parameters={**BEVEL, "helix_angle": 20.0})

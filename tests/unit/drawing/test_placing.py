@@ -229,3 +229,18 @@ def test_the_title_block_keeps_clear_of_the_centring_mark():
     at, widths = layout.title_place(a4, rows)  # full width, above the mark
     assert at == [287.0, 17.0] and widths == list(layout.TITLE_COLUMNS)
     assert layout.title_box(a4)[3] == 10 + 5 * 7 + 7
+
+
+def test_a_callouts_leader_stays_off_its_own_text():
+    # The plate of 2026-12-25: NX's leader leaves the end of the line under the text.
+    holes = [placing.Circle(f"e{i}", [x, y], 2.5) for i, (x, y) in enumerate(
+        (x, y) for x in (12.0, 60.0, 108.0) for y in (12.0, 68.0))]  # fmt: skip
+    plan = placing.ViewPlan("v", [0.0, 0.0, 120.0, 80.0])
+    radial = placing.Radial({}, holes, 46.0, count=6, threaded=True)
+    plan.radials.append(radial)
+    taken = [[0.0, 86.0, 120.0, 118.0], [128.0, 0.0, 150.0, 80.0]]
+    ((_r, ref, point),) = placing.radial_points(plan, taken, [-150.0, -100.0, 250.0, 180.0])
+    center = next(c.center for c in holes if c.ref == ref)
+    text = placing.around(point, radial.text, placing.LETTER)
+    end = placing.elbow(point, radial.text, placing.LETTER, center)
+    assert not placing.crosses(center, end, text)

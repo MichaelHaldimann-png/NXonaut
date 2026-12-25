@@ -14,7 +14,7 @@ import math
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 
-from nx_mcp.domains.drawing.placing import crosses, overlap
+from nx_mcp.domains.drawing.placing import crosses, elbow, overlap
 
 OFF_MM = 0.75  # from the middle of the dimension line
 CLEAR_MM = 1.5  # between a text beside its dimension line and the line's end
@@ -128,7 +128,10 @@ def drawn_lines(label: Label, mm: float) -> tuple[list[Segment], list[Segment]]:
         own: list[Segment] = [(foot, spot(v, past)) for v, foot in ends]
         return own, [(spot(span.low, at), spot(span.high, at))]
     if label.pivot is not None:
-        return [], [(label.pivot, tuple(label.center))]
+        end: Point = tuple(label.center)
+        if label.level:
+            end = elbow(label.center, label.width, label.height, label.pivot, mm)
+        return [], [(label.pivot, end)]
     return ([], list(label.lines)) if label.note else (list(label.lines), [])
 
 
@@ -277,6 +280,7 @@ def _cost(label: Label, labels: Sequence[Label], page: Page, home: Sequence[bool
     mm = page.mm
     out = len(covered(label, labels, page)) + 2 * bool(outside(label, page))
     parts = drawn_lines(label, mm)
+    out += label.level and any(hits(label, s, mm) for s in parts[1])  # its leader
     out += sum(
         any(hits(o, s, mm) for part in parts for s in part) for o in labels if o.ref != label.ref
     )

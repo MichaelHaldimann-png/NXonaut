@@ -2,7 +2,8 @@
 
 ## 1.7.0 (unreleased)
 
-**Added**
+### Added
+
 - The one-call drawing cuts the views a shaft or bush needs, named A-A, B-B: across each keyway
   with its width and the size from its floor to the far side (a fit such as P9 can be given
   with the call), and along the bores of a turned part with their diameters and depths.
@@ -12,13 +13,25 @@
   sides are named as slots when their width is missing. Acceptance:
   `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
 
-**Fixed**
+### Changed
+
+- Helical, internal and bevel gears of `nx_create_basic_part` take fewer steps: one cut shapes
+  bore, hub, outside and all edge breaks on the toothed body, where each step costs seconds.
+  One run each on NX 2512: helical gear 9 s, internal gears 7 s (straight) and 13 s (helical),
+  bevel gears 7 to 8 s. The previous version took longer (23, 11, 56 and 10 to 11 s), but was
+  timed on a busier PC. Nearly flat bevel gears are refused with a clear message.
+
+### Fixed
+
 - The one-call drawing plans texts with the widths NX really draws, so a fit whose deviations
   do not fit between the arrows shows its class only, with the deviations in a note.
 - `nx_check_drawing` also checks the text of a bore's diameter in a section view against its
   own extension lines.
 - `nx_create_drawing_view` drops the centre lines NX adds to a new view by itself when the
   customer defaults say so: a shaft had two on the same axis. `nx_create_centerline` adds them.
+- Thread callouts read `6× M6 through` also where the customer defaults of NX write `THRU` for a
+  through hole, and their leader no longer runs through their own text.
+- A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
 
 ## 1.6.0 (2026-12-25)
 
