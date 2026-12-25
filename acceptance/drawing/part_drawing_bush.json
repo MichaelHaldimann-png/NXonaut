@@ -1,0 +1,15 @@
+{
+  "covers": {"nx_create_part_drawing": [], "nx_get_drawing_plan": [], "nx_create_drawing_view": [], "nx_create_drawing_dimension": []},
+  "fixture": null,
+  "part": "new",
+  "steps": [
+    {"call": "nx_create_part", "setup": true, "args": {"path": "$part", "units": "mm"}},
+    {"call": "nx_create_primitive", "args": {"origin": [0, 0, 0], "shape": "cylinder", "direction": [0, 0, 1], "diameter": 60, "height": 100}, "setup": true, "save": "s"},
+    {"call": "nx_create_primitive", "args": {"origin": [0, 0, 0], "shape": "cylinder", "direction": [0, 0, 1], "diameter": 30, "height": 100, "combine": {"operation": "subtract", "targets": ["$s.data.bodies.0.id"]}}, "setup": true},
+    {"call": "nx_create_primitive", "args": {"origin": [0, 0, 0], "shape": "cylinder", "direction": [0, 0, 1], "diameter": 40, "height": 10, "combine": {"operation": "subtract", "targets": ["$s.data.bodies.0.id"]}}, "setup": true},
+    {"call": "nx_get_drawing_plan", "args": {}, "expect": {"data.shape": "turned", "data.views.0.turn": {"close": -90, "tol": 1e-06}, "data.sections.0.kind": "bore", "data.sections.0.steps": {"count": 2}, "data.sections.0.lengths": {"count": 1}, "data.sections.0.length": {"close": 100, "tol": 1e-06}}},
+    {"call": "nx_create_part_drawing", "save": "drawn", "intent": "Acceptance: an upright bush drawn lying in one call, its stepped bore in a lengthwise section", "args": {"tolerances": [{"diameter": 30, "fit": "H7"}]}, "expect": {"mutation_outcome": "committed", "data.views": {"count": 3}, "data.views.1.type": "section", "data.dimensions": {"count": 5}, "data.report": {"contains": "Section A-A: bore ⌀30, ⌀40"}, "data.problems": {"close": 1, "tol": 1e-06}, "data.dimensions.0.value": {"close": 100, "tol": 1e-06}, "data.dimensions.1.value": {"close": 60, "tol": 1e-06}, "data.dimensions.2.value": {"close": 10, "tol": 1e-06}, "data.dimensions.3.value": {"close": 40, "tol": 1e-06}, "data.dimensions.4.value": {"close": 30, "tol": 1e-06}}},
+    {"call": "nx_get_drawing_view", "args": {"view": "$drawn.data.views.0.id"}, "expect": {"data.sheet_axes.0": {"close": [0, 0, 1], "tol": 1e-06}}},
+    {"call": "nx_check_drawing", "args": {}, "expect": {"data.faults": []}}
+  ]
+}

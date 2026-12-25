@@ -84,6 +84,15 @@
         "thickness",
         "vertical"
       ]
+    },
+    "v2512": {
+      "checks": 19,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T14:34:41Z",
+      "scenario": "acceptance/drawing/part_drawing_bush.json",
+      "scenario_sha256": "dd5560d7f5d57d8771e5c570927ee618b64a871f11d4d565870054f0c61e0db3",
+      "source_sha256": "b17dca098492532088fa1f32f20bd2296dac3bebe916b1ea9faff6b032286def",
+      "variants": []
     }
   },
   "nx_create_drawing_sheet": {
@@ -227,10 +236,10 @@
     "v2512": {
       "checks": 10,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T15:00:39Z",
+      "recorded": "2026-12-25T14:35:55Z",
       "scenario": "acceptance/drawing/part_drawing_surfaces.json",
       "scenario_sha256": "5b76cbd2d23dc44667f58161fccd560af68685dc60b9f06d0a56acd7dd77e9d5",
-      "source_sha256": "b0b9353b58256eccf138cd54552404d27a7ead4c880eb036e43bb026ccb1ba93",
+      "source_sha256": "927434dc22917854d69a1d3042df86b9f08f12e57099453c0369d8f9368bc35d",
       "variants": []
     }
   },
@@ -348,6 +357,17 @@
       "scenario": "acceptance/drawing/get_dimension.json",
       "scenario_sha256": "cb29906e54e36642db5ed34bb8b0246aa9d521eca83acc62c26ee902bcae25d9",
       "source_sha256": "69dd2bacd2a370d6d460be8b2d9399fc3913c3f49216b04bc6e419c44d5bff7e",
+      "variants": []
+    }
+  },
+  "nx_get_drawing_plan": {
+    "v2512": {
+      "checks": 14,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T14:35:07Z",
+      "scenario": "acceptance/drawing/part_drawing_keyway.json",
+      "scenario_sha256": "e6bc02a9083d48884ec716f2c2c85a2cb8b083d8abf872d4b09f92f585bdcee9",
+      "source_sha256": "8c3a23a7f2b4b2d2a181a616653accc6ffe3c3b73742561ce90b5d2504b37dd7",
       "variants": []
     }
   },

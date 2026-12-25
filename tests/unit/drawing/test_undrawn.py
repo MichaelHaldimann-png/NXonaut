@@ -97,3 +97,48 @@ def test_the_report_names_what_is_left_open(tmp_path):
     assert report.lines[-1].endswith(
         "(section or detail view): R1.5 (4 faces), step 3, slot 3 wide (2 faces), chamfer 0.5 x 45°"
     )
+
+
+def test_a_groove_with_rounded_long_sides_is_a_slot():
+    """Walls 4 apart, each rounded into the floor with R1.3."""
+    nx, _view, edges, *_ = sheet_nx()
+    floor, *walls = nx.face(), nx.face(), nx.face()
+    rounds = [nx.face(kind="cylinder") for _ in walls]
+    lines = []
+    for i, (corner, wall) in enumerate(zip(rounds, walls, strict=True)):
+        s = 1 - 2 * i
+        low = line_edge(nx, (0, s * 0.7, 0), (9, s * 0.7, 0))
+        high = line_edge(nx, (0, s * 2, 1.3), (9, s * 2, 1.3))
+        low.GetFaces, high.GetFaces = (
+            lambda c=corner: [c, floor]), (lambda c=corner, w=wall: [c, w])  # fmt: skip
+        corner.GetEdges = lambda pair=(low, high): list(pair)
+        lines += [low, high]
+    install_eval(nx, [*edges, *lines])
+    planes = {int(floor.Tag): ([0, 0, 0], [0, 0, 1]), int(walls[0].Tag): ([0, 2, 5], [0, -1, 0]),
+              int(walls[1].Tag): ([0, -2, 5], [0, 1, 0])}  # fmt: skip
+
+    def data(tag):
+        if int(tag) in planes:
+            point, way = planes[int(tag)]
+            return 22, point, way, [0] * 6, 0.0, 0.0, 1
+        return 16, [0, 0, 0], [1, 0, 0], [0] * 6, 1.3, 0.0, -1
+
+    nx.uf.Modeling.AskFaceData = data
+    tx = NS(uf=nx.uf, nx=nx.nx, part=nx.part, checkpoint=lambda: None)
+    nx.part.Bodies = [NS(Tag=77, IsSolidBody=True, GetFaces=lambda: rounds)]
+    faces = undrawn.read(tx)
+    assert undrawn.open_sizes(tx, faces, []) == [
+        {"kind": "slot", "size": 4.0, "faces": 1}, {"kind": "radius", "size": 1.3, "faces": 2}
+    ]  # fmt: skip
+    assert undrawn.open_sizes(tx, faces, [4.0, 1.3]) == []
+
+
+def test_a_slot_rounded_all_round_is_named_once_by_its_width(monkeypatch):
+    """4 wide and 11 high: each of its four planes is the floor between two others."""
+    planes = {1: ([0, 0, 5.5], [0, 0, -1]), 2: ([0, 0, -5.5], [0, 0, 1]),
+              3: ([2, 0, 0], [-1, 0, 0]), 4: ([-2, 0, 0], [1, 0, 0])}  # fmt: skip
+    corners = {k: {a: planes[a], b: planes[b]}
+               for k, (a, b) in enumerate(((1, 3), (1, 4), (2, 3), (2, 4)))}  # fmt: skip
+    monkeypatch.setattr(undrawn, "_corner", lambda tx, obj: corners[obj])
+    faces = [Face("cylinder", [0, 0, 0], [0, 1, 0], 1.8, k, True) for k in corners]
+    assert undrawn._grooves(None, faces) == [4.0]

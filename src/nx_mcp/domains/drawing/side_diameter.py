@@ -1,8 +1,9 @@
-"""The diameter of an outside cylinder drawn from the side: a step of a shaft.
+"""The diameter of a cylinder drawn from the side: a step of a shaft, a bore in a section.
 
 The step is named by one of its circular end edges, which the view draws edge-on as a line.
 NX has no edge at the two outlines, so two ways are tried in turn, and one counts only when
-NX measures the model's diameter (neither has run on live NX yet, 2026-12-24):
+NX measures the model's diameter. A section view draws a bore's two walls the same way
+(live on NX 2512, 2026-12-25: way 1 gives them, way 2 gave 0 for one of two bores):
 
 1. a linear dimension with the ``Cylindrical`` method between the cylinder's two silhouette
    curves: drafting curves of the view whose parent (UF ``Draw.AskDraftingCurveParents``) is
@@ -46,9 +47,15 @@ class Cylinder:
         ]
 
 
-def cylinder(tx, edge, found=None) -> Cylinder | None:
-    """The outside cylinder the full circular ``edge`` ends, else None (a bore, a chamfer's
-    outer edge, an edge NX cannot evaluate). ``found``: its ``facts.edge``, when known."""
+def cut_away(view) -> bool:
+    """True for a view that shows the model cut (section views)."""
+    return type(view).__name__ == "SectionView"
+
+
+def cylinder(tx, edge, found=None, inside=False) -> Cylinder | None:
+    """The outside cylinder (``inside``: also a bore) the full circular ``edge`` ends, else
+    None (a chamfer's outer edge, an edge NX cannot evaluate). ``found``: its
+    ``facts.edge``, when known."""
     try:
         found = found or facts.edge(tx, edge)
         if found["kind"] != "arc" or not found.get("closed") or found.get("normal") is None:
@@ -57,7 +64,7 @@ def cylinder(tx, edge, found=None) -> Cylinder | None:
             data = tx.uf.Modeling.AskFaceData(face.Tag)
             if (
                 int(data[0]) == select.FACE_CYLINDER
-                and float(data[6]) > 0  # the normal points away from the axis
+                and (inside or float(data[6]) > 0)  # the normal points away from the axis
                 and math.isclose(float(data[4]), found["radius"], rel_tol=1e-6)
             ):
                 return Cylinder(face, edge, found["center"], float(found["radius"]),
@@ -73,7 +80,7 @@ def seen_from_side(tx, view, edge, found) -> Cylinder | None:
     toward = drawing.axes(view, tx)[2]
     if normal is None or abs(geom.dot(normal, toward)) > drawing.EDGE_ON_TOL:
         return None
-    return cylinder(tx, edge, found)
+    return cylinder(tx, edge, found, inside=cut_away(view))
 
 
 def silhouettes(tx, view, face) -> list:
@@ -116,17 +123,10 @@ def _on_end_edge(tx, view, turned, points, at):
     return tx.nx.TaggedObjectManager.GetTaggedObject(tag)
 
 
-def create(tx, view, sh, turned: Cylinder, origin):
-    """The dimension at sheet point ``origin``, its value checked against the model."""
-    points = turned.rim(drawing.axes(view, tx)[2])
-    at = sh.point(origin)
-    curves = silhouettes(tx, view, turned.face)[:MAX_CURVES]
-    ways: list[tuple[str, Any]] = [
-        ("silhouettes", lambda pair=pair: _between_silhouettes(tx, view, pair, points, at))
-        for pair in itertools.combinations(curves, 2)
-    ]
-    ways.append(("end edge", lambda: _on_end_edge(tx, view, turned, points, at)))
-    wanted, tried = 2 * turned.radius, []
+def first_right(tx, ways, wanted: float) -> tuple[Any, list[str]]:
+    """The first of ``ways`` (name, make) whose dimension measures ``wanted``, and what the
+    others gave: one with another value is deleted again."""
+    tried: list[str] = []
     for name, make in ways:
         tx.checkpoint()
         try:
@@ -141,10 +141,27 @@ def create(tx, view, sh, turned: Cylinder, origin):
             tried.append(f"{name}: {error}")
             continue
         if math.isclose(size, wanted, rel_tol=1e-6):
-            return made
+            return made, tried
         tried.append(f"{name}: NX measured {size:g}")
         tx.session.UpdateManager.AddToDeleteList([made])
         update(tx)
+    return None, tried
+
+
+def create(tx, view, sh, turned: Cylinder, origin):
+    """The dimension at sheet point ``origin``, its value checked against the model."""
+    points = turned.rim(drawing.axes(view, tx)[2])
+    at = sh.point(origin)
+    curves = silhouettes(tx, view, turned.face)[:MAX_CURVES]
+    ways: list[tuple[str, Any]] = [
+        ("silhouettes", lambda pair=pair: _between_silhouettes(tx, view, pair, points, at))
+        for pair in itertools.combinations(curves, 2)
+    ]
+    ways.append(("end edge", lambda: _on_end_edge(tx, view, turned, points, at)))
+    wanted = 2 * turned.radius
+    made, tried = first_right(tx, ways, wanted)
+    if made is not None:
+        return made
     fail(
         "NX_UNSUPPORTED_GEOMETRY",
         f"NX made no diameter {wanted:g} for this cylinder seen from the side",

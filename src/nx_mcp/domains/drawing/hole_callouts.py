@@ -18,6 +18,8 @@ NX 2406 findings encoded here:
   a through thread. The short callout shows the associative major diameter as ``M6`` for a
   coarse pitch, leaves out the usual class 6H and lifts the text off the line. NX lists the
   major diameter after three line breaks, so it moves to the front (``ReorderParameters``).
+- With the customer defaults of a plain NX a through thread's depth reads ``THRU``: the short
+  callout hides it, since ``through`` says it in the sheet's language (``M6 THRU through``).
 - A shown ``ThreadPitch`` reads as an empty value, yet NX draws the pitch: see ``drawn``.
 - A hole table takes bodies with their view (``SelectedObjects.AddWithViews``); a view
   alone is "Invalid selected objects". Labels are numbered across the part; rows are a
@@ -156,7 +158,17 @@ def short_thread(params):
                 show[at["ThreadPitch"]] = False
     if "ThreadTolerance" in at and clean_value(params[at["ThreadTolerance"]][3]) == USUAL_CLASS:
         show[at["ThreadTolerance"]] = False
+    for name in ("ThreadDepth", "Depth"):  # "THRU" in place of a depth: `through` says it
+        if name in at and says_through(params[at[name]]):
+            show[at[name]] = False
     return show, major
+
+
+def says_through(param):
+    """Whether NX shows words (``THRU``, a customer default) where a depth would stand."""
+    _name, shown, _prefix, value, _suffix = param
+    text = clean_value(value)
+    return bool(shown and text) and to_number(text) is None
 
 
 def values(params):
@@ -478,13 +490,16 @@ def create_callout(tx, view_ref, hole, first, origin, short=False):
                 b.AppendedText.SetBefore([f"{count}X"])
             b.Origin.OriginPoint = sh.point(origin)
             dimension = b.commit()
+        worded = False
         if short:
             kind, params, _method = _settings(tx, dimension)
             _lift(tx, dimension)
             if kind == "threaded":
+                worded = any(p[0] in ("ThreadDepth", "Depth") and says_through(p) for p in params)
                 _shorten(tx, dimension, params)
         found = callout_info(tx, dimension)
         runs = through(tx, target, package)
+        runs = True if runs is None and worded else runs
         if runs is not None:
             found["through"] = runs
         readback.expect(found["method"] == "hole_callout", "method",

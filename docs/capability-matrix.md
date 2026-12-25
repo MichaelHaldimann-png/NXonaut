@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `794538b6fb3978779e347c6883031d1e785e64db2bfbc64f7b80337d835733c9`.
+Canonical SHA-256 (catalogue evidence): `03680d221e19637e84c26ee6ba8be3b75c6211ba8622e71f8de2013413a1df10`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 288 |
-| Experimental | 20 |
+| Native-tested | 289 |
+| Experimental | 19 |
 
 ## Catalogue tools
 
@@ -70,7 +70,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_directory | Native-tested | parts_files | file | v2406: tested; 44 checks in acceptance/parts_files/parts_checks.json |
 | nx_create_draft | Native-tested | modeling | model | v2406: tested; 27 checks in acceptance/modeling/expression_drive.json |
 | nx_create_draft_body | Native-tested | modeling | model | v2406: tested; 15 checks in acceptance/modeling/draft_body.json |
-| nx_create_drawing_dimension | Native-tested | drawing | model | v2406: all variants; 56 checks in acceptance/drawing/view_edges_bounds.json |
+| nx_create_drawing_dimension | Native-tested | drawing | model | v2406: all variants; 56 checks in acceptance/drawing/view_edges_bounds.json; v2512: tested (untested: angle, arc_length, baseline, chain, chamfer, diameter, hole_callout, horizontal, linear, ordinate, radius, thickness, vertical); 19 checks in acceptance/drawing/part_drawing_bush.json |
 | nx_create_drawing_sheet | Native-tested | drawing | model | v2406: tested; 23 checks in acceptance/drawing/inch_units.json |
 | nx_create_drawing_symbol | Native-tested | drawing | model | v2406: all variants; 24 checks in acceptance/drawing/create_drawing_symbol.json; v2512: surface_finish (untested: weld); 14 checks in acceptance/drawing/surface_symbols.json |
 | nx_create_drawing_table | Native-tested | drawing | model | v2406: all variants; 57 checks in acceptance/drawing/title_block.json |
@@ -224,7 +224,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_get_camera | Native-tested | display | read | v2406: tested; 54 checks in acceptance/display/view_directions.json |
 | nx_get_change_log | Experimental | session | read | no acceptance evidence: hidden and refused in production |
 | nx_get_dimension | Native-tested | drawing | read | v2406: tested; 26 checks in acceptance/drawing/get_dimension.json |
-| nx_get_drawing_plan | Experimental | drawing | read | no acceptance evidence: hidden and refused in production |
+| nx_get_drawing_plan | Native-tested | drawing | read | v2512: tested; 14 checks in acceptance/drawing/part_drawing_keyway.json |
 | nx_get_drawing_table | Native-tested | drawing | read | v2406: tested; 57 checks in acceptance/drawing/title_block.json |
 | nx_get_drawing_view | Native-tested | drawing | read | v2406: tested; 38 checks in acceptance/drawing/view_visibility.json |
 | nx_get_explosion | Native-tested | assembly | read | v2406: tested; 184 checks in acceptance/assembly/explosions.json; v2512: tested; 184 checks in acceptance/assembly/explosions.json |

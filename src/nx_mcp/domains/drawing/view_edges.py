@@ -76,11 +76,6 @@ def _rank(row):
     return (row["type"] != "line", round(size, 6), *(round(v, 6) for v in row["center"]))
 
 
-def cut_away(view):
-    """True for a view that shows the model cut (section views)."""
-    return type(view).__name__ == "SectionView"
-
-
 def boundary(tx, view):
     """``(center, radius)`` on the sheet of a detail view's boundary circle, else None:
     the recorded boundary (center and radius in the model), or the circle inside the
@@ -200,7 +195,8 @@ def shown_edges(tx, shown, sheet, *, hidden=False, smooth=False):
         smooth_edges=smooth or draws_smooth,
         # A section view removes the material in front of its cut: a ray toward the viewer
         # would meet it, so only NX's drafting tells there.
-        hidden_removal=bool(settings.get("hidden_lines", True)) and not cut_away(shown),
+        hidden_removal=bool(settings.get("hidden_lines", True))
+        and not side_diameter.cut_away(shown),
         keep_hidden=hidden,
     )
     tx.scale_budget(len(found))

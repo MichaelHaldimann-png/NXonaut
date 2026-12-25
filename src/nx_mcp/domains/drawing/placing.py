@@ -24,11 +24,16 @@ from nx_mcp.domains.drawing import auto_dimensions, worth
 FIRST = 10.0  # from the outline to the first dimension line
 STEP = 8.0  # between dimension lines
 TOLERANCE_STEP = 10.0  # when a line carries two-line deviations
-CHAR = 2.3
-SMALL_CHAR = 1.8  # of two deviations over each other
+CHAR = 2.7  # Arial 3.5 mm high, measured on NX 2512 sheets
+ROUND_SIGN = 0.9  # a diameter sign is that much wider
+SMALL_CHAR = 2.5  # of two deviations over each other: some parts draw them full height
+FIT_GAP = 3.6  # NX's space between a size and its fit class
+DEVIATIONS = 1.7 + 6 * SMALL_CHAR  # "+0,021" with the space before it
 LETTER = 3.5
 TEXT_HEIGHT = 5.0
 CLEAR = 2.0
+STUB = 5.0  # a callout's line under its text goes that far past it
+UNDER = 1.0  # and stands that far below it
 ROW = 18.0  # room of an ordinate row
 RADIAL_ROOM = 16.0  # around a view with hole or arc sizes
 PLAIN_ROOM = 6.0
@@ -96,6 +101,8 @@ class ViewPlan:
     simplified: bool = False  # only bores, distances and outer sizes (``worth.py``)
     moved: tuple[float, float] = (0.0, 0.0)  # with its view, since the edges were read
     mark_room: float = 0.0  # height of its symbols and tolerance frames (``marks.py``)
+    gap: dict[str, float] = field(default_factory=dict)  # side: its first line this far out
+    below: float = 0.0  # room under it for section views
 
     def side(self, name: str) -> list[Line]:
         return [line for line in self.lines if line.side == name]
@@ -165,8 +172,8 @@ def _wanted(kind: str, value: float, feature: str, tolerances: list[dict]) -> di
     key = "diameter" if kind == "diameter" else "length"
     for want in tolerances:
         if key in want and abs(want[key] - value) <= SAME:
-            hole = str(want.get("fit") or "")[:1].isupper()
-            if not (hole and feature == "shaft"):
+            fit = str(want.get("fit") or "")[:1]
+            if not (fit.isupper() and feature == "shaft" or fit.islower() and feature == "bore"):
                 return want
     return None
 
@@ -178,12 +185,12 @@ def even(want: dict) -> bool:
 
 def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[float, bool, str]:
     """``(text length, two lines, fit display)``: the deviations only where they fit."""
-    size = len(f"{sign}{value:.6g}") * CHAR
+    size = len(f"{sign}{value:.6g}") * CHAR + ROUND_SIGN * ("⌀" in sign)
     if want is None:
         return size, False, ""
     if want.get("fit"):
-        size += (len(want["fit"]) + 1) * CHAR
-        full = size + 6 * CHAR
+        size += FIT_GAP + len(want["fit"]) * CHAR
+        full = size + DEVIATIONS
         if full + CLEAR <= room:
             return full, True, "symbol_and_deviations"
         return size, False, "symbol"
@@ -394,7 +401,7 @@ def _ordered(plan: ViewPlan, side: str) -> list[Line]:
 
 def _offsets(plan: ViewPlan, side: str) -> list[float]:
     out: list[float] = []
-    at = FIRST
+    at = max(FIRST, plan.gap.get(side, 0.0))
     for line in _ordered(plan, side):
         at += (TOLERANCE_STEP if line.wide else STEP) if out else 0.0
         out.append(at)
@@ -406,13 +413,14 @@ def rooms(plan: ViewPlan) -> dict[str, float]:
     out = {}
     for side in SIDES:
         offsets = _offsets(plan, side)
-        need = offsets[-1] + TEXT_HEIGHT if offsets else PLAIN_ROOM
+        need = offsets[-1] + TEXT_HEIGHT if offsets else max(PLAIN_ROOM, plan.gap.get(side, 0.0))
         if any((c["direction"] == "horizontal") == (side == "top") and side in ("top", "left")
                for c in plan.ordinates):  # fmt: skip
             need += ROW
         out[side] = max(need, RADIAL_ROOM) if plan.radials and not offsets else need
     if plan.mark_room:
         out["bottom" if plan.side("top") or not plan.side("bottom") else "top"] += plan.mark_room
+    out["bottom"] += plan.below
     return out
 
 
@@ -526,6 +534,12 @@ def stacked(plan: ViewPlan, taken: list[list[float]]) -> list[tuple[Line, list[f
     return out
 
 
+def elbow(center: Sequence[float], width: float, height: float, mm: float = 1.0) -> list[float]:
+    """Where the leader of a level callout leaves the line under its text: at the left end,
+    also when the hole lies to the right of the text (NX 2512, three sheets)."""
+    return [center[0] - width / 2 - STUB * mm, center[1] - height / 2 - UNDER * mm]
+
+
 def radial_points(
     plan: ViewPlan, taken: list[list[float]], area: Box
 ) -> list[tuple[Radial, str, list[float]]]:
@@ -549,10 +563,15 @@ def radial_points(
                 point = _free(center, angle, circle.radius, size, plan.box, taken, area)
                 if point is None:
                     continue
+                end = point
                 cost = math.dist(center, point)
-                cost += 30.0 * sum(crosses(center, point, o) for o in others)
-                cost += 40.0 * sum(crosses(center, point, t) for t in taken)
-                cost += 60.0 * sum(_cut(center, point, *seen) for seen in leaders)
+                if radial.threaded:
+                    end = elbow(point, radial.text, LETTER)
+                    text = around(point, radial.text, LETTER + CLEAR)
+                    cost += 200.0 * crosses(center, end, text)  # through its own text
+                cost += 30.0 * sum(crosses(center, end, o) for o in others)
+                cost += 40.0 * sum(crosses(center, end, t) for t in taken)
+                cost += 60.0 * sum(_cut(center, end, *seen) for seen in leaders)
                 if best is None or cost < best[0] - 1e-9:
                     best = (cost, circle, point, angle)
         if best is None:  # no free place: NX's own default
@@ -560,7 +579,8 @@ def radial_points(
             continue
         _cost, circle, point, angle = best
         used.append((circle.center, angle))
-        leaders.append((circle.center, point))
+        end = elbow(point, radial.text, LETTER) if radial.threaded else point
+        leaders.append((circle.center, end))
         taken.append(around(point, *_room(radial, angle)))
         out.append((radial, circle.ref, [round(v, 3) for v in point]))
     return out

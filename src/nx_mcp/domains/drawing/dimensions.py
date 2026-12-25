@@ -44,6 +44,7 @@ from nx_mcp.core.types import (
     forbid_extra,
 )
 from nx_mcp.domains.drawing import dimension_text, fits, overall, side_diameter
+from nx_mcp.domains.drawing import far_side as far_side_of
 from nx_mcp.domains.drawing.common import (
     ViewArg,
     associated,
@@ -349,6 +350,7 @@ def nx_create_drawing_dimension(
     margin: Annotated[SheetLength, Doc("Sets/ordinate: gap from the view border")] | None = None,
     hole: FeatureRef | None = None,
     short: Annotated[bool, Doc("hole_callout: M6, not M6 x 1.0 -6H")] = False,
+    far_side: Annotated[bool, Doc("linear: to the far side of the round second")] = False,
 ) -> DimensionData:
     """Create an associative dimension on edges in a drawing view, checked against the model.
     Linear: an edge's length or first to second (a full circle counts at its centre),
@@ -381,6 +383,9 @@ def nx_create_drawing_dimension(
     drawing.freshen(tx, [drawn])  # a view that lags the model shows old edges
     if short and kind != "hole_callout":
         fail("NX_INVALID_ARGUMENT", "short applies to hole_callout", field="/short")
+    if far_side and (kind != "linear" or second is None):
+        fail("NX_INVALID_ARGUMENT", "far_side goes with kind linear and a round second edge",
+             field="/far_side")  # fmt: skip
     if kind == "hole_callout":
         if (hole is None) == (first is None):
             both = hole is not None
@@ -441,6 +446,8 @@ def nx_create_drawing_dimension(
         from nx_mcp.domains.drawing import dimension_kinds as more
 
         return getattr(more, kind)(tx, view, first, second, origin)
+    if far_side:
+        return _to_far_side(tx, view, first, second, orientation, origin)
     return linear(tx, view, first, second, orientation, origin)
 
 
@@ -494,6 +501,29 @@ def linear(tx, view_ref, first, second, orientation, origin, existing=None,
             overall.warn_short(tx, view, [a, b] if second else [a], pa, pb, orientation, actual)
         return placed(tx, sh, dimension, {
             "dimension": _row(tx, dimension, actual, expected),
+            "origin": sh.to_sheet(dimension.AnnotationOrigin),
+            "units": units.part_units(tx),
+        })  # fmt: skip
+
+
+def _to_far_side(tx, view_ref, first, second, orientation, origin):
+    """From an edge to the far side of a round (a keyway's floor to the shaft's back)."""
+    with tx.checks():
+        view, sheet = view_ref if isinstance(view_ref, tuple) else drawing.view(tx, view_ref)
+        a = geometry(tx, first, ("edge",), "/first")
+        b = geometry(tx, second, ("edge",), "/second")
+        start, snap = _measured_point(tx, a, "/first")
+        reached = far_side_of.reach(tx, view, start, b, orientation, "/second")
+    with drawing.on_sheet(tx, sheet) as sh:
+        if origin is None:
+            ends = [drawing.to_sheet(tx, view, p) for p in (start, reached[1])]
+            way = linear_direction(*ends, orientation, drawing.borders(tx, view))
+            origin = text_spot(tx, sh, view, *way)
+        dimension = far_side_of.create(
+            tx, view, sh, (a, start, snap), b, reached, orientation, origin
+        )
+        return placed(tx, sh, dimension, {
+            "dimension": _row(tx, dimension, result.measured(dimension.ComputedSize), reached[2]),
             "origin": sh.to_sheet(dimension.AnnotationOrigin),
             "units": units.part_units(tx),
         })  # fmt: skip
