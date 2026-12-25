@@ -146,7 +146,7 @@ def _sim(nx, part):
             def commit():
                 part.bcs.append(builder)
                 made = Object(label)
-                made.display = NS(updated=False)
+                made.display = NS(updated=False, Scale=100)
                 made.display.UpdateDisplay = lambda: setattr(made.display, "updated", True)
                 made.GetDisplay = lambda: made.display
                 builder.made = made
@@ -173,18 +173,22 @@ def _sim(nx, part):
 
     part.FinalizeCreation = finalize
     part.ModelingObjectPropertyTables = NS(CreateModelingObjectPropertyTable=request_table)
-    part.view = NS(scale=2.0, origin=None, oriented=None)
+    part.view = NS(scale=2.0, origin=None, oriented=None, fitted=False)
     part.ModelingViews = NS(WorkView=NS(
-        Orient=lambda canned, fit: setattr(part.view, "oriented", (canned, fit)),
+        Orient=lambda *how: setattr(part.view, "oriented", how),
+        Fit=lambda: setattr(part.view, "fitted", True),
         Scale=2.0,
+        TriadVisibility=True,
         SetScale=lambda value: setattr(part.view, "scale", value),
         SetOrigin=lambda point: setattr(part.view, "origin", point),
     ))  # fmt: skip
 
     def image_builder():
         made = NS(FileFormats=NS(Png="png"), BackgroundOptions=NS(CustomColor="custom"),
-                  background=None, Destroy=lambda: None)  # fmt: skip
+                  background=None, Destroy=lambda: None, RegionMode=False,
+                  DeviceWidth=nx.window[0], DeviceHeight=nx.window[1])  # fmt: skip
         made.SetCustomBackgroundColor = lambda rgb: setattr(made, "background", rgb)
+        made.SetRegionTopLeftPoint = lambda corner: setattr(made, "corner", corner)
 
         def commit():
             if nx.picture_fails:
@@ -251,6 +255,7 @@ def fem_nx():
     nx.solves = []
     nx.pictures = []
     nx.picture_fails = False
+    nx.window = (4638, 1773)  # NX 2512's graphics window on the test PC, in pixels
     nx.postviews = []
     nx.nx.View = NS(Canned=NS(Isometric="iso"), ScaleAdjustment=NS(Fit="fit"))
     nx.result_types = None

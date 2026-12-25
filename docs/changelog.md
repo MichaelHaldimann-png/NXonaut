@@ -24,6 +24,8 @@
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
   NX marks the maximum, and a second picture (`<sim>_setup.png`, `setup_picture`) shows the
   supports and loads with NX's own symbols, each named with its value (`F1 200 N`, `Fixed 1`).
+  Both look from the side that shows the supports, loads and maximum, and are cut to 16:9
+  with the body beside the legend.
 
 **Fixed**
 - The design rules' DIN 509 table named too large undercuts for alternating load; it now
