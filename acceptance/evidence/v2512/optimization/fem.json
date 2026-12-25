@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "scenario": "acceptance/optimization/fem.json",
+  "scenario_sha256": "354917842a150ce296ebc3e732de6c41ed6430f4bbed2f656015a8a2a462d58c",
+  "domain": "optimization",
+  "covers": {
+    "nx_run_fem_analysis": []
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_run_fem_analysis": "018c2896f69841596035170bc67703706f6996c16218f4115da319bb235d758b"
+  },
+  "recorded": "2026-12-25T09:02:29Z",
+  "passed": true,
+  "checks": 33,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_primitive",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 3,
+      "call": "nx_find_geometry",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 4,
+      "call": "nx_find_geometry",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 5,
+      "call": "nx_find_geometry",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 6,
+      "call": "nx_run_fem_analysis",
+      "setup": false,
+      "passed": true,
+      "checks": 3
+    },
+    {
+      "index": 7,
+      "call": "nx_set_material",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 8,
+      "call": "nx_run_fem_analysis",
+      "setup": false,
+      "passed": true,
+      "checks": 13
+    },
+    {
+      "index": 9,
+      "call": "nx_run_fem_analysis",
+      "setup": false,
+      "passed": true,
+      "checks": 3
+    },
+    {
+      "index": 10,
+      "call": "nx_run_fem_analysis",
+      "setup": false,
+      "passed": true,
+      "checks": 10
+    },
+    {
+      "index": 11,
+      "call": "nx_check_model",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    }
+  ]
+}
