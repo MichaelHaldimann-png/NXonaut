@@ -11,6 +11,7 @@ names a builder's table takes; ``nx.solve_failed`` makes the solve fail.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 from tests.kit.kernel import services
@@ -167,6 +168,29 @@ def _sim(nx, part):
 
     part.FinalizeCreation = finalize
     part.ModelingObjectPropertyTables = NS(CreateModelingObjectPropertyTable=request_table)
+    part.view = NS(scale=2.0, origin=None, oriented=None)
+    part.ModelingViews = NS(WorkView=NS(
+        Orient=lambda canned, fit: setattr(part.view, "oriented", (canned, fit)),
+        Scale=2.0,
+        SetScale=lambda value: setattr(part.view, "scale", value),
+        SetOrigin=lambda point: setattr(part.view, "origin", point),
+    ))  # fmt: skip
+
+    def image_builder():
+        made = NS(FileFormats=NS(Png="png"), BackgroundOptions=NS(CustomColor="custom"),
+                  background=None, Destroy=lambda: None)  # fmt: skip
+        made.SetCustomBackgroundColor = lambda rgb: setattr(made, "background", rgb)
+
+        def commit():
+            if nx.picture_fails:
+                raise NXException(3520099, "Image export failed")
+            Path(made.FileName).write_bytes(b"\x89PNG")
+            nx.pictures.append(made)
+
+        made.Commit = commit
+        return made
+
+    part.Views = NS(CreateImageExportBuilder=image_builder)
     part.Simulation = NS(
         CreateSolution=solution,
         Femodel=Occurrence(),
@@ -220,6 +244,10 @@ def fem_nx():
     nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}  # (peak, node index)
     nx.peak_locations = {"Stress": "ElementNodal", "Displacement": "Nodal"}
     nx.solves = []
+    nx.pictures = []
+    nx.picture_fails = False
+    nx.postviews = []
+    nx.nx.View = NS(Canned=NS(Isometric="iso"), ScaleAdjustment=NS(Fit="fit"))
     nx.result_types = None
 
     def manager(session):
@@ -249,7 +277,9 @@ def fem_nx():
             Quantity=NS(Stress="Stress", Displacement="Displacement"),
             Component=NS(VonMises="VonMises", Magnitude="Magnitude"),
             Location=location,
+            DeformationScale=NS(Model=0, Absolute=1),
         ),
+        PostLegend=NS(Detailed="detailed"),
     )
     nx.nx.SmartObject.UpdateOption.AfterModeling = 2
 
@@ -288,6 +318,24 @@ def fem_nx():
         CreateSolutionResult=solution_result,
         CreateResultParameters=parameters,
         CreateResultAccess=access,
+        CreateDeformationParameters=lambda: NS(),
+    )
+
+    def postview(index, result, overlay, params):
+        made = NS(params=params, deformation=None, deformed=False, legend=None, deleted=False)
+        nx.postviews.append(made)
+        return len(nx.postviews)
+
+    def view_of(i):
+        return nx.postviews[i - 1]
+
+    nx.session.Post = NS(
+        CreatePostviewForResult=postview,
+        PostviewSetDeformation=lambda i, d: setattr(view_of(i), "deformation", d),
+        PostviewSetDeformed=lambda i, on: setattr(view_of(i), "deformed", on),
+        PostviewSetLegend=lambda i, show, kind: setattr(view_of(i), "legend", kind),
+        PostviewUpdate=lambda i: None,
+        PostviewDelete=lambda i: setattr(view_of(i), "deleted", True),
     )
     return nx
 

@@ -63,6 +63,13 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     assert nx.solves == [[sim.solutions[0]]]
     assert Path(fem.FullPath).is_file() and Path(sim.FullPath).is_file()  # both saved
     assert nx.session.Parts.Display is not sim  # the tab active before is back
+    assert data["picture"] == data["sim"].replace(".sim", "_stress.png")
+    (shot,) = nx.pictures
+    assert (shot.DeviceWidth, shot.DeviceHeight) == (1920, 1080) and shot.background == [1.0] * 3
+    (view,) = nx.postviews
+    assert not getattr(view.params.type, "centre", False) and view.params.component == "VonMises"
+    assert view.deformed and view.deformation.Scale == 10.0 and view.legend == "detailed"
+    assert view.deleted and sim.view.oriented == ("iso", "fit") and sim.view.scale == 1.44
 
 
 def test_fem_size_pinned_element_peak_and_find_fallback():
@@ -167,3 +174,12 @@ def test_fem_auto_size_gives_two_elements_through_the_thickness(monkeypatch):
     *_rest, ok = _call(nx)
     assert ok.ok, ok
     assert ok.data["element_size"] == 3.0  # NX's 4.0, capped at half of 6 mm
+
+
+def test_fem_without_a_picture_still_reports_the_numbers():
+    nx = fem_nx()
+    nx.picture_fails = True
+    *_rest, ok = _call(nx)
+    assert ok.ok, ok
+    assert ok.data["picture"] is None and ok.data["max_stress"] == 123.0
+    assert any("picture" in w["message"] for w in ok.warnings), ok.warnings

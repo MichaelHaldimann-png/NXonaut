@@ -276,3 +276,12 @@ def test_the_bridge_waits_past_the_snippets_own_limit():
     assert limit("nx_test_edit", {"timeout": 600}) == bridge.DISPATCHER_TIMEOUT
     plain = bridge.MainThreadDispatcher(lambda m, p: {}, timeout=0.5)  # tests' fixed limit
     assert plain._run_limit(bridge._PendingBridgeCall("nx_dev_python", {})) == 0.5
+
+
+def test_a_snippet_runs_with_a_sim_in_front(tmp_path):
+    s = services(tmp_path)
+    _snippet_host(s)
+    sim = NS(Tag=7, FullPath=str(tmp_path / "ws" / "bar_sim1.sim"))  # no Bodies, as a SimPart
+    s.session.Parts.Work = s.session.Parts.Display = sim
+    result = dispatch.execute(s, "nx_dev_python", {"code": "result = part.FullPath[-8:]"})
+    assert result["result"] == "'sim1.sim'" and result["status"] == "success"
