@@ -601,3 +601,15 @@ def test_one_state_folder_per_running_nx(tmp_path, monkeypatch):
     monkeypatch.setattr(instances, "alive", lambda pid, since=None: False)  # NX 4242 ended
     instances.hold_state(tmp_path, "2", 7)
     assert json.loads(path.read_text())["pid"] == 7
+
+
+def test_ended_refused_nx_leave_no_folder(tmp_path, monkeypatch):
+    from nx_mcp import instances
+
+    state = tmp_path / ".nx-mcp"
+    for pid in ("11", "22"):
+        (state / f"{instances.REFUSED}{pid}").mkdir(parents=True)
+        (state / f"{instances.REFUSED}{pid}" / "resident-error.txt").write_text("x")
+    monkeypatch.setattr(instances, "alive", lambda pid, since=None: int(pid) in (22, 4242))
+    instances.hold_state(tmp_path, "1", 4242)
+    assert not (state / "refused-11").exists() and (state / "refused-22").exists()

@@ -314,7 +314,7 @@ def use_instance():
             with contextlib.suppress(Exception):
                 instances.release(instance, None)  # free the registry slot again
             # Its own folder: never read the other NX's reload requests or write its files.
-            folder = Path(WORKSPACE) / ".nx-mcp" / f"refused-{os.getpid()}"
+            folder = Path(WORKSPACE) / ".nx-mcp" / f"{instances.REFUSED}{os.getpid()}"
             _use_state_dir(folder)
             raise  # start_host reports it; no host runs in this NX
         state["instance"] = instance
@@ -357,7 +357,8 @@ def start_host():
             RESTART_FILE.unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             STATE_DIR.mkdir(parents=True, exist_ok=True)
-            ERROR_FILE.write_text(traceback.format_exc(), encoding="utf-8")
+            plain = getattr(exc, "user_facing", False)  # a refusal: its message is enough
+            ERROR_FILE.write_text(f"{exc}\n" if plain else traceback.format_exc(), encoding="utf-8")
         write_state(running=True, ok=False, error=str(exc))
 
 
