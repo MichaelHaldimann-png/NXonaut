@@ -215,7 +215,7 @@ def test_nx_gets_the_top_left_corner_of_each_text():
     turned = {r.threaded: placing.reads_along(r, ref, p) for r, ref, p in radials}
     assert turned[True] == 0.0 and turned[False] != 0.0
     assert [r.text for r in placed(flange())[0].radials] == [
-        pytest.approx(n * placing.CHAR) for n in (4, 3, 5)
+        pytest.approx(n * placing.CHAR + placing.ROUND_SIGN) for n in (4, 3, 5)
     ]
 
 

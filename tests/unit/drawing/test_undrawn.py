@@ -131,3 +131,14 @@ def test_a_groove_with_rounded_long_sides_is_a_slot():
         {"kind": "slot", "size": 4.0, "faces": 1}, {"kind": "radius", "size": 1.3, "faces": 2}
     ]  # fmt: skip
     assert undrawn.open_sizes(tx, faces, [4.0, 1.3]) == []
+
+
+def test_a_slot_rounded_all_round_is_named_once_by_its_width(monkeypatch):
+    """4 wide and 11 high: each of its four planes is the floor between two others."""
+    planes = {1: ([0, 0, 5.5], [0, 0, -1]), 2: ([0, 0, -5.5], [0, 0, 1]),
+              3: ([2, 0, 0], [-1, 0, 0]), 4: ([-2, 0, 0], [1, 0, 0])}  # fmt: skip
+    corners = {k: {a: planes[a], b: planes[b]}
+               for k, (a, b) in enumerate(((1, 3), (1, 4), (2, 3), (2, 4)))}  # fmt: skip
+    monkeypatch.setattr(undrawn, "_corner", lambda tx, obj: corners[obj])
+    faces = [Face("cylinder", [0, 0, 0], [0, 1, 0], 1.8, k, True) for k in corners]
+    assert undrawn._grooves(None, faces) == [4.0]

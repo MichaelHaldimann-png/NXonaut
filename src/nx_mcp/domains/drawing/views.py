@@ -469,10 +469,26 @@ def nx_create_drawing_view(
         with tx.checks():
             shown, _sheet = drawing.view(tx, parent, "/parent")
         drawing.freshen(tx, [shown])
+    before = _centerlines(tx)
     out = _create(tx, type, a)
     if type not in ("broken", "break_out"):  # those cut the parent view in place
+        _drop_centerlines(tx, before)
         warn_overlaps(tx, out)
     return out
+
+
+def _centerlines(tx) -> dict:
+    found = getattr(getattr(tx.part, "Annotations", None), "Centerlines", None)
+    return {int(c.Tag): c for c in found or []}
+
+
+def _drop_centerlines(tx, before) -> None:
+    """Delete the centre lines NX added to a new view by itself. Whether it does depends on
+    the customer defaults, and one made later on the same axis would lie over it."""
+    added = [c for tag, c in _centerlines(tx).items() if tag not in before]
+    if added:
+        tx.session.UpdateManager.AddToDeleteList(added)
+        update(tx)
 
 
 def _need(kind, **fields):

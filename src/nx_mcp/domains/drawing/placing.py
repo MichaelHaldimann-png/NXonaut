@@ -24,8 +24,11 @@ from nx_mcp.domains.drawing import auto_dimensions, worth
 FIRST = 10.0  # from the outline to the first dimension line
 STEP = 8.0  # between dimension lines
 TOLERANCE_STEP = 10.0  # when a line carries two-line deviations
-CHAR = 2.3
-SMALL_CHAR = 1.8  # of two deviations over each other
+CHAR = 2.7  # Arial 3.5 mm high, measured on NX 2512 sheets
+ROUND_SIGN = 0.9  # a diameter sign is that much wider
+SMALL_CHAR = 2.5  # of two deviations over each other: some parts draw them full height
+FIT_GAP = 3.6  # NX's space between a size and its fit class
+DEVIATIONS = 1.7 + 6 * SMALL_CHAR  # "+0,021" with the space before it
 LETTER = 3.5
 TEXT_HEIGHT = 5.0
 CLEAR = 2.0
@@ -180,12 +183,12 @@ def even(want: dict) -> bool:
 
 def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[float, bool, str]:
     """``(text length, two lines, fit display)``: the deviations only where they fit."""
-    size = len(f"{sign}{value:.6g}") * CHAR
+    size = len(f"{sign}{value:.6g}") * CHAR + ROUND_SIGN * ("⌀" in sign)
     if want is None:
         return size, False, ""
     if want.get("fit"):
-        size += (len(want["fit"]) + 1) * CHAR
-        full = size + 6 * CHAR
+        size += FIT_GAP + len(want["fit"]) * CHAR
+        full = size + DEVIATIONS
         if full + CLEAR <= room:
             return full, True, "symbol_and_deviations"
         return size, False, "symbol"

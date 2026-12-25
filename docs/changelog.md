@@ -9,8 +9,16 @@
   `nx_get_drawing_plan` names them (`sections`) with their sizes and where to cut. Upright
   shafts are drawn lying (`turn` of `nx_create_drawing_view`). `nx_create_drawing_dimension`
   has `far_side`, and gives a bore's diameter in a section view. Grooves with rounded long
-  sides are named as slots when their width is missing. Not run on live NX yet. Acceptance:
+  sides are named as slots when their width is missing. Acceptance:
   `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
+
+**Fixed**
+- The one-call drawing plans texts with the widths NX really draws, so a fit whose deviations
+  do not fit between the arrows shows its class only, with the deviations in a note.
+- `nx_check_drawing` also checks the text of a bore's diameter in a section view against its
+  own extension lines.
+- `nx_create_drawing_view` drops the centre lines NX adds to a new view by itself when the
+  customer defaults say so: a shaft had two on the same axis. `nx_create_centerline` adds them.
 
 ## 1.6.0 (2026-12-25)
 

@@ -322,3 +322,34 @@ def test_an_upright_shaft_is_turned():
     parent = ok.data["view"]["id"]
     bad = run(nx, "nx_create_drawing_view", type="projected", parent=parent, turn=90)
     assert bad.error["field"] == "/turn"
+
+
+def test_centre_lines_nx_adds_by_itself_are_dropped():
+    nx = views_nx()
+    kept, own = NS(Tag=501), NS(Tag=502)
+    nx.part.Annotations.Centerlines = [kept]
+    make = nx.part.DraftingViews.UpdateViews
+
+    def updated(views):  # NX with "create with centre lines" switched on
+        if own not in nx.part.Annotations.Centerlines:
+            nx.part.Annotations.Centerlines.append(own)
+        return make(views)
+
+    nx.part.DraftingViews.UpdateViews = updated
+    dropped = []
+    nx.session.UpdateManager.AddToDeleteList = dropped.extend
+    nx.uf.Draw.SetViewAngle = lambda tag, a: None
+    nx.uf.Draw.AskViewAngle = lambda tag: -90.0
+    ok = run(nx, "nx_create_drawing_view", type="base", sheet=nx.sheet_obj.ref,
+             orientation="front", turn=-90)  # fmt: skip
+    assert ok.ok, ok
+    assert dropped == [own]
+
+
+def test_a_fit_too_long_for_its_bore_shows_only_its_class():
+    wants = [{"diameter": 30, "fit": "H7"}]
+    # Drawn on NX 2512: 34.7 mm with the deviations, 18 mm without.
+    length, wide, display = placing._text(30, "⌀", wants[0], 30.0)
+    assert (wide, display) == (False, "symbol") and abs(length - 18) < 0.5
+    length, wide, display = placing._text(30, "⌀", wants[0], 60.0)
+    assert (wide, display) == (True, "symbol_and_deviations") and abs(length - 34.7) < 0.5

@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from nx_mcp.core.errors import NXError
-from nx_mcp.domains.drawing import check_drawing, legible, recipe
+from nx_mcp.domains.drawing import check_drawing, legible, recipe, undrawn
 from nx_mcp.domains.drawing.legible import Label, Page, Span
 from tests.kit import run
 from tests.kit.objects import Object, point
@@ -404,3 +404,22 @@ def test_a_part_with_fillets_is_checked_with_the_rows_the_views_give(monkeypatch
     assert checked.ok, checked
     sizes = {(m["kind"], m["size"]) for m in checked.data["missing"]}
     assert ("diameter", 20) in sizes and ("radius", 25.739) not in sizes
+
+
+def test_a_bore_diameter_in_a_section_is_checked_against_its_extension_lines(monkeypatch):
+    """d 30 H7 whose deviations run over the upper extension line (seen on NX 2512)."""
+    nx, view, edges, _length, add = sheet_nx()
+    rim = arc_edge(nx, (100, 20, 0), 15, normal=(1, 0, 0))
+    install_eval(nx, [*edges, rim])
+    face = NS(GetEdges=lambda: [rim])
+    monkeypatch.setattr(
+        check_drawing.undrawn, "read",
+        lambda tx, threaded=(): [undrawn.Face("cylinder", [0, 20, 0], [1, 0, 0], 15.0, face, True)],
+    )  # fmt: skip
+    dim = add("CylindricalDimension", 30.0, (216, 106), [])
+    monkeypatch.setattr(check_drawing, "_rebind_view", lambda obj: view)
+    before = nx.uf.Drf.AskAnnotationTextBox
+    nx.uf.Drf.AskAnnotationTextBox = lambda tag: (
+        ([216.0, 106.0, 0.0], 34.7, 3.5) if int(tag) == int(dim.Tag) else before(tag))  # fmt: skip
+    rows = [f for f in run(nx, "nx_check_drawing").data["faults"] if f["text"] == "⌀30"]
+    assert rows and rows[0]["kind"] == "covered" and "its own line" in rows[0]["by"]

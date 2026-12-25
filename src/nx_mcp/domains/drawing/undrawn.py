@@ -124,18 +124,26 @@ def _corner(tx, face: Any) -> dict[int, tuple[list[float], list[float]]]:
 
 
 def _grooves(tx, faces: Sequence[Face]) -> list[float]:
-    """The widths of the grooves whose long sides are rounded into the floor, one per floor:
-    two rounded edges on one floor with walls that face each other."""
+    """The widths of the grooves with rounded long edges, one per groove: two rounded edges
+    on one plane with walls that face each other. In a slot with all four edges rounded
+    every plane is such a floor: of its two sizes the smaller is the width."""
     corners = [c for f in faces if f.kind == "cylinder" and f.inside if (c := _corner(tx, f.obj))]
-    out: dict[int, float] = {}
+    out: dict[int, tuple[float, set[int]]] = {}
     for i, a in enumerate(corners):
         for b in corners[i + 1 :]:
             for floor in a.keys() & b.keys():
                 (p, n), (q, m) = (next(v for t, v in c.items() if t != floor) for c in (a, b))
                 width = geom.dot(geom.sub(q, p), n)
                 if geom.dot(n, m) <= PARALLEL - 1 and width > SAME:
-                    out[floor] = min(width, out.get(floor, width))
-    return list(out.values())
+                    old = out.get(floor)
+                    if old is None or width < old[0]:
+                        out[floor] = width, a.keys() | b.keys()
+    widths, used = [], set[int]()
+    for width, planes in sorted(out.values(), key=lambda g: g[0]):
+        if not planes & used:  # else the same groove, seen from one of its other planes
+            widths.append(width)
+        used |= planes
+    return widths
 
 
 def _full(tx, face: Any) -> bool:
