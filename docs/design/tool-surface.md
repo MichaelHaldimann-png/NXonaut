@@ -735,7 +735,8 @@ Added after the design and listed only in the [tool reference](../tools.md), by 
   part stays unchanged); Knowledge Fusion `nx_get_kf_rules`, `nx_set_kf_rule` (a child
   instance of a KF class, or a typed formula rule), `nx_delete_kf_rule` and
   `nx_update_kf_rules`.
-- **modeling:** `nx_create_emboss_body`, `nx_create_helix`, `nx_create_primitive` (block,
+- **modeling:** `nx_create_basic_part` (spur gear, chain sprocket, V-belt pulley or bearing
+  block, every size an expression), `nx_create_emboss_body`, `nx_create_helix`, `nx_create_primitive` (block,
   cylinder, cone or sphere solid; a block combines with one target body), `nx_create_rib`,
   `nx_create_tube` (a self-intersecting tube is refused and rolled back),
   `nx_create_face_blend` (rolling ball between two face sets),
