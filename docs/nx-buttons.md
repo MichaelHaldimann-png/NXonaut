@@ -31,5 +31,5 @@ Good to know:
   where they are; faults on them are only counted.
 - With Claude: ask for a drawing of the part. Claude makes the same drawing in one step and
   adds the fits of the functional surfaces; it asks when a function is unclear.
-- FEM Analysis is locked until the FEM tool has passed its first test on live NX.
+- FEM Analysis takes forces only; pressure and gravity are not possible yet.
 - For the force, `500` presses against the face; `1.5 kN` and a direction (`500 -Z`) work too.
