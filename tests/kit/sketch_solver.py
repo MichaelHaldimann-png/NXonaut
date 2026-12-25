@@ -39,8 +39,13 @@ class Sketch:
             self.at.append(len(self.x))
             self.x += [float(v) for v in r[1:]]
         ends = [(i, w) for i, k in enumerate(self.kinds) if k != "circle" for w in ("start", "end")]
-        self.joints = [(a, b) for n, a in enumerate(ends) for b in ends[n + 1:]
-                       if a[0] != b[0] and math.dist(self.point(*a), self.point(*b)) < 1e-6]  # fmt: skip
+        # Where three ends meet, two joints hold them.
+        self.joints = []
+        for n, b in enumerate(ends):
+            for a in ends[:n]:
+                if a[0] != b[0] and math.dist(self.point(*a), self.point(*b)) < 1e-6:
+                    self.joints.append((a, b))
+                    break
         self.drawn = list(self.x)
         self.smooth = [(a, b) for a, b in self.joints
                        if "arc" in (self.kinds[a[0]], self.kinds[b[0]])

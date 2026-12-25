@@ -26,7 +26,8 @@ from nx_mcp.domains.modeling.basic_part_plans import (
     Plan,
     Refused,
     above_zero,
-    bore_cut,
+    bore_names,
+    bore_outline,
     edge_break,
     hub_and_bore,
     pick,
@@ -97,6 +98,10 @@ def _pitch_radius(plan: Plan, helix: float) -> None:
     plan.put("pitch_radius", "{module}*{teeth}/2" + slant)
 
 
+def _turned(plan: Plan, outline: list[tuple[str, str]]) -> float:
+    return turned_volume([(plan.at(r), plan.at(z)) for r, z in outline])
+
+
 def _mate(plan: Plan, helix: float, hand: str | None, *, same: bool = False) -> None:
     if helix:
         hand = pick(hand, "right")
@@ -119,30 +124,30 @@ def helical_gear(prefix: str, p: dict) -> Plan:
     plan.put("tip_radius", "{pitch_radius}+{module}")
     root, tip = plan["pitch_radius"] - DEDENDUM * m, plan["tip_radius"]
     hub, top = hub_and_bore(plan, p, root=2 * root)
+    # As tall as the hub: the one cut below shapes everything but the flanks.
     _teeth(plan, "CylinderGear", "ExternalSpur", "ExternalHelical", p, helix, {
         "Module": "module", "TeethNumber": "teeth", "PressureAngle": "pressure_angle",
-        "FaceWidth": "width"})  # fmt: skip
-    # Break the tips: what lies outside a cylinder with 45 degree ends goes.
+        "FaceWidth": top})  # fmt: skip
     plan.put("tip_edge", "{tip_radius}-{tip_chamfer}")
     plan.put("rim_radius", "{tip_radius}+{tip_chamfer}")
     plan.put("rim_low", "2*{tip_chamfer}")
     plan.put("rim_top", "{width}-{rim_low}")
     if plan["rim_top"] <= plan["rim_low"]:
         raise Refused("width", f"width must exceed {4 * c:.4g} at this module")
-    plan.turned("rim", [
-        ("0", "0"), ("tip_edge", "0"), ("rim_radius", "rim_low"), ("rim_radius", "rim_top"),
-        ("tip_edge", "width"), ("0", "width"),
-    ], how="intersect")  # fmt: skip
+    bore_names(plan, p, top)
+    plan.ring("blank", [
+        ("bore_mouth", "0"), ("tip_edge", "0"), ("rim_radius", "rim_low"),
+        ("rim_radius", "rim_top"), ("tip_edge", "width"), *hub, ("bore_mouth", top),
+        ("bore_radius", "bore_top"), ("bore_radius", "bore_chamfer"),
+    ])  # fmt: skip
     teeth = Teeth(m, z, helix, pressure)
     volume = (math.pi * root * root + teeth.ring(root, tip)) * width
     steps = 10
     for k in range(steps):  # both ends
         volume -= 2 * teeth.ring(tip - c * (k + 0.5) / steps, tip) * c / steps
     if hub:
-        inside = math.pi * plan["hub_radius"] ** 2 * width
-        volume += plan.turned("hub", [("0", "0"), ("hub_radius", "0"), *hub[1:], ("0", top)],
-                              how="unite") - inside  # fmt: skip
-    plan.volume = volume - bore_cut(plan, p, top)
+        volume += _turned(plan, [("0", "width"), *hub, ("0", top)])
+    plan.volume = volume - _turned(plan, bore_outline(top))
     plan.volume_rel = 0.012 if z >= 17 else 0.03  # NX undercuts few teeth like a hob does
     plan.facts = {
         "pitch_diameter": 2 * plan["pitch_radius"], "tip_diameter": 2 * tip,
@@ -172,23 +177,23 @@ def internal_gear(prefix: str, p: dict) -> Plan:
                       f" the tooth roots are at {2 * root:.4g}")  # fmt: skip
     if width <= max(4 * c, 2 * edge):
         raise Refused("width", f"width must exceed {max(4 * c, 2 * edge):.4g}")
+    plan.put("blank_diameter", "{outer_diameter}+2*{module}")
     _teeth(plan, "CylinderGear", "InternalSpur", "InternalHelical", p, helix, {
         "Module": "module", "TeethNumber": "teeth", "PressureAngle": "pressure_angle",
-        "FaceWidth": "width", "OutsideDiameter": "outer_diameter",
+        "FaceWidth": "width", "OutsideDiameter": "blank_diameter",
         "CutterTeethNumber": "cutter_teeth"}, MachiningType="shaping")  # fmt: skip
     plan.put("tip_edge", "{tip_radius}+{tip_chamfer}")
     plan.put("plug_radius", "{tip_radius}-{tip_chamfer}")
     plan.put("plug_low", "2*{tip_chamfer}")
     plan.put("plug_top", "{width}-{plug_low}")
-    plan.turned("tips", [
-        ("0", "0"), ("tip_edge", "0"), ("plug_radius", "plug_low"), ("plug_radius", "plug_top"),
-        ("tip_edge", "width"), ("0", "width"),
-    ], how="subtract")  # fmt: skip
-    found = plan.add("nx_find_geometry", owner=plan.body, kind="edge", geometry_type="circle",
-                     radius=outer / 2, limit=2)  # fmt: skip
-    made = plan.add("nx_create_chamfer", offset=plan.size("chamfer"),
-                    edges=[f"{found}.data.items.{i}" for i in range(2)])  # fmt: skip
-    plan.body = made + ".data.bodies.0"
+    plan.put("outer_radius", "{outer_diameter}/2")
+    plan.put("outer_edge", "{outer_radius}-{chamfer}")
+    plan.put("outer_top", "{width}-{chamfer}")
+    plan.ring("blank", [
+        ("tip_edge", "0"), ("outer_edge", "0"), ("outer_radius", "chamfer"),
+        ("outer_radius", "outer_top"), ("outer_edge", "width"), ("tip_edge", "width"),
+        ("plug_radius", "plug_top"), ("plug_radius", "plug_low"),
+    ])  # fmt: skip
     spaces = Teeth(m, z, helix, pressure)  # a tooth space has the shape of the mate's tooth
     volume = math.pi * (outer**2 / 4 - tip * tip) - spaces.ring(tip, root)
     volume *= width
@@ -242,6 +247,10 @@ def bevel_gear(prefix: str, p: dict) -> Plan:
     inner, low = distance - width, -BEVEL_BASE * m
     shrink = width * BEVEL_DEDENDUM * m / distance  # the clearance stays the same all along
     top, bottom = at(inner, low), at(distance, low)
+    if at(inner, m)[1] > -0.1 * m:  # the bore's cut starts level with the apex
+        raise Refused(
+            "shaft_angle", "The wheel is nearly flat: take a smaller shaft_angle or ratio"
+        )
     edge = plan["bore_chamfer"]
     if p["bore"] + 2 * edge >= 1.9 * top[0]:
         limit = 1.9 * top[0] - 2 * edge
@@ -253,19 +262,23 @@ def bevel_gear(prefix: str, p: dict) -> Plan:
         "OutModule": "module", "TeethNumber": "teeth", "MatchTeethNumber": "mate_teeth",
         "ShaftAngle": "shaft_angle", "PressureAngle": "pressure_angle",
         "ToothBreadthFactor": "breadth"}, ParameterType="matching")  # fmt: skip
-    sketch = plan.sketch("bore", {"principal": "xy"},
-                         [{"type": "circle", "center": [0, 0], "diameter": p["bore"]}],
-                         [{"type": "fixed", "points": [{"curve": "$0", "point": "center"}]}],
-                         [{"kind": "diameter", "first": "$0", "value": plan.size("bore")}])  # fmt: skip
-    plan.put("bore_reach", "2*{cone_distance}")
-    made = plan.add("nx_create_extrude", sketch=sketch, end=plan.size("bore_reach"),
-                    direction=[0, 0, -1], **plan.combine("subtract"))  # fmt: skip
-    plan.body = made + ".data.bodies.0"
-    rims = plan.add("nx_find_geometry", owner=plan.body, kind="edge", geometry_type="circle",
-                    radius=p["bore"] / 2, limit=2)  # fmt: skip
-    made = plan.add("nx_create_chamfer", offset=plan.size("bore_chamfer"),
-                    edges=[f"{rims}.data.items.{i}" for i in range(2)])  # fmt: skip
-    plan.body = made + ".data.bodies.0"
+    # One cut for the bore: its 45 degree mouths run on past the flat ends.
+    cos, sin = "/sqrt(1+{slope}^2)", "*{slope}/sqrt(1+{slope}^2)"
+    down = f"{BEVEL_BASE}*{{module}}{sin}"
+    plan.put("large_end", f"{{cone_distance}}{cos}+{down}")
+    plan.put("small_end", f"({{cone_distance}}-{{width}}){cos}+{down}")
+    plan.put("bore_radius", "{bore}/2")
+    plan.put("bore_mouth", "{bore_radius}+2*{bore_chamfer}")
+    plan.put("rim_radius", "{module}*({teeth}/2+2)")
+    plan.put("cut_low", "{large_end}+{bore_chamfer}")
+    plan.put("bore_low", "{large_end}-{bore_chamfer}")
+    plan.put("bore_top", "{small_end}+{bore_chamfer}")
+    plan.put("cut_top", "{small_end}-{bore_chamfer}")
+    plan.ring("blank", [
+        ("bore_mouth", "0"), ("rim_radius", "0"), ("rim_radius", "-cut_low"),
+        ("bore_mouth", "-cut_low"), ("bore_radius", "-bore_low"), ("bore_radius", "-bore_top"),
+        ("bore_mouth", "-cut_top"),
+    ])  # fmt: skip
     blank = turned_volume([at(distance, m), bottom, (0, bottom[1]), (0, top[1]), top,
                            at(inner, m - shrink)])  # fmt: skip
     # The spaces: the section of a cylinder gear on the back cone, shrinking to the apex.
