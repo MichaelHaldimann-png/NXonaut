@@ -96,6 +96,8 @@ class ViewPlan:
     simplified: bool = False  # only bores, distances and outer sizes (``worth.py``)
     moved: tuple[float, float] = (0.0, 0.0)  # with its view, since the edges were read
     mark_room: float = 0.0  # height of its symbols and tolerance frames (``marks.py``)
+    gap: dict[str, float] = field(default_factory=dict)  # side: its first line this far out
+    below: float = 0.0  # room under it for section views
 
     def side(self, name: str) -> list[Line]:
         return [line for line in self.lines if line.side == name]
@@ -165,8 +167,8 @@ def _wanted(kind: str, value: float, feature: str, tolerances: list[dict]) -> di
     key = "diameter" if kind == "diameter" else "length"
     for want in tolerances:
         if key in want and abs(want[key] - value) <= SAME:
-            hole = str(want.get("fit") or "")[:1].isupper()
-            if not (hole and feature == "shaft"):
+            fit = str(want.get("fit") or "")[:1]
+            if not (fit.isupper() and feature == "shaft" or fit.islower() and feature == "bore"):
                 return want
     return None
 
@@ -394,7 +396,7 @@ def _ordered(plan: ViewPlan, side: str) -> list[Line]:
 
 def _offsets(plan: ViewPlan, side: str) -> list[float]:
     out: list[float] = []
-    at = FIRST
+    at = max(FIRST, plan.gap.get(side, 0.0))
     for line in _ordered(plan, side):
         at += (TOLERANCE_STEP if line.wide else STEP) if out else 0.0
         out.append(at)
@@ -406,13 +408,14 @@ def rooms(plan: ViewPlan) -> dict[str, float]:
     out = {}
     for side in SIDES:
         offsets = _offsets(plan, side)
-        need = offsets[-1] + TEXT_HEIGHT if offsets else PLAIN_ROOM
+        need = offsets[-1] + TEXT_HEIGHT if offsets else max(PLAIN_ROOM, plan.gap.get(side, 0.0))
         if any((c["direction"] == "horizontal") == (side == "top") and side in ("top", "left")
                for c in plan.ordinates):  # fmt: skip
             need += ROW
         out[side] = max(need, RADIAL_ROOM) if plan.radials and not offsets else need
     if plan.mark_room:
         out["bottom" if plan.side("top") or not plan.side("bottom") else "top"] += plan.mark_room
+    out["bottom"] += plan.below
     return out
 
 

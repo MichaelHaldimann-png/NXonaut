@@ -148,6 +148,7 @@ class ViewData(_ViewExtras):
     inside_sheet: bool
     overlaps: Annotated[list[result.Row], Doc("Views whose border overlaps this one")]
     toward_viewer: list[float]
+    sheet_axes: Annotated[list[list[float]], Doc("Part directions of the sheet's right and up")]
     orientation: str | None
     parent: result.Row | None
 
@@ -216,7 +217,7 @@ def _overlap(a, b):
 
 def view_data(tx, view, sheet):
     bounds = drawing.borders(tx, view)
-    toward = [float(v) for v in drawing.axes(view, tx)[2]]  # view z axis, part coords
+    right, up, toward = ([float(v) for v in a] for a in drawing.axes(view, tx))  # part coords
     parent = parent_of(tx, view, sheet)
     others = [v for v in sheet.GetDraftingViews() if int(v.Tag) != int(view.Tag)]
     return {
@@ -232,6 +233,7 @@ def view_data(tx, view, sheet):
             tx.ref(v, "drawing_view") for v in others if _overlap(bounds, drawing.borders(tx, v))
         ],
         "toward_viewer": toward,
+        "sheet_axes": [right, up],
         "orientation": orientation_of(toward),
         "parent": tx.ref(parent, "drawing_view") if parent is not None else None,
     }
@@ -292,6 +294,14 @@ def _base(tx, sh, position, scale, model_view):
         b.Placement.Placement.SetValue(None, None, sh.point(position))
         view = b.commit()
     return view
+
+
+def _turn(tx, view, degrees):
+    """Turn a base view on the sheet (UF takes degrees, live on NX 2512)."""
+    tx.uf.Draw.SetViewAngle(view.Tag, degrees)
+    tx.part.DraftingViews.UpdateViews([view])
+    off = (float(tx.uf.Draw.AskViewAngle(view.Tag)) - degrees) % 360.0
+    readback.expect(min(off, 360.0 - off) <= 1e-6, "turn", "NX did not turn the view")
 
 
 def _construction(tx, view):
@@ -413,7 +423,7 @@ def nx_create_drawing_view(
         "revolved_section",
         "break_out",
     ],
-    sheet: Annotated[SheetArg, Doc("Sheet ref or name; default: open sheet")] | None = None,
+    sheet: Annotated[SheetArg, Doc("Default: open sheet")] | None = None,
     parent: ViewArg | None = None,
     orientation: Annotated[
         Literal["top", "front", "back", "right", "left", "bottom", "isometric"],
@@ -430,10 +440,10 @@ def nx_create_drawing_view(
     | None = None,
     spacing: Annotated[float, Range(gt=0), Doc("Projected: border gap, sheet units")] | None = None,
     hinge: Annotated[EdgeRef, Doc("Auxiliary: straight edge")] | None = None,
-    cut: Annotated[EdgeRef, Doc("section, half_section: cut edge")] | None = None,
+    cut: Annotated[EdgeRef, Doc("section, half_section")] | None = None,
     cut_point: Literal["start", "end", "center"] = "start",
-    bend: Annotated[EdgePoint, Doc("half_section: bend point")] | None = None,
-    rotation: Annotated[EdgePoint, Doc("revolved_section: rotation point")] | None = None,
+    bend: Annotated[EdgePoint, Doc("half_section")] | None = None,
+    rotation: Annotated[EdgePoint, Doc("revolved_section")] | None = None,
     cuts: Annotated[list[EdgePoint], Items(2, 49), Doc("stepped_section/revolved_section: legs")]
     | None = None,
     step_direction: Vec2 | None = None,
@@ -447,6 +457,7 @@ def nx_create_drawing_view(
     flat_pattern: FeatureRef | None = None,
     position: SheetPoint | None = None,
     scale: ScaleArg | None = None,
+    turn: Annotated[float, Doc("base: degrees")] | None = None,
 ) -> ViewData:
     """Place a drawing view at a sheet point (position: its reference point, sheet units;
     data.center: border centre). Each type's fields: tool#type. Projected: parent +
@@ -479,10 +490,13 @@ def _need(kind, **fields):
 def _create(tx, kind, a):
     parent, position, scale = a["parent"], a["position"], a["scale"]
     center, radius = a["center"], a["radius"]
+    if a["turn"] and kind != "base":
+        fail("NX_INVALID_ARGUMENT", "Only a base view is turned", field="/turn",
+             hint="Views made from a turned base view follow it")  # fmt: skip
     if kind == "base":
         _need(kind, orientation=a["orientation"])
         return _create_base(tx, a["sheet"], a["orientation"], a["body"], a["explosion"],
-                            position, scale)  # fmt: skip
+                            position, scale, a["turn"])  # fmt: skip
     if kind == "projected":
         _need(kind, parent=parent)
         if a["direction"] is None and a["orientation"] is None:
@@ -562,7 +576,7 @@ def _sheet(tx, sheet_ref):
     return sheet_of(tx, sheet_ref, "/sheet")
 
 
-def _create_base(tx, sheet_ref, orientation, body_ref, explosion_ref, position, scale):
+def _create_base(tx, sheet_ref, orientation, body_ref, explosion_ref, position, scale, turn=None):
     with tx.checks():
         target_sheet = _sheet(tx, sheet_ref)
         part = tx.part
@@ -610,6 +624,8 @@ def _create_base(tx, sheet_ref, orientation, body_ref, explosion_ref, position, 
     with drawing.on_sheet(tx, target_sheet, part) as sh:
         point = list(position) if position else drawing.from_mm(sh.units, *DEFAULT_POSITION_MM)
         view = _base(tx, sh, point, scale, model_view)
+        if turn:
+            _turn(tx, view, float(turn))
         _construction(tx, view)
         drawing.place(tx, view, point)
         if assembly:

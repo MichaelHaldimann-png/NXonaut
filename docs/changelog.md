@@ -20,10 +20,14 @@
   and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
   The symbols of a view are placed together, so their leaders keep apart and do not cross.
   Acceptance: `drawing/undimensioned_sizes`.
-- The one-call drawing cuts a section view through each keyway of a shaft and dimensions its
-  width there, so a fit such as P9 can be given with the call; `nx_get_drawing_plan` names the
-  keyways (`sections`) with their sizes and where to cut. Not run on live NX yet. Acceptance:
-  `drawing/part_drawing_keyway`.
+- The one-call drawing cuts the views a shaft or bush needs, named A-A, B-B: across each keyway
+  with its width and the size from its floor to the far side (a fit such as P9 can be given
+  with the call), and along the bores of a turned part with their diameters and depths.
+  `nx_get_drawing_plan` names them (`sections`) with their sizes and where to cut. Upright
+  shafts are drawn lying (`turn` of `nx_create_drawing_view`). `nx_create_drawing_dimension`
+  has `far_side`, and gives a bore's diameter in a section view. Grooves with rounded long
+  sides are named as slots when their width is missing. Not run on live NX yet. Acceptance:
+  `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
 - `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
 

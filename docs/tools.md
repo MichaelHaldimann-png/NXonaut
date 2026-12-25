@@ -991,6 +991,7 @@ Create an associative dimension on edges in a drawing view, checked against the 
 | `margin` | number or string | optional | Sets/ordinate: gap from the view border |
 | `hole` | Ref | optional | Ref: feature |
 | `short` | boolean | `false` | hole_callout: M6, not M6 x 1.0 -6H |
+| `far_side` | boolean | `false` | linear: to the far side of the round second |
 
 ### `nx_create_drawing_sheet`
 
@@ -1060,7 +1061,7 @@ Place a drawing view at a sheet point (position: its reference point, sheet unit
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `type` | `base` \| `projected` \| `section` \| `detail` \| `flat_pattern` \| `auxiliary` \| `broken` \| `half_section` \| `stepped_section` \| `revolved_section` \| `break_out` | required |  |
-| `sheet` | Ref or string | optional | Sheet ref or name; default: open sheet |
+| `sheet` | Ref or string | optional | Default: open sheet |
 | `parent` | Ref or string | optional | View ref v:N, or name 'TOP@1' |
 | `orientation` | `top` \| `front` \| `back` \| `right` \| `left` \| `bottom` \| `isometric` | optional |  |
 | `body` | Ref | optional | Ref: body |
@@ -1068,10 +1069,10 @@ Place a drawing view at a sheet point (position: its reference point, sheet unit
 | `direction` | `right` \| `left` \| `top` \| `bottom` | optional | Projected: side of the parent |
 | `spacing` | Number | optional | Projected: border gap, sheet units |
 | `hinge` | Ref | optional | Auxiliary: straight edge |
-| `cut` | Ref | optional | section, half_section: cut edge |
+| `cut` | Ref | optional | section, half_section |
 | `cut_point` | `start` \| `end` \| `center` | `"start"` |  |
-| `bend` | Object | optional | half_section: bend point |
-| `rotation` | Object | optional | revolved_section: rotation point |
+| `bend` | Object | optional | half_section |
+| `rotation` | Object | optional | revolved_section |
 | `cuts` | array[2-49] of Object | optional | stepped_section/revolved_section: legs |
 | `step_direction` | Point2 | optional |  |
 | `arrow_direction` | Point2 | optional |  |
@@ -1084,6 +1085,7 @@ Place a drawing view at a sheet point (position: its reference point, sheet unit
 | `flat_pattern` | Ref | optional | Ref: feature |
 | `position` | Point2 | optional | [x, y] on the sheet, sheet units |
 | `scale` | Number or string | optional | 2 or '2:1'; 0.5 or '1:2' |
+| `turn` | number | optional | base: degrees |
 
 ### `nx_create_gdt`
 
@@ -1292,7 +1294,7 @@ Read a drawing dimension: measured value, format, tolerance and sheet position. 
 
 **Get drawing plan (views, sheet, scale)** · effect `read` · NX 2406: untested (refused in production)
 
-Suggest the views, sheet size and ISO 5455 scale for drawing the work part. From the extents of its solids: front = largest projected area; turned parts one view, flat parts two, prismatic three, plus a shaded isometric. sections: the keyways to cut through. Reads only.
+Suggest the views, sheet size and ISO 5455 scale for drawing the work part. From the extents of its solids: front = largest projected area; turned parts one view, flat parts two, prismatic three, plus a shaded isometric. sections: keyways and stepped or blind bores to cut through. Reads only.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
