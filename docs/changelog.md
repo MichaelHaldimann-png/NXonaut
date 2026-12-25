@@ -28,6 +28,8 @@
   with the body beside the legend.
 
 **Fixed**
+- NX's listing-window output in a result (Nastran's model check writes pages there) is a short
+  `NX_NOTE` with its first 300 characters, no longer a long `NX_UPDATE_WARNING`.
 - The design rules' DIN 509 table named too large undercuts for alternating load; it now
   also lists the width and form F's depth.
 - `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one

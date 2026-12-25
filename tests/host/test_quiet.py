@@ -198,3 +198,10 @@ def test_a_task_environment_update_failure_is_an_update_error_not_a_dialog(tmp_p
         dispatch.execute(s, "nx_dev_python", {})
     assert error.value.code == "NX_UPDATE_FAILED" and error.value.nx_code == 670024
     assert dialogs_opened == [] and manager.action == FAILURE.NoOption
+
+
+def test_a_long_listing_is_a_short_note():
+    note = dispatch._listing_warning("Fehlerübersicht\n" + "Der Solver ist Nastran. " * 100)
+    assert note["code"] == "NX_NOTE"
+    assert note["message"].endswith("more characters)") and len(note["message"]) < 450
+    assert dispatch._listing_warning("one line\n")["message"].endswith(": one line")
