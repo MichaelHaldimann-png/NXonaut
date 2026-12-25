@@ -986,6 +986,26 @@ def _inside(path: str | None, own_dir: Path | None, workspace: Path | None) -> b
     return True
 
 
+CAE_SUFFIXES = (".fem", ".sim")
+
+
+def _own_analysis(path: str | None, stems: set[str], workspace: Path | None) -> bool:
+    """A FEM or SIM ``nx_run_fem_analysis`` made by default for one of the run's own
+    parts: ``<workspace>/fem/<part>/<part>_sim1.sim`` (loaded since the run started)."""
+    if not path or not stems or workspace is None:
+        return False
+    full = Path(path)
+    if full.suffix.lower() not in CAE_SUFFIXES:
+        return False
+    if not full.is_absolute():
+        full = Path(workspace) / full
+    try:
+        inner = full.resolve().relative_to((Path(workspace) / "fem").resolve())
+    except ValueError:
+        return False
+    return len(inner.parts) == 2 and inner.parts[0] in stems
+
+
 async def close_new_parts(
     session,
     before: list[dict] | None,
@@ -997,7 +1017,9 @@ async def close_new_parts(
     """Close every part loaded since ``before`` under the run's own folder ``own_dir``;
     re-activate the earlier parts only when they are the run's own and still loaded (by
     fresh part IDs). A part loaded meanwhile anywhere else (another agent's or the
-    engineer's, in the same NX) is never closed; without ``own_dir`` nothing is.
+    engineer's, in the same NX) is never closed; without ``own_dir`` nothing is. The FEM
+    and SIM ``nx_run_fem_analysis`` writes by default for a part of the run's own are
+    closed too (``<workspace>/fem/<part>/``).
 
     ``mode`` is the scenario's ``cleanup``: ``close`` (default, without saving),
     ``save`` (save, then close) or ``keep``. Closing a drawing part closes its
@@ -1014,11 +1036,10 @@ async def close_new_parts(
         return report
     known = {p.get("path") for p in before}
     after = await loaded_parts(session) or []
-    pending = [
-        p
-        for p in reversed(after)
-        if p.get("path") not in known and _inside(p.get("path"), own_dir, workspace)
-    ]
+    new = [p for p in reversed(after) if p.get("path") not in known]
+    own = [p for p in new if _inside(p.get("path"), own_dir, workspace)]
+    stems = {Path(str(p["path"])).stem for p in own}
+    pending = own + [p for p in new if _own_analysis(p.get("path"), stems, workspace)]
     reasons: dict = {}  # path -> the error of the refused close
     for _ in range(CLOSE_PASSES):
         if not pending:
