@@ -75,7 +75,8 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     for bc in sim.bcs:
         shown = bc.made.display
         assert shown.updated and shown.NameDisplayFlag and shown.GraphicSymbolDisplayFlag
-    assert [bc.made.display.Scale for bc in sim.bcs] == [200, 100]  # supports drawn bigger
+    shown = [(bc.made.display.DisplayMode, bc.made.display.Scale) for bc in sim.bcs]
+    assert shown == [("collapse", 100), ("expand", 80)]  # a support's few single symbols
     (view,) = nx.postviews
     assert view.marker == "max"
     assert not getattr(view.params.type, "centre", False) and view.params.component == "VonMises"
@@ -209,5 +210,3 @@ def test_without_the_window_size_a_first_export_measures_it():
     assert (setup.RegionWidth, setup.RegionHeight) == (1324, 745) and shot.RegionMode
     sim = next(p for p in cae_parts(nx) if str(p.FullPath).endswith(".sim"))
     assert sim.view.fitted and len(sim.view.oriented) == 1  # turned by a matrix all the same
-    fixed, force = sim.bcs
-    assert fixed.made.display.grid == (3, 3) and force.made.display.grid is None

@@ -1,9 +1,10 @@
 """Where the FEM pictures look from and how the body fills them (NX-free).
 
-The view direction is the corner direction (``±x ±y ±z``) that shows most of what the
-picture is about: the faces of the supports and loads, and the stress maximum. A point
-counts as seen when it lies on the side of the body that faces the camera. Looking from
-above wins a tie.
+The stress picture looks from the corner direction (``±x ±y ±z``) that shows the
+maximum and the supports; a point counts as seen when it lies on the side of the body
+that faces the camera, and looking from above wins a tie. The setup picture looks from a
+corner that sees every support and load, or else across the span between them (NX draws
+the symbols outwards from their faces, so both ends' symbols stand out from the side).
 
 NX exports the whole graphics window at its own pixel size, and that window is often
 much wider than the body. So the export takes a 16:9 region from the window's left edge,
@@ -33,28 +34,56 @@ def _normed(v) -> Vec:
     return (x, y, z)
 
 
-def direction(box, spots: list[tuple[Vec, float]]) -> Vec:
-    """The corner direction (towards the camera) that sees most of the weighted ``spots``.
-
-    A spot is seen when it lies on the camera side of the body's centre, measured in body
-    sizes so that a long bar's end faces count as much as its sides.
-    """
+def _offsets(box, points):
+    """Points relative to the body's centre, in half body sizes (a long bar's end faces
+    count as much as its sides)."""
     low, high = box
     centre = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
     half = [max((b - a) / 2, 1e-9) for a, b in zip(low, high, strict=True)]
+    return [[(p - c) / h for p, c, h in zip(pt, centre, half, strict=True)] for pt in points]
+
+
+def _seen(offset, v) -> bool:
+    """A point is seen when it lies on the camera side of the body's centre."""
+    return geom.dot(offset, v) > 0.05
+
+
+def direction(box, spots: list[tuple[Vec, float]]) -> Vec:
+    """The corner direction (towards the camera) that sees most of the weighted ``spots``."""
+    offsets = _offsets(box, [p for p, _w in spots])
     best, chosen = None, None
     for signs in itertools.product((1, -1), repeat=3):
         v = _normed(signs)
-        score = 0.0
-        for point, weight in spots:
-            offset = [(p - c) / h for p, c, h in zip(point, centre, half, strict=True)]
-            if geom.dot(offset, v) > 0.05:
-                score += weight
+        score = sum(w for o, (_p, w) in zip(offsets, spots, strict=True) if _seen(o, v))
         key = (score, signs[2] > 0)  # from above when nothing else decides
         if best is None or key > best:
             best, chosen = key, v
     assert chosen is not None
     return chosen
+
+
+def broadside(box, supports: list[Vec], loads: list[Vec]) -> Vec:
+    """The setup picture's direction: a corner that sees every support and load, or else
+    across the span from support to load, from above and a little towards the loads, so
+    the symbols at both ends stand out (a bar's end faces look away from each other)."""
+    spots = [(p, 1.0) for p in loads] + [(p, 0.8) for p in supports]
+    v = direction(box, spots)
+    offsets = _offsets(box, [p for p, _w in spots])
+    if all(_seen(o, v) for o in offsets) or not supports or not loads:
+        return v
+
+    def middle(points):
+        return [sum(c) / len(points) for c in zip(*points, strict=True)]
+
+    span = [a - b for a, b in zip(middle(loads), middle(supports), strict=True)]
+    side = geom.cross((0.0, 0.0, 1.0), span)
+    if geom.dot(side, side) < 1e-12:  # the span is vertical: the corner it is
+        return v
+    side = _normed(side)
+    if geom.dot(side, v) < 0:  # the side the corner looked from
+        side = (-side[0], -side[1], -side[2])
+    along = _normed(span)
+    return _normed([s + 0.5 * u + 0.25 * a for s, u, a in zip(side, (0, 0, 1), along, strict=True)])
 
 
 def axes(towards: Vec) -> tuple[Vec, Vec, Vec]:

@@ -64,13 +64,16 @@ NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; confirmed on live NX
 - Picture ``<sim>_setup.png`` (before the solve): NX's own symbols for the supports and
   loads, each named with its value (``F1 200 N``): ``SimBC.GetDisplay()`` with
   ``GraphicSymbolDisplayFlag``, ``NameDisplayFlag``, ``ShadeGraphicSymbol``, then
-  ``UpdateDisplay`` (unproven live: a failure is a note). Support symbols at twice NX's
-  ``Scale`` (NX 2512 draws them as thin lines).
-- Both pictures look from the corner direction that shows the supports, loads and the
-  stress maximum (module ``framing``), without the triad. NX exports the whole graphics
-  window at its own size (``DeviceWidth``/``DeviceHeight`` read back the window, they do
-  not set the picture size: 4638 x 1773 on the test PC), so the export takes a 16:9
-  ``RegionMode`` region from the left edge and the view puts the body beside NX's legend.
+  ``UpdateDisplay``. Supports collapsed (``DisplayMode = SimBCDisplay.Mode.Collapse``,
+  ``Scale`` 100): NX's default 5 x 5 thin symbols per face read as a mesh (live probe).
+- The views (module ``framing``), without the triad: the stress picture faces the maximum
+  and the supports, the setup picture the loads and supports (across the span when no
+  corner sees both). ``Orient(Matrix3x3)`` then ``Fit`` turns the view (``Rotate`` turns
+  relative to the present view). NX exports the whole graphics window at its own size;
+  ``DeviceWidth``/``DeviceHeight`` do not set the picture size and read 0 x 0 with a SIM
+  in front, so the window size comes from a first whole-window export's PNG header, then
+  the export takes a 16:9 ``RegionMode`` region from the left edge with the body beside
+  NX's legend (a refused region: the whole window).
 """
 
 from __future__ import annotations
@@ -116,8 +119,7 @@ DESCRIPTORS = {
     "gravity": ("gravity", "Gravity", "gravityLoad"),
 }
 STRESS_LOCATION, CORNER = "Stress - Location", 1  # output request: STRESS(...,CORNER)
-SUPPORT_SCALE = 2  # NX's support symbols are thin lines: drawn twice the size
-SUPPORT_GRID = (3, 3)  # support symbols per face (u, v); NX 2512 draws 5 x 5
+SUPPORT_SCALE = 100  # support symbol size (NX 2512's default 80); collapsed, as probed live
 DEFORMATION = 10.0  # % of the model size the picture's deformation is drawn at
 FRAME = 0.72  # of the fitted view scale: room for NX's result header and legend
 SHIFT = (-0.09, 0.04)  # view origin from the body's centre, in body sizes (view x, y)
@@ -536,19 +538,19 @@ def label(kind: str, i: int, magnitude: float | None = None) -> str:
     return f"{SYMBOL[kind]}{i} {magnitude:g} {unit}"
 
 
-def _show(condition, support: bool) -> None:
-    """NX's symbol for a condition, shaded and named; a support's symbols drawn bigger
-    (NX's are thin). Each setting is best effort."""
+def _show(tx, condition, support: bool) -> None:
+    """NX's symbol for a condition, shaded and named; a support's symbols collapsed to a
+    few single ones, a little bigger. Each setting is best effort."""
     with contextlib.suppress(Exception):
         display = condition.GetDisplay()
         for flag in ("GraphicSymbolDisplayFlag", "NameDisplayFlag", "ShadeGraphicSymbol"):
             with contextlib.suppress(Exception):
                 setattr(display, flag, True)
-        if support:
+        if support:  # NX's 5 x 5 thin symbols per face read as a mesh: a few single ones
             with contextlib.suppress(Exception):
-                display.Scale = int(display.Scale) * SUPPORT_SCALE
-            with contextlib.suppress(Exception):  # NX's 5 x 5 read as a mesh, not as symbols
-                display.SetDisplayGrid(*SUPPORT_GRID)
+                display.DisplayMode = _cae(tx).SimBCDisplay.Mode.Collapse
+            with contextlib.suppress(Exception):
+                display.Scale = SUPPORT_SCALE
         display.UpdateDisplay()
 
 
@@ -614,7 +616,7 @@ def _peak(tx, sim, result, quantity, component, unit_name):
     return float(high), where
 
 
-def _picture(tx, sim, result, png: Path, box, spots) -> None:
+def _picture(tx, sim, result, png: Path, box, towards) -> None:
     """A PNG of the von Mises colours on the deformed body (10 % of the model size), with
     NX's legend, isometric, white background (module notes)."""
     cae = _cae(tx)
@@ -639,7 +641,7 @@ def _picture(tx, sim, result, png: Path, box, spots) -> None:
         with contextlib.suppress(Exception):
             post.PostviewSetMarker(view, True, cae.Post.Marker.MaximumOnly)
         post.PostviewUpdate(view)
-        _shoot(tx, sim, png, box, spots)
+        _shoot(tx, sim, png, box, towards)
     finally:
         with contextlib.suppress(Exception):
             post.PostviewDelete(view)
@@ -648,11 +650,19 @@ def _picture(tx, sim, result, png: Path, box, spots) -> None:
 def _setup_picture(tx, sim, conditions, png: Path, box, spots) -> None:
     """A PNG of the body with NX's support and load symbols, each named with its value."""
     for condition, support in conditions:
-        _show(condition, support)
-    _shoot(tx, sim, png, box, spots)
+        _show(tx, condition, support)
+    towards = None
+    if box is not None:
+        towards = framing.broadside(box, [p for p, _w in spots["held"]],
+                                    [p for p, _w in spots["pushed"]])  # fmt: skip
+    _shoot(tx, sim, png, box, towards)
 
 
-def _shoot(tx, sim, png: Path, box, spots) -> None:
+def _towards(box, spots):
+    return None if box is None else framing.direction(box, spots)
+
+
+def _shoot(tx, sim, png: Path, box, towards) -> None:
     """Frame the body (module ``framing``) and export a 16:9 PNG, white, no triad."""
     view = sim.ModelingViews.WorkView
     triad = None
@@ -664,7 +674,7 @@ def _shoot(tx, sim, png: Path, box, spots) -> None:
             _frame(tx, sim, box)
             _export(sim, png)
             return
-        region = _aim(tx, view, box, spots, _window(sim, png))
+        region = _aim(tx, view, box, towards, _window(sim, png))
         try:
             _export(sim, png, region)
         except Exception:
@@ -711,12 +721,12 @@ def _export(sim, png: Path, region: tuple[int, int] | None = None) -> None:
             builder.Destroy()
 
 
-def _aim(tx, view, box, spots, window):
-    """Look from the corner that shows the spots and fit; with the window's size, scale and
+def _aim(tx, view, box, towards, window):
+    """Look from ``towards`` and fit; with the window's size, scale and
     pan the body into the free part of a 16:9 region and return that region (else None:
     the whole window, the body a little smaller than fitted)."""
     nx = tx.nx
-    axes = framing.axes(framing.direction(box, spots))
+    axes = framing.axes(towards)
     matrix = nx.Matrix3x3()
     for row, axis in zip("XYZ", axes, strict=True):
         for column, value in zip("xyz", axis, strict=True):
@@ -756,7 +766,7 @@ def _frame(tx, sim, box) -> None:
 
 
 def _spots(tx, held, pushed) -> dict:
-    """Face centres the pictures should show: supports (weight 1), loads (0.8)."""
+    """Face centres the pictures should show (weight 1): supports and loaded faces."""
 
     def centres(groups, weight):
         out = []
@@ -766,8 +776,7 @@ def _spots(tx, held, pushed) -> dict:
                 out.append((tuple((a + b) / 2 for a, b in zip(low, high, strict=True)), weight))
         return out
 
-    supports = centres(held, 1.0)
-    return {"held": supports, "setup": supports + centres([f for f in pushed if f], 0.8)}
+    return {"held": centres(held, 1.0), "pushed": centres([f for f in pushed if f], 1.0)}
 
 
 def _snapshot(tx, what: str, draw, png: Path) -> Path | None:
@@ -940,7 +949,7 @@ def nx_run_fem_analysis(
             descriptors.append({"kind": load["kind"], "faces": len(faces), "descriptor": name})
         tx.checkpoint(3, STEPS)
         setup = _snapshot(tx, "setup",
-                          lambda png: _setup_picture(tx, sim, shown, png, box, spots["setup"]),
+                          lambda png: _setup_picture(tx, sim, shown, png, box, spots),
                           sim_path.with_name(sim_path.stem + "_setup.png"))  # fmt: skip
         with native():
             _solve(tx, solution)
@@ -957,7 +966,8 @@ def nx_run_fem_analysis(
         _save(tx, sim)
         peak = [] if stress_at is None else [(tuple(stress_at), 2.0)]
         picture = _snapshot(tx, "stress",
-                            lambda png: _picture(tx, sim, result, png, box, peak + spots["held"]),
+                            lambda png: _picture(tx, sim, result, png, box,
+                                                 _towards(box, peak + spots["held"])),
                             sim_path.with_name(sim_path.stem + "_stress.png"))  # fmt: skip
     except BaseException:
         if display is not None:

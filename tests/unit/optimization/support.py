@@ -153,8 +153,7 @@ def _sim(nx, part):
             def commit():
                 part.bcs.append(builder)
                 made = Object(label)
-                made.display = NS(updated=False, Scale=100, grid=None)
-                made.display.SetDisplayGrid = lambda u, v: setattr(made.display, "grid", (u, v))
+                made.display = NS(updated=False, Scale=80, DisplayMode="expand")
                 made.display.UpdateDisplay = lambda: setattr(made.display, "updated", True)
                 made.GetDisplay = lambda: made.display
                 builder.made = made
@@ -300,6 +299,7 @@ def fem_nx():
         ),
         PostLegend=NS(Detailed="detailed"),
         Post=NS(Marker=NS(MaximumOnly="max")),
+        SimBCDisplay=NS(Mode=NS(Collapse="collapse", Expand="expand")),
     )
     nx.nx.SmartObject.UpdateOption.AfterModeling = 2
 

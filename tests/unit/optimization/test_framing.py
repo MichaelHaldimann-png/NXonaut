@@ -61,3 +61,13 @@ def test_the_body_fills_the_free_part_of_a_16_9_region_beside_the_legend():
 def test_a_narrow_window_is_exported_whole():
     plan = framing.layout(BAR, framing.axes(framing._normed((1, -1, 1))), 1.0, (1600, 1200))
     assert plan.region is None
+
+
+def test_the_setup_picture_looks_across_the_span_when_no_corner_sees_both_ends():
+    v = framing.broadside(BAR, [ROOT], [TIP])
+    assert abs(v[1]) > abs(v[0]) and v[2] > 0  # from the side, from above
+    assert v[0] > 0  # a little towards the loaded end
+    down = framing.broadside(BAR, [(50.0, 10.0, 0.0)], [(50.0, 10.0, 10.0)])
+    assert down == framing.direction(BAR, [((50.0, 10.0, 10.0), 1.0), ((50.0, 10.0, 0.0), 0.8)])
+    side = framing.broadside(BAR, [(50.0, 0.0, 5.0)], [(100.0, 10.0, 5.0)])
+    assert side == framing.direction(BAR, [((100.0, 10.0, 5.0), 1.0), ((50.0, 0.0, 5.0), 0.8)])
