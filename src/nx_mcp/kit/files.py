@@ -239,7 +239,7 @@ if note_written not in tx_module.WRITTEN_HOOKS:
     tx_module.WRITTEN_HOOKS.append(note_written)
 
 
-def part_in_use(root, file: Path) -> str | None:
+def part_in_use(root, file: Path, alive=None) -> str | None:
     """Why ``file`` counts as loaded in an NX that runs NXonaut, or None.
 
     Every NX instance's state folder (``nx_mcp.instances.state_dir``: ``.nx-mcp`` and
@@ -247,11 +247,18 @@ def part_in_use(root, file: Path) -> str | None:
     agent's parts) and its heartbeat (``ui-state.json``: pid and the file names of every
     loaded part, the engineer's included). Only a running NX counts. A running NX whose
     heartbeat lists no files (an older host) cannot tell: a part file is then refused too.
-    Never raises; unreadable files count as no information."""
+    ``alive(pid)``: whether a process runs (``Services.process_alive``; None or no
+    callable: unknown, counted as running). Never raises; unreadable files count as no
+    information."""
     import json
 
-    from nx_mcp import instances
     from nx_mcp.core import busy
+
+    def running(pid) -> bool:
+        if pid is None:
+            return False
+        answer = alive(pid) if alive is not None else None
+        return answer is not False
 
     full = str(file.resolve()).replace("\\", "/").casefold()
     leaf = file.name.casefold()
@@ -271,10 +278,10 @@ def part_in_use(root, file: Path) -> str | None:
         listed = {str((r or {}).get("file") or "") for r in rows.values() if isinstance(r, dict)}
         with contextlib.suppress(Exception):
             pid = owners.get("pid")  # none: an older file, counted as running
-            if full in listed and (pid is None or instances.alive(pid)):
+            if full in listed and (pid is None or running(pid)):
                 return "loaded"
         with contextlib.suppress(Exception):
-            if not beat.get("pid") or not instances.alive(beat.get("pid")):
+            if not beat.get("pid") or not running(beat.get("pid")):
                 continue  # no NX runs with this state folder
             names = beat.get("loaded_files")
             if isinstance(names, list):

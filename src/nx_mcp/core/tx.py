@@ -78,6 +78,10 @@ class Services:
     def work_part(self): ...  # the bound part, else NX's work part
     def parts(self) -> list: ...
 
+    def process_alive(self, pid) -> bool | None:
+        """Whether process ``pid`` runs; None: this process cannot tell."""
+        return None
+
     # gate 4s (core/switching.py)
     def switch(self, part, mode: str, *, application: str | None = None):
         """Make ``part`` current in NX for one call: ``mode`` ``work`` (the work part) or

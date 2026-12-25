@@ -36,6 +36,11 @@ class SidecarServices(Services):
     def parts(self) -> list:
         return []
 
+    def process_alive(self, pid) -> bool | None:
+        from nx_mcp import instances
+
+        return instances.alive(pid)
+
     def part_key(self, part) -> str:
         return ""
 

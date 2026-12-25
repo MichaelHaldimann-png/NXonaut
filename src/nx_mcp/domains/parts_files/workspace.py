@@ -602,7 +602,7 @@ def nx_delete_file(tx: Tx, *, path: PathIn) -> DeleteFileData:
             hint="Leave it to that agent",
             details={"path": shown, "owner": theirs, "reason": "other_agent"},
         )
-    if (why := files.part_in_use(root, file)) is not None:
+    if (why := files.part_in_use(root, file, tx.services.process_alive)) is not None:
         fail(
             "NX_PART_IN_USE",
             f"{shown} is loaded in NX"

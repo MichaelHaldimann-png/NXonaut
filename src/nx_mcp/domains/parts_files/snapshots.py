@@ -207,7 +207,7 @@ def nx_restore_snapshot(
             fail("NX_READ_ONLY",
                  f"{shown} was not created by an NX MCP tool: it is never overwritten",
                  field="/overwrite", hint="Restore to a new file (leave overwrite false)")  # fmt: skip
-        if (why := files.part_in_use(root, original)) is not None:
+        if (why := files.part_in_use(root, original, tx.services.process_alive)) is not None:
             said = "is" if why == "loaded" else "may be (NX cannot tell which parts it has)"
             fail("NX_PART_IN_USE", f"{shown} {said} loaded in NX", field="/overwrite",
                  hint="Close it with nx_close_part first, or restore to a new file")  # fmt: skip
