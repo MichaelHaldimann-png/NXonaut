@@ -374,6 +374,9 @@ def test_save_all_reports_what_nx_left_unsaved(host, rig):  # noqa: F811
 def test_fem_is_refused_before_any_question_until_it_is_released(host, rig, monkeypatch):  # noqa: F811
     _ready(host, rig)
     monkeypatch.setenv("NX_MCP_DEV", "0")
+    from nx_mcp.core import evidence
+
+    monkeypatch.setattr(evidence, "tested_on", lambda *a, **k: False)  # before its first live pass
     asked = Mock()
     monkeypatch.setattr(button_input, "pick_faces", asked)
     assert "first test" in host.press_button("fem")
