@@ -323,7 +323,7 @@ def test_a_datum_stands_straight_off_its_surface():
     for used in ([], [marks.Placed(target, [0, 0, 1, 1], [120, 50], [120, 40])]):
         spot = marks.place(mark, [95, 50, 145, 90], [], [], used, [20, 10, 200, 200])
         assert spot and spot.box[3] < 50 and spot.arrow[1] == 50
-        assert (spot.box[0] + spot.box[2]) / 2 == pytest.approx(spot.arrow[0])
+        assert spot.box[0] == pytest.approx(spot.arrow[0])  # its line leaves straight up
         assert not used or abs(spot.arrow[0] - 120) >= marks.APART
 
 
