@@ -281,20 +281,24 @@ def _place_marks(run: Report, wanted, plans, edges, size) -> Recipe:
         return
     title = "Adding surface symbols and tolerance frames"
     inside = [plan.BINDING + 2, plan.FRAME + 2, size[0] - plan.FRAME - 2, size[1] - plan.FRAME - 2]
-    views = {p.view: p for p in plans}
     used: dict[str, list[symbols.Placed]] = {}
     datums: set[str] = set()
     before = len(run.marks)
+    spots: dict[int, symbols.Placed | None] = {}
+    for p in plans:
+        own = [m for m in wanted if m.view == p.view]
+        if own:
+            drawn = [(e["start"], e["end"]) for e in edges[p.view] if e["type"] == "line"]
+            found = symbols.place_all(own, p.box, [_moved(s, p) for s in drawn], run.taken, inside)
+            spots.update((id(m), spot) for m, spot in zip(own, found, strict=True))
+            run.taken += [spot.box for spot in found if spot]
     for mark in wanted:
         what = f"{symbols.name(run.inputs['surfaces'][mark.surface])}: {mark.kind}"
         call = dict(mark.call)
         if any(x not in datums for x in mark.letters):
             run.problem(f"{what} left out, its datum is missing")
             continue
-        moved = views[mark.view]
-        drawn = [(e["start"], e["end"]) for e in edges[mark.view] if e["type"] == "line"]
-        placed = symbols.place(mark, moved.box, [_moved(s, moved) for s in drawn], run.taken,
-                               used.get(mark.view, []), inside)  # fmt: skip
+        placed = spots[id(mark)]
         if placed is None:
             run.problem(f"{what} left out, there is no room for it: take a larger sheet")
             continue
@@ -367,7 +371,8 @@ def _general_finish(run: Report, sheet: dict) -> Recipe:
     ids = [(made.get("annotation") or {}).get("id")]
     if others:
         text = "(" + "  ".join(f"Ra {symbols.finish_text(v, comma)}" for v in others) + ")"
-        beside = [round(place[0] + 24, 3), place[1]]
+        # Level with the value of the symbol, whose foot stands at ``place``.
+        beside = [round(place[0] + 24, 3), round(place[1] + symbols.VALUE_HIGH, 3)]
         note = yield Step("nx_create_note", {"text": [text], "origin": beside},
                           "Adding the general surface", optional=True)  # fmt: skip
         ids.append(((note or {}).get("annotation") or {}).get("id"))
@@ -570,6 +575,7 @@ def _deviations(run: Report, texts: list[str]) -> Recipe:
             run.notes.append(made["annotation"]["id"])
 
 
+OPEN_ROWS = 8  # sizes not on the sheet that the report names
 FAULTS = {
     "covered": "covered by {by}",
     "off_middle": "not in the middle of its dimension line",
@@ -584,6 +590,13 @@ def _fault(row: dict) -> str:
     by = ["another text or line" if ":" in b else names.get(b, b) for b in row.get("by", [])]
     text = FAULTS.get(row["kind"], row["kind"]).format(by=" and ".join(dict.fromkeys(by)))
     return f"{row.get('text') or row['id']}: {text}"
+
+
+def _open_size(row: dict) -> str:
+    size = f"{row['size']:g}"
+    text = {"diameter": f"⌀{size}", "radius": f"R{size}", "slot": f"slot {size} wide",
+            "chamfer": f"chamfer {size} x 45°"}.get(row["kind"], f"step {size}")  # fmt: skip
+    return text + (f" ({row['faces']} faces)" if row["faces"] > 1 else "")
 
 
 def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
@@ -639,6 +652,14 @@ def check(run: Report, sheet: dict, own: bool = False) -> Recipe:
     for want in missing():
         sign = {"diameter": "⌀", "radius": "R"}.get(want["kind"], "")
         run.problem(f"Missing size: {sign}{want['size']:g}")
+    if drawing_own:
+        said = {(w["kind"], round(w["size"], 3)) for w in missing()}
+        rows = [r for r in found.get("undimensioned", [])
+                if (r["kind"], round(r["size"], 3)) not in said]  # fmt: skip
+        if rows:
+            run.problem("Not dimensioned, add what the part needs (section or detail view): "
+                        + ", ".join(map(_open_size, rows[:OPEN_ROWS]))
+                        + (f" and {len(rows) - OPEN_ROWS} more" if len(rows) > OPEN_ROWS else ""))  # fmt: skip
     if found.get("unread"):
         run.problem(f"{counted(found['unread'], 'dimension')} without a position from NX: look "
                     "at the sheet once")  # fmt: skip

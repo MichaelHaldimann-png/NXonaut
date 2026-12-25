@@ -336,7 +336,9 @@ def add_leader(
     leader_builder.Leaders.Append(data)
     if head == "FilledDatum":  # a plain leader draws an ordinary arrow, whatever its head
         kinds = getattr(A.LeaderData, "LeaderType", None)
-        data.StubSize = 0.0  # its letter box straight off the surface
+        # Without it the triangle leans towards the box, wherever that stands (NX 2512).
+        if hasattr(data, "Perpendicular"):
+            data.Perpendicular = True
         if hasattr(kinds, "Datum"):
             data.TerminatorType = kinds.Datum
             data.Arrowhead = getattr(heads, head, heads.FilledArrow)
@@ -354,7 +356,7 @@ def stub_side(sides, anchor, origin):
     attachment point lies right of the annotation's origin and Left otherwise."""
     if origin is None or anchor is None:
         return sides.Inferred
-    return sides.Right if float(anchor[0]) > float(origin[0]) else sides.Left
+    return sides.Right if float(anchor[0]) > float(origin[0]) + 1e-2 else sides.Left
 
 
 FOOT_MM = 8.0  # from the tip of a surface symbol to the right end of its stub

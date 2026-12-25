@@ -33,6 +33,7 @@ class EdgeRow(result.Row, total=False):
     model_length: Annotated[float, Doc("Length seen, part units: an aligned dimension's value")]
     orientation: str | None
     radius: float
+    turn: Annotated[float, Doc("How far an arc goes round, degrees")]
     partial: bool
     hidden: bool
     edge_on: bool

@@ -14,9 +14,9 @@ import math
 import random
 from collections.abc import Hashable, Mapping, Sequence
 
-from nx_mcp.domains.assembly.placing import Link, Pose, gap, middle, sense
 from nx_mcp.kit import geom
 from nx_mcp.kit import pose as kpose
+from nx_mcp.kit.placing import Link, Pose, gap, middle, sense
 
 MOST = 20  # components of one group; NX closes larger ones itself
 MET = 1e-6  # part units and radians
@@ -134,15 +134,32 @@ def _product(p: Sequence[float], q: Sequence[float]) -> float:
     return sum(a * b for a, b in zip(p, q, strict=True))
 
 
-def _groups(movable: Sequence[Hashable], links: Sequence[Link]) -> list[set]:
+def groups(movable: Sequence[Hashable], links: Sequence[Link]) -> list[set]:
     """The movable components that links tie together."""
-    groups = [{key} for key in movable]
+    out = [{key} for key in movable]
     for link in links:
-        tied = [g for g in groups if link.a in g or link.b in g]
+        tied = [g for g in out if link.a in g or link.b in g]
         if len(tied) == 2:
-            groups.remove(tied[1])
+            out.remove(tied[1])
             tied[0] |= tied[1]
-    return groups
+    return out
+
+
+def settle(poses: Mapping[Hashable, Pose], movable: Sequence[Hashable], links: Sequence[Link]):
+    """``poses`` with ``movable`` at the nearest poses that meet ``links``, or, where they
+    cannot be met, as near to that as they get (``gap`` tells). For small motions: unlike
+    ``close_loops`` it never tries another way to assemble the linkage."""
+    out = dict(poses)
+    for group in groups(movable, links):
+        mine = [k for k in links if (k.a in group or k.b in group) and k.ga and k.gb]
+        if mine:
+            out = _descend(out, [key for key in movable if key in group], mine, extent(mine))
+    return out
+
+
+def extent(links: Sequence[Link]) -> float:
+    """The size of the parts ``links`` join: what one radian moves."""
+    return max(1e-6, *(geom.norm(g.point) for k in links for g in (*k.ga, *k.gb)))
 
 
 def close_loops(poses: Mapping[Hashable, Pose], movable: Sequence[Hashable], links: Sequence[Link]):
@@ -153,11 +170,11 @@ def close_loops(poses: Mapping[Hashable, Pose], movable: Sequence[Hashable], lin
     def met(at, mine) -> bool:
         return all(max(gap(k, at[k.a], at[k.b])) <= MET for k in mine)
 
-    for group in _groups(movable, [k for k in links if k.ga and k.gb]):
+    for group in groups(movable, [k for k in links if k.ga and k.gb]):
         mine = [k for k in links if (k.a in group or k.b in group) and k.ga and k.gb]
         if not mine or len(group) > MOST or met(out, mine):
             continue
-        size = max(1e-6, *(geom.norm(g.point) for k in mine for g in (*k.ga, *k.gb)))
+        size = extent(mine)
         keys = [key for key in movable if key in group]
         rng = random.Random(1)
         for attempt in range(TRIES if len(keys) <= MOST // 2 else 2):

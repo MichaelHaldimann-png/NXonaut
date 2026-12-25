@@ -69,9 +69,9 @@ def _rest(edge: dict, round_: Sequence[dict], reach: float) -> bool:
 
 
 def _turn(edge: dict) -> float:
-    """How far an arc turns (radians); without a length at least by its chord."""
-    if edge.get("length"):
-        return edge["length"] / edge["radius"]
+    """How far an arc turns (radians); when the row does not say, at least by its chord."""
+    if edge.get("turn"):
+        return math.radians(edge["turn"])
     chord = math.dist(edge["start"], edge["end"])
     r = math.dist(edge["center"], edge["start"]) or 1.0
     return 2 * math.asin(min(1.0, chord / (2 * r)))
@@ -86,7 +86,8 @@ def _eyes(true: Sequence[dict], bores: Sequence[dict]) -> list[dict]:
                   and math.dist(e["center"], bore["center"]) <= SAME
                   and e["radius"] > EYE * bore["radius"]]  # fmt: skip
         if around:
-            eye = max(around, key=lambda e: e["radius"])
+            most = max(e["radius"] for e in around)  # its longest piece: slots split it
+            eye = max((e for e in around if e["radius"] >= most - SAME), key=_turn)
             if not any(eye["id"] == o["id"] for o in out):
                 same = {(tuple(e["start"]), tuple(e["end"])): _turn(e) for e in around
                         if abs(e["radius"] - eye["radius"]) <= SAME}  # fmt: skip

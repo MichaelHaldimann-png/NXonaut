@@ -2,7 +2,30 @@
 
 ## 1.6.0 (unreleased)
 
+**Added**
+- O-ring grooves, undercuts and T-slots in one call each. `nx_create_grooves` takes `o_ring`
+  with the ring's section (`cord`, `dynamic` for a sliding seal) and rounds the groove floor;
+  `nx_create_undercuts` finds the shoulder of a shaft or bore and cuts DIN 509 form E or F by
+  the diameter; `nx_create_t_slots` cuts one DIN 650 T-slot or a row through a body. Fully
+  constrained, every size a named expression; about 3 s a call on NX 2512. The T-slot sizes
+  were found complete in one published table only: compare them with the standard for
+  critical parts. Acceptance: `modeling/grooves_o_ring`, `modeling/undercuts`,
+  `modeling/t_slots`.
+- Mechanisms move as a whole: in `nx_run_motion_sweep` everything the assembly constraints
+  tie to a turning or sliding part follows, closed loops included, so a crank drives its
+  linkage through a full turn. Every step is watched for collisions between moving parts (with
+  the value they start at), and positions and angles come back without naming points first.
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slots,
+  chamfers and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
+  The symbols of a view are placed together, so their leaders keep apart and do not cross.
+  Acceptance: `drawing/undimensioned_sizes`.
+
 **Fixed**
+- The design rules' DIN 509 table named too large undercuts for alternating load; it now
+  also lists the width and form F's depth.
+- `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one
+  of them leaves sideways.
 - `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
   property names, the solve manager and Nastran's output requests are the ones NX takes;
   node and element counts and where the peaks sit are read back. Pressure and gravity loads
@@ -307,6 +330,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Faster fully constrained sketches: a horizontal, vertical or point-on-curve constraint that
   the drawn geometry already meets is created without a drag and solve of its own; one solve
   after all items, and every item is still checked. Live, such items cost 0.7-0.9 s each.
+- A one-call sketch asks NX for its solver status once per change instead of three times:
+  the dimension pre-check and the finish reuse the status an earlier step computed for the
+  same constraints and geometry (0.23 s each, live NX 2512).
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.

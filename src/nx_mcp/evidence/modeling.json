@@ -251,12 +251,12 @@
   },
   "nx_create_grooves": {
     "v2512": {
-      "checks": 25,
+      "checks": 13,
       "nx_build": "2512.6002",
-      "recorded": "2026-12-24T15:10:12Z",
-      "scenario": "acceptance/modeling/grooves.json",
-      "scenario_sha256": "a422c21e8fa4e904b8e32575c94dbab8db9eaf69a94c4edbab94ca986c86d918",
-      "source_sha256": "60b1267133d5161fe5a3fccb6f48ab2bca36cde581fb06e98f6b812cb3cae7e7",
+      "recorded": "2026-12-25T10:45:06Z",
+      "scenario": "acceptance/modeling/grooves_o_ring.json",
+      "scenario_sha256": "6a95533af0a23bbf072e14a2e9d9d35f4816673a717c4d573c0da93489f4b8d6",
+      "source_sha256": "b5d6b9124edd496a870b4fbd5a77e40855bfc53db8a77a64e08fd7cb194d3ea2",
       "variants": []
     }
   },
@@ -453,6 +453,17 @@
       "variants": []
     }
   },
+  "nx_create_t_slots": {
+    "v2512": {
+      "checks": 13,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T10:48:26Z",
+      "scenario": "acceptance/modeling/t_slots.json",
+      "scenario_sha256": "679d0599e4ba3f1aba65938d4117908c1f37c51693191eb27b31b9179fbda2ca",
+      "source_sha256": "f3706eb8b09c258813bb3b6514304472e8c2c076135afeb1bb72428ff1aba294",
+      "variants": []
+    }
+  },
   "nx_create_text": {
     "v2406": {
       "checks": 22,
@@ -509,6 +520,17 @@
       "scenario": "acceptance/modeling/tube_inch.json",
       "scenario_sha256": "335f50cdef975ca6934a7722df761de371e7fb217e22bfe7da99deb9b06de5d5",
       "source_sha256": "cf51ce050550526b998752905e4026e414a58562d3a1ca67a438a80decb55ab6",
+      "variants": []
+    }
+  },
+  "nx_create_undercuts": {
+    "v2512": {
+      "checks": 18,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T10:48:51Z",
+      "scenario": "acceptance/modeling/undercuts.json",
+      "scenario_sha256": "3c4d06b920e384599aabfcd4ca95464b029245c5bb303fa8588212a47bf6cd70",
+      "source_sha256": "4e9e5db4c0b934d4f31eddd8b7d102f659a395e5465b363438596f34181589b0",
       "variants": []
     }
   },
