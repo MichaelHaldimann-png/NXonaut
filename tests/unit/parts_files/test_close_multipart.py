@@ -5,12 +5,14 @@ collisions. Who may close or activate a part: tests/unit/parts_files/test_part_o
 
 from __future__ import annotations
 
+import itertools
+import time
 from types import SimpleNamespace as NS
 from typing import TypedDict
 
 import pytest
 
-from nx_mcp.core import catalogue
+from nx_mcp.core import busy, catalogue
 from nx_mcp.core.catalogue import make_spec
 from nx_mcp.core.tx import Tx
 from nx_mcp.domains.parts_files import parts as tools
@@ -144,7 +146,10 @@ def test_a_background_part_closes_keeping_marks_without_a_display_change(nx):
 # Assembly closes spare components in use
 
 
-def test_an_assembly_close_keeps_a_component_a_call_worked_in_after_its_load(nx):
+def test_an_assembly_close_keeps_a_component_a_call_worked_in_after_its_load(nx, monkeypatch):
+    # Windows' clock ticks every 16 ms: these calls can all fall into one tick
+    ticks = itertools.count(time.time(), 0.1)
+    monkeypatch.setattr(busy, "time", NS(time=lambda: next(ticks)))
     early, late = nx.new_part("mc/early.prt"), nx.new_part("mc/late.prt")  # brought in
     create(nx, "mc/asm.prt", display=True)
     asm = next(p for p in nx.session.Parts if p.Name == "asm")
