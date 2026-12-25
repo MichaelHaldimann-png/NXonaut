@@ -225,11 +225,23 @@ def _line_distance(a, b, p):
     return abs(geom.cross2(d, geom.sub(p, a))) / geom.norm(d)
 
 
+TANGENT_DRAWN = 1e-3  # a gap below this share of the radius counts as drawn tangent
+
+
 def _tangent_side(tx, sk, objs):
-    """Which of its two tangent solutions an arc is drawn nearer to, or None: for a line
-    and an arc the side of the line the centre lies on (+1/-1); for two arcs whether they
-    touch outside (+1) or one inside the other (-1). With ``"centers"``, the centres."""
+    """Which of its two tangent solutions an arc drawn tangent already sits in, or None:
+    for a line and an arc the side of the line the centre lies on (+1/-1); for two arcs
+    whether they touch outside (+1) or one inside the other (-1). With ``"centers"``, the
+    centres. Only for curves drawn tangent (live: a fillet placed right turned over); a
+    curve drawn apart may be solved to either side, as NX chooses (accepted, as before)."""
+    try:
+        gap, _tol = _residual(tx, sk, "tangent", objs)
+    except Exception:  # a pair the residual cannot measure: nothing to keep
+        return None
     a, b = objs["curves"]
+    radii = [float(c.Radius) for c in (a, b) if ksketch.curve_kind(tx, c) in ("arc", "circle")]
+    if not radii or gap > TANGENT_DRAWN * max(1.0, *radii):
+        return None
     kinds = (ksketch.curve_kind(tx, a), ksketch.curve_kind(tx, b))
     if "line" in kinds:
         line, arc = (a, b) if kinds[0] == "line" else (b, a)
@@ -258,13 +270,14 @@ def _refuse_turned_arc(tx, sk, objs, before, field) -> None:
         return
     moved = [
         {"curve": tx.ref(arc, "curve")["id"], "center_before": c,
-         "center_after": _local(tx, sk, arc, "center")}
+         "center_after": _local(tx, sk, arc, "center"), "radius": float(arc.Radius)}
         for arc, c in before["centers"]
     ]  # fmt: skip
+    most = max(moved, key=lambda m: geom.dist(m["center_before"], m["center_after"]))
     fail(
         "NX_CONSTRAINT_UNSATISFIED",
         "The tangent turned an arc over to its other tangent solution (centre "
-        f"{_fmt(moved[0]['center_before'])} -> {_fmt(moved[0]['center_after'])}); rolled back",
+        f"{_fmt(most['center_before'])} -> {_fmt(most['center_after'])}); rolled back",
         field=field,
         hint="Draw the arc already touching on the side you want (its centre where it should "
         "end up), then add the tangent; or leave the tangent out where the drawn ends "

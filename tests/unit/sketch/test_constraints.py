@@ -102,14 +102,27 @@ def test_a_tangent_that_turns_the_arc_over_is_rolled_back():
     nx = sketch_nx()
     sk = nx.sketch(active=True)
     line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
-    circle = nx.arc(sk, (0, 3, 0), 2, 0, 360)
+    circle = nx.arc(sk, (0, 2, 0), 2, 0, 360)  # drawn tangent, above the line
     nx.tangent_flip = True
     bad = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
     assert bad.error["code"] == "NX_CONSTRAINT_UNSATISFIED", bad.error
     assert "turned an arc over" in bad.error["message"] and bad.error["field"] == "/constraints/0"
     arc = bad.error["details"]["arcs"][0]
-    assert arc["center_before"][1] == pytest.approx(3) and arc["center_after"][1] < 0
+    assert arc["center_before"][1] == pytest.approx(2) and arc["center_after"][1] < 0
     assert bad.mutation_outcome == "rolled_back"
+
+
+def test_a_circle_drawn_apart_may_be_solved_to_either_side():
+    """Live NX 2512 (sketch_constraints step 4): a circle drawn 1 mm off the line is put
+    on the other side by NX; that is NX's choice for an untangent drawing, accepted."""
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    circle = nx.arc(sk, (0, 3, 0), 2, 0, 360)
+    nx.tangent_flip = True
+    ok = _constrain(nx, sk, {"type": "tangent", "curves": [nx.cref(line), nx.cref(circle)]})
+    assert ok.ok, ok
+    assert pytest.approx(-2) == circle.CenterPoint.Y
 
 
 def test_fixed_curve_uses_fully_fixed_and_point_fix_uses_the_vertex():

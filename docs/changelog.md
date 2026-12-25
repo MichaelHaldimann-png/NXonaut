@@ -24,8 +24,8 @@
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
 
 **Fixed**
-- A sketch tangent that NX solves to its other solution (an arc turned over to the other
-  side of the line, or from touching outside to inside) is rolled back with the centre it
+- A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
+  turned over to the other side of the line, or from touching outside to inside) is rolled back with the centre it
   had and the one NX moved it to. Live, a fillet centre jumped from (37.5, -21) to
   (37.5, -31) and the sketch still solved. Acceptance: `sketch/tangent_side`.
 - The design rules' DIN 509 table named too large undercuts for alternating load; it now
