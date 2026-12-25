@@ -25,6 +25,8 @@ SQUARE = 1e-6
 MAX_STEPS = 8  # bore diameters of one section
 LABEL = 14.0  # mm over a section view: its name
 CUT_LINE = 22.0  # mm outside a view: past the ends and letters of a cutting line
+LETTER_AT = (32.5, 40.5)  # mm from the cutting line to its letters, with a little air
+ARROW_LONG = 25.0
 ARROW = 40.0  # mm from the cutting line to the far side of its letters
 LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ"  # NX leaves out I, O and Q
 
@@ -99,20 +101,27 @@ def _keyway(tx, floor) -> dict[str, Any] | None:
 
 
 def _cut(ends: Sequence[Sequence[float]], axis) -> dict[str, Any]:
-    """The round end the section is cut through and the way to it from the middle."""
+    """The round end the section is cut through and the way to it from the middle;
+    ``other_cut``: the same through the other end."""
     if len(ends) != 2:
         return {}
+
+    def through(a, b):
+        way = geom.scale(axis, 1.0 if geom.dot(geom.sub(a, b), axis) > 0 else -1.0)
+        return {"center": [round(float(v), 6) for v in a], "toward": [round(v, 6) for v in way]}
+
     a, b = ends
-    way = geom.scale(axis, 1.0 if geom.dot(geom.sub(a, b), axis) > 0 else -1.0)
-    return {"center": [round(float(v), 6) for v in a], "toward": [round(v, 6) for v in way]}
+    return {**through(a, b), "other_cut": through(b, a)}
 
 
-def _rim(tx, shaft) -> dict[str, str]:
-    """A full edge of the shaft, to dimension to its far side."""
+def _rim(tx, shaft) -> dict[str, Any]:
+    """A full edge of the shaft, to dimension to its far side, and its centre."""
     for edge in shaft.GetEdges():
         with contextlib.suppress(Exception):  # an edge NX cannot evaluate
-            if facts.edge(tx, edge).get("closed"):
-                return {"rim": tx.ref(edge, "edge")["id"]}
+            found = facts.edge(tx, edge)
+            if found.get("closed"):
+                at = [round(float(v), 6) for v in found["center"]]
+                return {"rim": tx.ref(edge, "edge")["id"], "rim_at": at}
     return {}
 
 
@@ -276,6 +285,33 @@ def cut_of(
         elif (_on_sheet(row["axis"], axes) or (0, 1))[0]:  # level
             return ref, [0.0, -1.0 if first_angle else 1.0]
     return None
+
+
+def clearest(
+    row: dict, axes: Axes | None, edges: Sequence[dict], view: placing.ViewPlan, scale: float
+) -> dict:
+    """``row`` cut through the end of its keyway where the fewest extension lines of the
+    ``view`` run through the letters and arrows of the cutting line. ``edges``: its
+    nx_list_view_edges rows, with the shaft's rim among them."""
+    rim = next((e for e in edges if e["id"] == row.get("rim") and "center" in e), None)
+    if rim is None or "rim_at" not in row or "other_cut" not in row:
+        return row
+
+    def met(option: dict) -> int:
+        arrow = _on_sheet(option["toward"], axes)
+        along = _on_sheet(row["axis"], axes)
+        if arrow is None or along is None:
+            return 0
+        k = 0 if arrow[0] else 1
+        off = geom.dot(geom.sub(option["center"], row["rim_at"]), row["axis"])
+        # Both lie on the shaft's axis line on the sheet: how far the cut is from the rim.
+        cut = rim["center"][k] + view.moved[k] + off * along[k] * scale
+        ends = {round(v, 3) for n in view.lines if n.side in gaps(arrow)
+                for v in (n.low, n.high)}  # fmt: skip
+        tail = [(cut - v) * arrow[k] for v in ends]  # from the line to the arrows' far end
+        return sum(4 if LETTER_AT[0] <= v <= LETTER_AT[1] else 0 <= v <= ARROW_LONG for v in tail)
+
+    return min((row, {**row, **row["other_cut"]}), key=met)
 
 
 def gaps(arrow: Sequence[float]) -> dict[str, float]:

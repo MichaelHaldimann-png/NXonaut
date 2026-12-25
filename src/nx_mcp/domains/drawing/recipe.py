@@ -215,7 +215,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     ]  # fmt: skip
     run.skipped = {s for p in plans for s in p.skipped}
     wanted = yield from _wanted_marks(run, plans, edges)
-    todo_cuts = _cuts(run, plans, shown, scales, part_mm) if own else []
+    todo_cuts = _cuts(run, plans, shown, edges, scales, part_mm) if own else []
     if own:
         views = yield from _arrange(run, sheet, views, plans, wanted)
     size = sheet["details"]["size"]
@@ -250,7 +250,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     yield from _place_marks(run, wanted, plans, edges, size)
 
 
-def _cuts(run: Report, plans, shown, scales, part_mm: float) -> list[tuple[dict, str, list]]:
+def _cuts(run: Report, plans, shown, edges, scales, part_mm: float) -> list[tuple[dict, str, list]]:
     """``(section row, parent view, arrow)`` of the sections to draw, with the room they and
     their cutting lines need added to the ``plans``. ``shown``: the sheet axes of each view."""
     out = []
@@ -261,6 +261,11 @@ def _cuts(run: Report, plans, shown, scales, part_mm: float) -> list[tuple[dict,
             run.problem(f"{_cut_name(row)}: no section view, add one "
                         + ("across" if row["kind"] == "keyway" else "along") + " the shaft")  # fmt: skip
             continue
+        parent = next((p for p in plans if p.view == cut[0]), None)
+        if parent is not None:
+            axes, scale = shown[cut[0]], scales[cut[0]] * part_mm
+            row = cuts.clearest(row, axes, edges[cut[0]], parent, scale)
+            cut = cuts.cut_of(row, [(cut[0], axes)], first_angle) or cut
         out.append((row, *cut))
         for p in plans:
             if p.view == cut[0]:

@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from nx_mcp.domains.drawing import sections
+from nx_mcp.domains.drawing import placing, sections
 from nx_mcp.domains.drawing import view_plan as vp
 from nx_mcp.domains.drawing.sheets import SIZES
 from tests.kit import run
@@ -59,6 +59,7 @@ def test_a_keyway_is_read_with_its_sizes_and_where_to_cut_it():
     assert (row["width"], row["depth"], row["diameter"], row["count"]) == (8.0, 4.0, 30.0, 1)
     assert row["edges"] == [e.ref for e in low] and row["opens"] == [0, 0, 1]
     assert row["center"] == [42, 0, 11] and row["toward"] == [-1, 0, 0]  # out of the keyway
+    assert row["other_cut"] == {"center": [62, 0, 11], "toward": [1, 0, 0]}
 
 
 def test_square_ends_give_no_cut_and_a_pocket_off_the_axis_is_no_keyway():
@@ -162,6 +163,22 @@ def test_the_bore_section_stands_in_line_under_its_view():
     wide, high = sections.room(row, 1.0)
     x, y = sections.spot(row, [0, 0, wide, high], 1.0)
     assert x == wide / 2 and y + 30 < high - sections.LABEL and y - 30 > 10
+
+
+def test_the_cut_goes_through_the_end_whose_letters_stay_clear():
+    row = {
+        **KEYWAY,
+        "rim_at": [80, 0, 0],
+        "other_cut": {"center": [62, 0, 11], "toward": [1, 0, 0]},
+    }
+    line = lambda high: placing.Line({}, "top", 100, high, 6)  # noqa: E731
+    view = placing.ViewPlan("v:1", [100, 85, 180, 115], [line(130), line(180)])
+    rim = [{"id": "e:73", "center": [180, 100]}]
+    # Through x 42 the letters stand at 175 to 182, where the line of the 80 runs.
+    assert sections.clearest(row, FRONT, rim, view, 1.0)["center"] == [62, 0, 11]
+    view.lines = [line(125)]  # now through x 62 they stand at 122 to 129
+    assert sections.clearest(row, FRONT, rim, view, 1.0)["center"] == [42, 0, 11]
+    assert sections.clearest(row, FRONT, [], view, 1.0) is row
 
 
 def test_the_letters_of_a_cutting_line_are_kept_free():

@@ -64,6 +64,8 @@ class SectionRow(_SectionRequired, total=False):
     opens: Annotated[list[float], Doc("Way out of the keyway")]
     edges: Annotated[list[str], Doc("Both edges of its floor: dimension the width here")]
     rim: Annotated[str, Doc("Full edge of the shaft: far_side of the floor")]
+    rim_at: list[float]
+    other_cut: Annotated[dict, Doc("center and toward through the other end")]
     count: int
     length: Annotated[float, Doc("Of the keyway with its round ends, or of the part")]
     steps: Annotated[list[dict], Doc("bore: {diameter, edge, at} per cylinder")]
