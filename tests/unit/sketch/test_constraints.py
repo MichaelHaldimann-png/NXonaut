@@ -605,3 +605,23 @@ def test_a_second_tangent_on_a_slot_end_is_refused_before_nx():
     second = _constrain(nx, sk, {"type": "tangent", "curves": [top, right]})
     assert second.error["code"] == "NX_SKETCH_OVERCONSTRAINED", second
     assert second.mutation_outcome == "rolled_back" and "Update Sketch" in second.error["message"]
+
+
+def test_tangent_help_points_lie_where_the_curves_touch():
+    """NX 2512 wants CreateTangentConstraint(geom1, help1, geom2, help2): the help point is
+    the touching point, also for a circle touching inside a larger one."""
+    from types import SimpleNamespace as NS
+
+    from nx_mcp.domains.sketch import undo
+
+    nx = sketch_nx()
+    sk = nx.sketch(active=True)
+    tx = NS(nx=nx.nx, session=nx.session, part=nx.part)
+    line = nx.line(sk, (-10, 0, 0), (10, 0, 0))
+    above = nx.arc(sk, (3, 2, 0), 2, 0, 360)
+    big = nx.arc(sk, (0, 50, 0), 10, 0, 360)
+    inner = nx.arc(sk, (7, 50, 0), 3, 0, 360)
+    p = undo.tangent_help(tx, above, line).Point
+    assert pytest.approx((3, 0)) == (p.X, p.Y)
+    p = undo.tangent_help(tx, inner, big).Point
+    assert pytest.approx((10, 50)) == (p.X, p.Y)

@@ -340,7 +340,8 @@ class Sketch(BaseSketch):
     def CreateMidpointConstraint(self, a, b):
         return self._add(CT.Midpoint, a, b)
 
-    def CreateTangentConstraint(self, a, b):
+    def CreateTangentConstraint(self, a, help_a, b, help_b):  # NX 2512: a help point each
+        assert help_a.Point is not None and help_b.Point is not None
         return self._add(CT.Tangent, a, b)
 
     def CreatePointOnCurveConstraint(self, a, b, _help):

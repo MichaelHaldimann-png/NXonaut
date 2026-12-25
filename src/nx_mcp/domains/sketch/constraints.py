@@ -581,9 +581,10 @@ def _create_held(tx, sk, kind, objs, field=None):
         return
     if kind == "tangent":
         a, b = objs["curves"]
+        help_ = undo.tangent_help(tx, a, b)  # NX 2512: (geom1, help1, geom2, help2)
         with _refusal("tangent constraint", field):
             s.CreateTangentConstraint(
-                ksketch.constraint_geometry(tx, a), ksketch.constraint_geometry(tx, b)
+                ksketch.constraint_geometry(tx, a), help_, ksketch.constraint_geometry(tx, b), help_
             )
         return
     (src, which), target = objs["points"][0], objs["curves"][0]
