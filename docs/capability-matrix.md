@@ -3,13 +3,13 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `5251f5eccef0251d8099c1a1b0dc119579fa0ca0de39e69185b37a77384e20a8`.
+Canonical SHA-256 (catalogue evidence): `62f7a56816f3807244e0cda724b342f0fdfc7b510ca0926fd004646596dc9577`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 285 |
+| Native-tested | 287 |
 | Experimental | 20 |
 
 ## Catalogue tools
@@ -90,7 +90,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_fit_curve | Native-tested | freeform | model | v2406: all variants; 11 checks in acceptance/freeform/curve_fit_ellipse.json |
 | nx_create_gdt | Native-tested | drawing | model | v2406: fcf, view_datum_feature, view_datum_target, view_fcf (untested: datum_feature); 18 checks in acceptance/drawing/gdt_views_inch.json; v2512: view_datum_feature, view_fcf (untested: datum_feature, fcf, view_datum_target); 14 checks in acceptance/drawing/surface_symbols.json |
 | nx_create_general_conic | Native-tested | freeform | model | v2406: all variants; 42 checks in acceptance/freeform/curve_law.json |
-| nx_create_grooves | Native-tested | modeling | model | v2512: tested; 25 checks in acceptance/modeling/grooves.json |
+| nx_create_grooves | Native-tested | modeling | model | v2512: tested; 13 checks in acceptance/modeling/grooves_o_ring.json |
 | nx_create_hatch | Native-tested | drawing | model | v2406: tested; 61 checks in acceptance/drawing/sheet_sketch_hatch.json |
 | nx_create_helix | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/shape_checks.json |
 | nx_create_hole | Native-tested | modeling | model | v2406: all variants; 48 checks in acceptance/modeling/thread_natural_args.json |
@@ -151,6 +151,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_sweep | Native-tested | modeling | model | v2406: tested; 29 checks in acceptance/modeling/sweep.json |
 | nx_create_sweep_along_guide | Native-tested | modeling | model | v2406: tested; 9 checks in acceptance/modeling/sweep_guide.json |
 | nx_create_swept_volume | Native-tested | freeform | model | v2406: tested; 32 checks in acceptance/freeform/swept_volume.json |
+| nx_create_t_slots | Native-tested | modeling | model | v2512: tested; 13 checks in acceptance/modeling/t_slots.json |
 | nx_create_text | Native-tested | modeling | model | v2406: tested; 22 checks in acceptance/modeling/text.json |
 | nx_create_thicken | Native-tested | freeform | model | v2406: tested; 41 checks in acceptance/freeform/surface_checks.json |
 | nx_create_thread | Native-tested | modeling | model | v2406: tested; 48 checks in acceptance/modeling/thread_natural_args.json |
@@ -162,6 +163,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_trim_curve | Native-tested | freeform | model | v2406: all variants; 91 checks in acceptance/freeform/curve_edit.json |
 | nx_create_trim_sheet | Native-tested | freeform | model | v2406: tested; 31 checks in acceptance/freeform/trim_sheet.json |
 | nx_create_tube | Native-tested | modeling | model | v2406: tested; 3 checks in acceptance/modeling/tube_inch.json |
+| nx_create_undercuts | Native-tested | modeling | model | v2512: tested; 18 checks in acceptance/modeling/undercuts.json |
 | nx_create_unsew | Native-tested | modeling | model | v2406: all variants; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_untrim | Native-tested | modeling | model | v2406: tested; 37 checks in acceptance/modeling/result_checks.json |
 | nx_create_variable_offset | Native-tested | freeform | model | v2406: tested; 36 checks in acceptance/freeform/variable_offset.json |
