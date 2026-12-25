@@ -336,7 +336,9 @@ def add_leader(
     leader_builder.Leaders.Append(data)
     if head == "FilledDatum":  # a plain leader draws an ordinary arrow, whatever its head
         kinds = getattr(A.LeaderData, "LeaderType", None)
-        data.StubSize = 0.0  # its letter box straight off the surface
+        # Without it the triangle leans towards the box, wherever that stands (NX 2512).
+        if hasattr(data, "Perpendicular"):
+            data.Perpendicular = True
         if hasattr(kinds, "Datum"):
             data.TerminatorType = kinds.Datum
             data.Arrowhead = getattr(heads, head, heads.FilledArrow)

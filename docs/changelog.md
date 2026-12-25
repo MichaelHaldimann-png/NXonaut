@@ -3,10 +3,11 @@
 ## 1.6.0 (unreleased)
 
 **Added**
-- The drawing check names what the sheet leaves open from the part's own faces: bores, slot
-  ends and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
-  and the one-call drawing lists them in its report. Eyes split by slots get their diameter,
-  and leaders on one surface keep apart. Acceptance: `drawing/undimensioned_sizes`.
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slots,
+  chamfers and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
+  The symbols of a view are placed together, so their leaders keep apart and do not cross.
+  Acceptance: `drawing/undimensioned_sizes`.
 
 **Fixed**
 - `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
