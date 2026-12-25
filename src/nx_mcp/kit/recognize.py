@@ -1134,7 +1134,7 @@ def _to_world(shape, frame):
     def vec(d, *keys):
         for k in keys:
             if d.get(k) is not None:
-                d[k] = [round(v, 9) for v in _out_of(d[k], frame)]
+                d[k] = _out_of(d[k], frame)
 
     for feat in shape["features"]:
         x0, y0 = PLANES[feat["plane"]]
@@ -1149,6 +1149,8 @@ def _to_world(shape, frame):
             _shift(feat, dx, dy)
             feat["origin"] = at
         vec(feat, "origin", "x_axis", "direction", "normal")
+        feat["x_axis"] = geom.unit(geom.sub(feat["x_axis"], geom.scale(
+            feat["normal"], geom.dot(feat["x_axis"], feat["normal"]))))  # fmt: skip
         if feat.get("axis"):
             feat["axis"] = dict(feat["axis"])
             vec(feat["axis"], "origin", "direction")
@@ -1316,17 +1318,21 @@ def plan(shape, name: str | None = None) -> list[dict]:
     steps: list[dict] = []
     body = None  # placeholder of the base feature's body
     for k, feat in enumerate(shape["features"]):
+        # off the main axes NX revolves only about an axis exactly in the sketch plane
+        # (671623 live): there the numbers keep their full precision
+        tilted = feat.get("normal") is not None
+        digits = 15 if tilted else 6
         placement: dict = {
             "principal": feat["plane"],
-            "origin": [_r(v) for v in feat["origin"]],
-            "x_axis": [_r(v) for v in feat["x_axis"]],
+            "origin": [_r(v, digits) for v in feat["origin"]],
+            "x_axis": [_r(v, digits) for v in feat["x_axis"]],
         }
-        if feat.get("normal") is not None:  # turned away from the main axes: a datum plane
+        if tilted:  # a datum plane through the part, the sketch on it
             steps.append({"tool": "nx_create_datum_plane", "arguments": {
                 "method": "point_normal", "origin": placement["origin"],
-                "normal": [_r(v, 9) for v in feat["normal"]]}})  # fmt: skip
+                "normal": [_r(v, digits) for v in feat["normal"]]}})  # fmt: skip
             placement = {"on": f"${len(steps) - 1}.data.datum_plane",
-                         "x_direction": [_r(v, 9) for v in feat["x_axis"]]}  # fmt: skip
+                         "x_direction": placement["x_axis"]}  # fmt: skip
         first = len(steps)
         sk = f"${first}.data.sketch"
         curves, cons, dims = _constrain(feat, shape["tol"], first, inline=True)
@@ -1342,7 +1348,8 @@ def plan(shape, name: str | None = None) -> list[dict]:
         else:
             steps += _sketch_calls(args, sk, cons, dims)
         if feat["op"] in ("revolve", "revolve_cut"):
-            axis = {key: [_r(v) for v in feat["axis"][key]] for key in ("origin", "direction")}
+            axis = {key: [_r(v, digits) for v in feat["axis"][key]]
+                    for key in ("origin", "direction")}  # fmt: skip
             revolve: dict = {"sketch": sk, "axis": axis}
             if feat["op"] == "revolve_cut":
                 if body is None:
@@ -1351,7 +1358,7 @@ def plan(shape, name: str | None = None) -> list[dict]:
             steps.append({"tool": "nx_create_revolve", "arguments": revolve})
         else:
             extrude: dict = {"sketch": sk, "end": _r(feat["length"]),
-                             "direction": [_r(v) for v in feat["direction"]]}  # fmt: skip
+                             "direction": [_r(v, digits) for v in feat["direction"]]}  # fmt: skip
             if feat["op"] == "cut":
                 if body is None:
                     raise Unsupported("A cut before the base feature")

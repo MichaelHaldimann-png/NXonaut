@@ -161,6 +161,12 @@ def test_parts_turned_away_from_the_main_axes_sketch_on_datum_planes(name, kind)
     for i in datums:  # each sketch goes on the datum plane made just before it
         assert steps[i]["arguments"]["method"] == "point_normal"
         assert steps[i + 1]["arguments"]["placement"]["on"] == f"${i}.data.datum_plane"
+        n = geom.unit(steps[i]["arguments"]["normal"])
+        x = steps[i + 1]["arguments"]["placement"]["x_direction"]
+        assert abs(geom.dot(geom.unit(x), n)) < 1e-12
+        axis = steps[i + 2]["arguments"].get("axis")
+        if axis:  # NX revolves only about an axis exactly in the sketch plane
+            assert abs(geom.dot(geom.unit(axis["direction"]), n)) < 1e-12
 
 
 def test_a_slanted_hole_is_cut_from_a_datum_plane_across_its_axis():
