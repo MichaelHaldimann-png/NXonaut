@@ -1,0 +1,64 @@
+{
+  "format": 2,
+  "scenario": "acceptance/modeling/basic_part_helical_gear.json",
+  "scenario_sha256": "f171611ccb18bff97d38a86e8b6e7b45aabb1cc83a9ece36121cbf00e06cf284",
+  "domain": "modeling",
+  "covers": {
+    "nx_create_basic_part": [
+      "helical_gear"
+    ]
+  },
+  "nx_version": "v2512",
+  "nx_build": "2512.6002",
+  "sources": {
+    "nx_create_basic_part": "304fb4bc3f537207e35265fe9c30279b2cbff2d787ef394e3bc2b08d14992227"
+  },
+  "recorded": "2026-12-25T10:55:09Z",
+  "passed": true,
+  "checks": 7,
+  "failed_checks": 0,
+  "steps": [
+    {
+      "index": 1,
+      "call": "nx_create_part",
+      "setup": true,
+      "passed": true,
+      "checks": 0
+    },
+    {
+      "index": 2,
+      "call": "nx_create_basic_part",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    },
+    {
+      "index": 3,
+      "call": "nx_measure_bounds",
+      "setup": false,
+      "passed": true,
+      "checks": 2
+    },
+    {
+      "index": 4,
+      "call": "nx_set_expression",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 5,
+      "call": "nx_measure_mass",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    },
+    {
+      "index": 6,
+      "call": "nx_check_model",
+      "setup": false,
+      "passed": true,
+      "checks": 1
+    }
+  ]
+}

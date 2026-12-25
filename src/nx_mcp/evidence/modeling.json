@@ -1,4 +1,19 @@
 {
+  "nx_create_basic_part": {
+    "v2512": {
+      "checks": 13,
+      "nx_build": "2512.6002",
+      "recorded": "2026-12-25T10:57:46Z",
+      "scenario": "acceptance/modeling/basic_part_rack.json",
+      "scenario_sha256": "aacb0e515a57aeecf7d573f58a850fb869840f44c18a97ac68d8e7ff85ce6aac",
+      "source_sha256": "304fb4bc3f537207e35265fe9c30279b2cbff2d787ef394e3bc2b08d14992227",
+      "variants": [
+        "helical_gear",
+        "internal_gear",
+        "rack"
+      ]
+    }
+  },
   "nx_create_blend": {
     "v2406": {
       "checks": 8,

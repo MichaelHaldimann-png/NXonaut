@@ -3,14 +3,14 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `b35a7c2542b46fb630934dbe7fdb25540f81abb0e6852c262af56a5397775362`.
+Canonical SHA-256 (catalogue evidence): `626f5f28a2afe32958c3f60645945961253411c3c0cba263749960e7d6608255`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
 | Tool classification | Count |
 | --- | ---: |
-| Native-tested | 287 |
-| Experimental | 21 |
+| Native-tested | 288 |
+| Experimental | 20 |
 
 ## Catalogue tools
 
@@ -41,7 +41,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |
 | nx_create_assembly_cut | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_balloons | Native-tested | drawing | model | v2406: tested; 39 checks in acceptance/drawing/create_balloons.json |
-| nx_create_basic_part | Experimental | modeling | model | no acceptance evidence: hidden and refused in production |
+| nx_create_basic_part | Native-tested | modeling | model | v2512: helical_gear, internal_gear, rack (untested: bearing_block, bevel_gear, pulley, sprocket, spur_gear); 13 checks in acceptance/modeling/basic_part_rack.json |
 | nx_create_bearings | Native-tested | assembly | model | v2512: tested; 40 checks in acceptance/assembly/bearings.json |
 | nx_create_blend | Native-tested | modeling | model | v2406: tested; 8 checks in acceptance/modeling/tangent_chain.json |
 | nx_create_blend_corner | Native-tested | modeling | model | v2406: tested; 16 checks in acceptance/modeling/blend_corner.json |
