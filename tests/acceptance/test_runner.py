@@ -574,6 +574,32 @@ async def test_cleanup_closes_assemblies_before_their_components(tmp_path, monke
     ]
 
 
+async def test_cleanup_closes_the_fem_and_sim_made_for_the_runs_part(tmp_path, monkeypatch):
+    monkeypatch.setenv("NX_MCP_DEV", "1")
+    nx = AssemblyNX({})
+    nx.parts += [
+        nx.row(path)
+        for path in (
+            "smoke/bar.prt",
+            "fem/bar/bar_fem1.fem",
+            "fem/bar/bar_sim1.sim",
+            "fem/bracket/bracket_sim1.sim",  # the engineer's part's analysis: stays
+        )
+    ]
+    nx.renumber()
+    before = [nx.parts[0]]
+    server = create_server(nx, Workspace(tmp_path), surface="agent")
+    async with create_connected_server_and_client_session(server) as session:
+        report = await runner.close_new_parts(
+            session, before, own_dir=tmp_path / "smoke", workspace=tmp_path
+        )
+    assert not report["failed"], report["failed"]
+    assert sorted(report["closed"]) == [
+        "fem/bar/bar_fem1.fem", "fem/bar/bar_sim1.sim", "smoke/bar.prt", "smoke/top.prt"
+    ]  # fmt: skip
+    assert [p["path"] for p in nx.parts] == ["C:/eng/bracket.prt", "fem/bracket/bracket_sim1.sim"]
+
+
 async def test_cleanup_reports_why_a_part_stays_loaded(tmp_path, monkeypatch):
     monkeypatch.setenv("NX_MCP_DEV", "1")
     nx = AssemblyNX({"smoke/pin.prt": "smoke/top.prt"}, locked={"smoke/top.prt"})

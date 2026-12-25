@@ -24,6 +24,9 @@
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
 
 **Fixed**
+- `scripts/dev_python.py` runs with a FEM or SIM in front (it read the work part's bodies,
+  which a SIM has not), and the acceptance cleanup also closes the FEM and SIM that
+  `nx_run_fem_analysis` made for the run's own part, so the next scenario is not blocked.
 - The design rules' DIN 509 table named too large undercuts for alternating load; it now
   also lists the width and form F's depth.
 - `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one
