@@ -168,6 +168,48 @@ def claim(pid: int | None = None, *, folder: Path | None = None) -> str:
     raise RuntimeError(f"No free NX instance id (1-{MAX_IDS}) in {folder}")
 
 
+OWNER_FILE = "host-owner.json"
+
+
+class StateTaken(RuntimeError):
+    """Another running NX already uses this instance's state folder (:func:`hold_state`)."""
+
+
+def hold_state(root, instance: str, pid: int | None = None) -> Path:
+    """Make ``instance``'s state folder in workspace ``root`` this NX's (``pid``), or
+    StateTaken when another running NX holds it. Instance ids are unique per registry,
+    so two NX with different registries (``NX_MCP_BRIDGE_DESCRIPTOR``) but one workspace
+    could both be "1" and share refs, heartbeat, part owners and reload requests."""
+    pid = int(pid or os.getpid())
+    folder = state_dir(root, instance)
+    path = folder / OWNER_FILE
+    entry = {"pid": pid, "claimed_at": time.time(), "registry": str(registry_dir())}
+    for _attempt in range(2):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            current = _read(path)
+            theirs = (current or {}).get("pid")
+            if current is not None and theirs != pid and alive(theirs, _since(current)):
+                raise StateTaken(
+                    f"Another NX (process {theirs}, registry {current.get('registry')}) "
+                    f"already works as NX {instance} in {root}. Two NX windows with the "
+                    "same workspace must use the same registry (NX_MCP_BRIDGE_DESCRIPTOR) "
+                    "or each their own workspace (NX_MCP_WORKSPACE). NXonaut did not "
+                    "start in this NX."
+                ) from None
+            _write(path, entry)  # ours already, or an ended NX's
+            time.sleep(CLAIM_SETTLE)
+            if (_read(path) or {}).get("pid") == pid:
+                return path
+            continue  # another NX took it at the same moment: check again
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(entry, out)
+        return path
+    raise StateTaken(f"Another NX took NX {instance}'s state folder in {root} at the same moment")
+
+
 def register(instance: str, descriptor: dict, *, workspace, launch: dict | None = None,
              folder: Path | None = None) -> Path:  # fmt: skip
     """Write ``instance``'s registry file: the bridge ``descriptor`` and its workspace."""
