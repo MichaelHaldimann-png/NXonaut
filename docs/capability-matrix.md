@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `6673ae1b1202ea00ed285b0e61891a64dc4d476ce75daeb3fd16b3ac674f6015`.
+Canonical SHA-256 (catalogue evidence): `fdbcfacfb82f3139ba119960acf8a89ee99de85f2932b298dfc49dff2a5a2387`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -27,7 +27,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_capture_studio_views | Native-tested | display | view | v2512: tested; 25 checks in acceptance/display/looks.json |
 | nx_capture_view | Native-tested | display | view | v2406: tested; 65 checks in acceptance/display/natural_args.json; v2512: tested; 9 checks in acceptance/display/camera_fit_uneven.json |
 | nx_check_continuity | Native-tested | inspection | read | v2406: tested; 140 checks in acceptance/inspection/analysis.json |
-| nx_check_drawing | Native-tested | drawing | read | v2512: tested; 8 checks in acceptance/drawing/check_drawing.json |
+| nx_check_drawing | Native-tested | drawing | read | v2512: tested; 2 checks in acceptance/drawing/undimensioned_sizes.json |
 | nx_check_drawing_changes | Native-tested | drawing | read | v2406: tested; 30 checks in acceptance/drawing/drawing_compare.json |
 | nx_check_face_continuity | Native-tested | inspection | read | v2406: tested; 61 checks in acceptance/inspection/surface_quality.json |
 | nx_check_interference | Native-tested | inspection | read | v2406: tested; 52 checks in acceptance/inspection/measure_details.json |
