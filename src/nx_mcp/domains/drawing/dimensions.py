@@ -765,7 +765,7 @@ class DimensionTolerance(TypedDict, total=False):
     hole: Annotated[
         str,
         Text(4),
-        Doc("Fit hole class D E F G H JS K M N P, grade 5-11 (K M N up to 8, P up to 7), e.g. H7"),
+        Doc("Fit hole class D E F G H JS K M N P, grade 5-11 (K M N up to 8), e.g. H7"),
     ]
     shaft: Annotated[str, Text(4), Doc("Fit shaft class d e f g h js k m n p, grade 5-11, e.g. g6")]
     display: Literal["symbol", "deviations", "symbol_and_deviations", "symbol_and_limits"]
