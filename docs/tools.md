@@ -930,7 +930,7 @@ Open a drawing sheet of the work part by ref or name, or return to modeling when
 
 **Check drawing** · effect `read` · NX 2406: untested (refused in production)
 
-Check a finished sheet from the positions NX drew. Faults: texts covered by other texts, lines or the part, off the middle of their dimension line, outside the frame or in a table; views or frame marks over something; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments: apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this itself.
+Check a finished sheet from the positions NX drew. Faults: texts covered by other texts, lines or the part, off the middle of their dimension line, outside the frame or in a table; views or frame marks over something; missing: sizes no dimension gives (undimensioned: from the part's faces). fixes holds nx_edit_annotation arguments: apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this itself.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3113,7 +3113,7 @@ No arguments.
 
 **Sweep mechanism motion** · effect `read` · NX 2406: tested (all variants); 38 checks in `acceptance/motion/steering_linkage.json`
 
-Sweep a hinge, slider or driven assembly constraint through its range of motion. Per step: tracked points, angles, pair gaps; first contact and limit. Components move for the sweep only and are put back. Angles are signed, right hand about the track axis from the start pose (a driven angle constraint's value is unsigned: flip the axis to flip the sign). A gap of 0 is touching or overlapping (no depth): nx_check_interference at that pose tells them apart.
+Sweep a hinge, slider or driven assembly constraint through its range of motion. What constraints tie to the moving parts follows (linkages, crank slides; fix the frame). Per step: positions and angles, pair gaps; which parts collide, from which value; where the mechanism stops. Everything is put back. Angles are signed, right hand about the axis from the start pose. A gap of 0 is touching or overlapping.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -3127,6 +3127,7 @@ Sweep a hinge, slider or driven assembly constraint through its range of motion.
 | `track` | array[0-10] of object {component, point, axis} | optional | Points/angles to follow |
 | `pairs` | array[0-10] of object {a, b} | optional | Clearance pairs |
 | `min_clearance` | number or string | `0` | Required gap; 0: contact |
+| `collisions` | boolean | `true` | Overlaps of all moving parts |
 
 ## optimization
 

@@ -1354,7 +1354,7 @@ def _fully_constrained(tx, sk, items):
     driving = [i for i, item in enumerate(items) if not item.get("reference")]
     if not driving:
         return
-    if ksketch.status(tx, sk)["status"] != "WellConstrained":
+    if ksketch.known_status(tx, sk)["status"] != "WellConstrained":
         return
     fail(
         "NX_SKETCH_OVERCONSTRAINED",

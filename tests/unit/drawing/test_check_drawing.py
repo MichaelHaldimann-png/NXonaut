@@ -391,3 +391,16 @@ def test_a_leader_over_a_text_is_named(monkeypatch):
     boxes[int(other.Tag)] = ([5, 36, 37, 42], [20, 36, 32, 40])  # back over its own text
     faults = run(nx, "nx_check_drawing").data["faults"]
     assert [f["by"] for f in faults if f["text"] == "ground"] == [["its own line"]]
+
+
+def test_a_part_with_fillets_is_checked_with_the_rows_the_views_give(monkeypatch):
+    from tests.unit.drawing.test_worth import forged
+
+    nx, _view, edges, *_ = sheet_nx()
+    rows = [{k: v for k, v in row.items() if k != "id"} for row in forged(extra=1)]  # as read
+    monkeypatch.setattr(check_drawing, "shown_edges",
+                        lambda *a, **k: [(edges[0], dict(row)) for row in rows])  # fmt: skip
+    checked = run(nx, "nx_check_drawing")
+    assert checked.ok, checked
+    sizes = {(m["kind"], m["size"]) for m in checked.data["missing"]}
+    assert ("diameter", 20) in sizes and ("radius", 25.739) not in sizes

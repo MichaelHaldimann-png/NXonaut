@@ -17,7 +17,7 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
-from nx_mcp.domains.drawing import legible, placing
+from nx_mcp.domains.drawing import legible, placing, undrawn, worth
 from nx_mcp.domains.drawing.common import (
     LEADER_STUB_MM,
     SheetArg,
@@ -28,9 +28,9 @@ from nx_mcp.domains.drawing.common import (
 )
 from nx_mcp.domains.drawing.dimensions import _rebind_view
 from nx_mcp.domains.drawing.legible import Label, Page, Span
-from nx_mcp.domains.drawing.view_edges import shown_edges
+from nx_mcp.domains.drawing.view_edges import _threaded, shown_edges
 from nx_mcp.domains.drawing.views import orientation_of
-from nx_mcp.kit import drawing, result
+from nx_mcp.kit import drawing, parts, result
 
 MAX_ROWS = 40
 BORDER_MM = 7.0  # a view's border stands out of what the view shows
@@ -62,12 +62,24 @@ class MissingSize(TypedDict, total=False):
     edge: str
 
 
+class OpenSize(TypedDict):
+    kind: Annotated[
+        Literal["diameter", "radius", "slot", "chamfer", "step"],
+        Doc("slot: its width; chamfer: 45 degrees; step: a plane's distance to the next one"),
+    ]
+    size: float
+    faces: int
+
+
 class CheckDrawingData(TypedDict, total=False):
     sheet: result.Row
     texts: Annotated[int, Doc("Dimensions and notes looked at")]
     faults: list[Fault]
     fixes: Annotated[list[Move], Doc("nx_edit_annotation arguments, in this order")]
     missing: Annotated[list[MissingSize], Doc("Sizes no dimension gives")]
+    undimensioned: Annotated[
+        list[OpenSize], Doc("Bores, slots, chamfers and plane faces of the part no dimension gives")
+    ]
     unread: Annotated[int, Doc("Dimensions whose text NX does not locate")]
 
 
@@ -195,6 +207,7 @@ class Sheet:
         self.tight: list[Label] = []
         self.tables: list[tuple[Any, list[float]]] = []
         self.dimensions: list[tuple[Any, float, list[tuple[Any, dict]]]] = []
+        self.called: list[float] = []  # sizes a hole callout gives
         self._read()
 
     def _frame(self) -> list[float]:
@@ -437,7 +450,14 @@ class Sheet:
                  if type(d).__name__ == "HoleDimension" for _e, r in rows]  # fmt: skip
         sizes: dict[tuple[str, float], list[tuple[int, Any, dict]]] = {}
         for tag, rows in self.flat.items():
+            # What a shape with fillets and drafts needs no size for, as when it was drawn.
+            left = worth.choose(
+                [{"id": str(i), **r} for i, (_e, r) in enumerate(rows)],
+                drawing.borders(self.tx, self.views[tag]),
+            ).left
             for edge, row in rows:
+                if worth.size_of(row) in left or undrawn.breaks(self.tx, edge, row):
+                    continue
                 if "diameter" in row:
                     sizes.setdefault(("diameter", round(row["diameter"], 3)), []).append(
                         (tag, edge, row))  # fmt: skip
@@ -453,11 +473,22 @@ class Sheet:
             if any(math.dist(r["center"], c) <= SAME for _t, _e, r in found for c in named) or (
                 callouts and found[0][2].get("threaded")
             ):
+                self.called.append(size)
                 continue  # a callout gives it: thread, counterbore
             tag, edge, _row = found[0]
             out.append({"kind": kind, "size": size, "view": self._view(tag),
                         "edge": self.tx.ref(edge, "edge")["id"]})  # fmt: skip
         return out + self._overall(given + [m["size"] for m in out])
+
+    def undimensioned(self) -> list[dict]:
+        """Bores, slot ends and planes of the part without a size; call after missing()."""
+        if not self.flat or parts.components(self.tx.part):
+            return []
+        given = [value for _d, value, _rows in self.dimensions] + self.called
+        with contextlib.suppress(Exception):  # NX does not list the faces
+            faces = undrawn.read(self.tx, _threaded(self.tx) if self.called else ())
+            return undrawn.open_sizes(self.tx, faces, given)
+        return []
 
     def _view(self, tag: int) -> str:
         return self.tx.ref(self.views[tag], "drawing_view")["id"]
@@ -508,7 +539,7 @@ def nx_check_drawing(
 ) -> CheckDrawingData:
     """Check a finished sheet from the positions NX drew. Faults: texts covered by other
     texts, lines or the part, off the middle of their dimension line, outside the frame or
-    in a table; views or frame marks over something; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments:
+    in a table; views or frame marks over something; missing: sizes no dimension gives (undimensioned: from the part's faces). fixes holds nx_edit_annotation arguments:
     apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this
     itself."""
     target = sheet_of(tx, sheet) if sheet is not None else open_or_only_sheet(tx)
@@ -529,6 +560,9 @@ def nx_check_drawing(
         ],
         "missing": found.missing()[:MAX_ROWS],  # type: ignore[typeddict-item]
     }
+    open_ = found.undimensioned()
+    if open_:
+        out["undimensioned"] = open_[:MAX_ROWS]  # type: ignore[typeddict-item]
     if found.unread:
         out["unread"] = found.unread
     return out

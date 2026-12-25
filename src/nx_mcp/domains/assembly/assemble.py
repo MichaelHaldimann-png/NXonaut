@@ -40,12 +40,24 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import QUANTITY_MAX, Doc, Items, PathTo, Text, forbid_extra
-from nx_mcp.domains.assembly import closing, common, components, constraints, placing, structure
-from nx_mcp.domains.assembly.placing import Geo, Link
+from nx_mcp.domains.assembly import common, components, constraints, structure
 from nx_mcp.kit import bodies as kbodies
-from nx_mcp.kit import builders, expr, facts, geom, model, parts, readback, select
+from nx_mcp.kit import (
+    builders,
+    closing,
+    expr,
+    facts,
+    geom,
+    linkage,
+    model,
+    parts,
+    placing,
+    readback,
+    select,
+)
 from nx_mcp.kit import pose as kpose
 from nx_mcp.kit import units as kit_units
+from nx_mcp.kit.placing import Geo, Link
 
 MAX_COMPONENTS = 200
 MAX_CONSTRAINTS = 500
@@ -176,15 +188,6 @@ class _Source:
         return self._circles
 
 
-def _local(pose, kind, point, direction) -> Geo:
-    t, r = kpose.inverse(pose)
-    return Geo(
-        kind,
-        tuple(geom.add(geom.matvec(r, point), t)),
-        tuple(geom.matvec(r, direction)),
-    )
-
-
 def _box(tx, obj) -> list[float]:
     with native():
         return [float(v) for v in tx.uf.ModlGeneral.AskBoundingBox(obj.Tag)]
@@ -307,7 +310,7 @@ def _choose(tx, source: _Source, pick: _Pick, circles: bool) -> tuple[Any, Geo]:
     if not all(_one_place(kind, first, row) for row in tied):
         texts = []
         for row in tied:
-            at = _local(source.pose, kind, row[1], row[2]).point
+            at = linkage.local(source.pose, kind, row[1], row[2]).point
             name = f"d{round(row[3], 4):g}" if row[3] else pick.way
             texts.append(f"{name}@" + ",".join(f"{round(v, 3) + 0.0:g}" for v in at))
         fail("NX_AMBIGUOUS_REFERENCE", f"{pick.text}: several places fit",
@@ -315,7 +318,7 @@ def _choose(tx, source: _Source, pick: _Pick, circles: bool) -> tuple[Any, Geo]:
              details={"candidates": list(dict.fromkeys(texts))[:20]})  # fmt: skip
     if len(tied) > 1 and kind != "circle":  # one plane or axis in several faces: the largest
         first = max(tied, key=lambda row: _size(tx, row[0]))
-    return first[0], _local(source.pose, kind, first[1], first[2])
+    return first[0], linkage.local(source.pose, kind, first[1], first[2])
 
 
 def _size(tx, obj) -> float:
@@ -334,20 +337,7 @@ def _one_place(kind, a, b) -> bool:
 def _given(tx, component, ref, field_, type) -> tuple[Any, Geo]:
     """A face or edge given by id."""
     obj = constraints._geometry(tx, ref, component, field_, type)
-    pose = structure.pose(component)
-    if tx.kind_of(obj) == "edge":
-        row = facts.edge(tx, obj)
-        if row["kind"] == "arc" and row["normal"] is not None:
-            return obj, _local(pose, "circle", row["center"], geom.unit(row["normal"]))
-        if row["kind"] == "line":
-            return obj, _local(pose, "axis", row["start"],
-                               geom.unit(geom.sub(row["end"], row["start"])))  # fmt: skip
-        return obj, _local(pose, "other", row["start"], [0.0, 0.0, 1.0])
-    code, point, direction = select.face_data(tx, obj)
-    kinds = {select.FACE_PLANE: "plane", select.FACE_CYLINDER: "axis", select.FACE_CONE: "axis"}
-    if code not in kinds:
-        return obj, _local(pose, "other", point, [0.0, 0.0, 1.0])
-    return obj, _local(pose, kinds[code], point, geom.unit(direction))
+    return obj, linkage.read(tx, obj, structure.pose(component))
 
 
 # ---------------------------------------------------------------------------

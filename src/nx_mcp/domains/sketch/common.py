@@ -366,10 +366,11 @@ def status_row(tx, sk, state, *, dof: bool = True) -> tuple[Status, dict | None]
     return row, found
 
 
-def status(tx, sk, *, dof: bool = True) -> Status:
+def status(tx, sk, *, dof: bool = True, reuse: bool = False) -> Status:
     """``{"state", "fully_constrained", "dof", "free_curves"}`` for the whole sketch;
     ``dof=False`` skips the DOF analysis (``dof`` None)."""
-    return status_row(tx, sk, ksketch.status(tx, sk), dof=dof)[0]
+    state = ksketch.known_status(tx, sk) if reuse else ksketch.status(tx, sk)
+    return status_row(tx, sk, state, dof=dof)[0]
 
 
 def explicit_conflicts(tx, sk) -> list[dict]:

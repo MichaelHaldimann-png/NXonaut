@@ -1,0 +1,74 @@
+{
+ "covers": {
+  "nx_check_drawing": []
+ },
+ "fixture": null,
+ "part": "new",
+ "steps": [
+  {
+   "call": "nx_create_part",
+   "setup": true,
+   "args": {
+    "path": "$part",
+    "units": "mm"
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "save": "b",
+   "args": {
+    "shape": "block",
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "length": 100,
+    "width": 60,
+    "height": 30
+   }
+  },
+  {
+   "call": "nx_create_primitive",
+   "setup": true,
+   "args": {
+    "shape": "block",
+    "origin": [
+     27,
+     17,
+     0
+    ],
+    "length": 40,
+    "width": 22,
+    "height": 8,
+    "combine": {
+     "operation": "subtract",
+     "targets": [
+      "$b.data.bodies.0.id"
+     ]
+    }
+   }
+  },
+  {
+   "call": "nx_create_part_drawing",
+   "intent": "Acceptance: a pocket no view shows is named, not passed over",
+   "args": {},
+   "expect": {
+    "mutation_outcome": "committed"
+   }
+  },
+  {
+   "call": "nx_check_drawing",
+   "args": {},
+   "expect": {
+    "data.undimensioned": {
+     "contains": {
+      "kind": "step",
+      "size": 8
+     }
+    }
+   }
+  }
+ ]
+}
