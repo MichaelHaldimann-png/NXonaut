@@ -59,7 +59,12 @@ NXOpen seam (NX 2512 Python stubs and NX's own CAE samples; confirmed on live NX
   relative), ``PostviewSetLegend(view, True, PostLegend.Detailed)``, isometric fit at
   0.72 of the scale centred on the body, ``ImageExportBuilder`` with
   ``SetCustomBackgroundColor`` (the property does not exist on 2512), then
-  ``PostviewDelete``. A failed picture is a note; the numbers stand.
+  ``PostviewDelete``. A failed picture is a note; the numbers stand. NX marks the
+  maximum (``PostviewSetMarker(view, True, Post.Marker.MaximumOnly)``).
+- Picture ``<sim>_setup.png`` (before the solve): NX's own symbols for the supports and
+  loads, each named with its value (``F1 200 N``): ``SimBC.GetDisplay()`` with
+  ``GraphicSymbolDisplayFlag``, ``NameDisplayFlag``, ``ShadeGraphicSymbol``, then
+  ``UpdateDisplay`` (unproven live: a failure is a note).
 """
 
 from __future__ import annotations
@@ -109,6 +114,7 @@ PICTURE = (1920, 1080)  # px of the stress picture
 DEFORMATION = 10.0  # % of the model size the picture's deformation is drawn at
 FRAME = 0.72  # of the fitted view scale: room for NX's result header and legend
 SHIFT = (-0.09, 0.04)  # view origin from the body's centre, in body sizes (view x, y)
+SYMBOL = {"force": "F", "pressure": "p", "gravity": "G"}  # name prefixes in the pictures
 READY = frozenset({"fixed", "pinned", "force"})  # names NX 2512 takes (module notes)
 # Property names: the candidates first, then any listed property whose name holds a key
 # word (``BasePropertyTable.GetPropertyCount`` / ``GetPropertyNameByIndex``).
@@ -169,6 +175,7 @@ class FemData(TypedDict):
     safety_factor: float | None
     conditions: list[Condition]
     picture: str | None
+    setup_picture: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -511,7 +518,25 @@ def _condition(tx, sim, simulation, occurrence, kind, label, cae_faces, magnitud
         with contextlib.suppress(Exception):
             builder.Destroy()
     readback.expect(made is not None, "condition", f"NX made no {kind}")
-    return descriptor
+    return descriptor, made
+
+
+def label(kind: str, i: int, magnitude: float | None = None) -> str:
+    """The name NX shows beside a condition's symbol: ``F1 200 N``, ``Fixed 1``."""
+    if kind in ("fixed", "pinned"):
+        return f"{kind.capitalize()} {i}"
+    unit = {"force": "N", "pressure": "MPa", "gravity": "g"}[kind]
+    return f"{SYMBOL[kind]}{i} {magnitude:g} {unit}"
+
+
+def _show(condition) -> None:
+    """NX's symbol for a condition, shaded and named (each flag best effort)."""
+    with contextlib.suppress(Exception):
+        display = condition.GetDisplay()
+        for flag in ("GraphicSymbolDisplayFlag", "NameDisplayFlag", "ShadeGraphicSymbol"):
+            with contextlib.suppress(Exception):
+                setattr(display, flag, True)
+        display.UpdateDisplay()
 
 
 def _solve(tx, solution) -> None:
@@ -598,22 +623,36 @@ def _picture(tx, sim, result, png: Path, box) -> None:
             post.PostviewSetDeformed(view, True)
         with contextlib.suppress(Exception):
             post.PostviewSetLegend(view, True, cae.PostLegend.Detailed)
+        with contextlib.suppress(Exception):
+            post.PostviewSetMarker(view, True, cae.Post.Marker.MaximumOnly)
         post.PostviewUpdate(view)
         _frame(tx, sim, box)
-        builder = sim.Views.CreateImageExportBuilder()
-        try:
-            builder.FileName = str(png)
-            builder.FileFormat = builder.FileFormats.Png
-            builder.DeviceWidth, builder.DeviceHeight = PICTURE
-            builder.BackgroundOption = builder.BackgroundOptions.CustomColor
-            builder.SetCustomBackgroundColor([1.0, 1.0, 1.0])
-            builder.Commit()
-        finally:
-            with contextlib.suppress(Exception):
-                builder.Destroy()
+        _export(sim, png)
     finally:
         with contextlib.suppress(Exception):
             post.PostviewDelete(view)
+
+
+def _setup_picture(tx, sim, conditions, png: Path, box) -> None:
+    """A PNG of the body with NX's support and load symbols, each named with its value."""
+    for condition in conditions:
+        _show(condition)
+    _frame(tx, sim, box)
+    _export(sim, png)
+
+
+def _export(sim, png: Path) -> None:
+    builder = sim.Views.CreateImageExportBuilder()
+    try:
+        builder.FileName = str(png)
+        builder.FileFormat = builder.FileFormats.Png
+        builder.DeviceWidth, builder.DeviceHeight = PICTURE
+        builder.BackgroundOption = builder.BackgroundOptions.CustomColor
+        builder.SetCustomBackgroundColor([1.0, 1.0, 1.0])
+        builder.Commit()
+    finally:
+        with contextlib.suppress(Exception):
+            builder.Destroy()
 
 
 def _frame(tx, sim, box) -> None:
@@ -636,6 +675,17 @@ def _frame(tx, sim, box) -> None:
         view.SetOrigin(
             nx.Point3d(*(c + a * dx + b * dy for c, a, b in zip(centre, x, y, strict=True)))
         )
+
+
+def _snapshot(tx, what: str, draw, png: Path) -> Path | None:
+    """``draw(png)``; a failure is a note, the numbers stand without the picture."""
+    try:
+        with native(default="NX_CAPTURE_FAILED"):
+            draw(png)
+        return png if png.is_file() else None
+    except Exception as error:  # noqa: BLE001
+        tx.warn("NX_NOTE", f"No {what} picture: {error}")
+        return None
 
 
 def _unload(tx, part) -> None:
@@ -689,12 +739,12 @@ def nx_run_fem_analysis(
     supports: Annotated[list[Support], Items(1, 20)],
     loads: Annotated[list[Load], Items(1, 20)],
     body: BodyRef | None = None,
-    element_size: Annotated[Length, Doc("Default: NX auto size")] | None = None,
+    element_size: Annotated[Length, Doc("Default: auto")] | None = None,
     path: Annotated[str, PathTo("new", ".sim"), Doc("Default fem/<part>/")] | None = None,
 ) -> FemData:
     """Linear static FEM of one solid body with Simcenter NX Nastran (SOL 101), meshed and solved.
-    Makes FEM and SIM files, applies supports and loads, solves; returns max von Mises
-    (MPa), max displacement, safety factor vs yield and a stress PNG. The body needs a material
+    Makes FEM+SIM files, applies supports and loads, solves; returns max von Mises
+    (MPa), max displacement, safety factor vs yield, PNGs of loads and stress. The body needs a material
     (nx_set_material); its part is not changed. NX is blocked while Nastran runs."""
     with tx.checks():
         master = tx.part
@@ -777,20 +827,26 @@ def nx_run_fem_analysis(
             requests.PropertyTable.SetIntegerPropertyValue(STRESS_LOCATION, CORNER)
             solution.PropertyTable.SetNamedPropertyTablePropertyValue("Output Requests", requests)
             occurrence = simulation.Femodel
+        shown = []  # the SimBCs, for the setup picture
         for i, (support, faces) in enumerate(zip(supports, held, strict=True)):
-            label = f"{support['kind'].capitalize()}({i + 1})"
             with native():
-                name = _condition(tx, sim, simulation, occurrence, support["kind"], label,
-                                  mapped(faces, f"/supports/{i}/faces"), 0.0, None)  # fmt: skip
+                name, bc = _condition(tx, sim, simulation, occurrence, support["kind"],
+                                      label(support["kind"], i + 1),
+                                      mapped(faces, f"/supports/{i}/faces"), 0.0, None)  # fmt: skip
+            shown.append(bc)
             descriptors.append({"kind": support["kind"], "faces": len(faces), "descriptor": name})
         for i, (load, faces, vector) in enumerate(zip(loads, pushed, vectors, strict=True)):
-            label = f"{load['kind'].capitalize()}({i + 1})"
             cae_faces = mapped(faces, f"/loads/{i}/faces") if faces else []
+            magnitude = float(load["magnitude"])
             with native():
-                name = _condition(tx, sim, simulation, occurrence, load["kind"], label,
-                                  cae_faces, float(load["magnitude"]), vector)  # fmt: skip
+                name, bc = _condition(tx, sim, simulation, occurrence, load["kind"],
+                                      label(load["kind"], i + 1, magnitude),
+                                      cae_faces, magnitude, vector)  # fmt: skip
+            shown.append(bc)
             descriptors.append({"kind": load["kind"], "faces": len(faces), "descriptor": name})
         tx.checkpoint(3, STEPS)
+        setup = _snapshot(tx, "setup", lambda png: _setup_picture(tx, sim, shown, png, box),
+                          sim_path.with_name(sim_path.stem + "_setup.png"))  # fmt: skip
         with native():
             _solve(tx, solution)
         tx.checkpoint(4, STEPS)
@@ -804,14 +860,8 @@ def nx_run_fem_analysis(
             fail("NX_INCOMPLETE_RESULT", "Nastran wrote no stress or displacement result",
                  hint="Open the SIM in NX and check the solution's output requests")  # fmt: skip
         _save(tx, sim)
-        png = sim_path.with_name(sim_path.stem + "_stress.png")
-        picture = None
-        try:
-            with native(default="NX_CAPTURE_FAILED"):
-                _picture(tx, sim, result, png, box)
-            picture = png if png.is_file() else None
-        except Exception as error:  # noqa: BLE001 - the numbers stand without the picture
-            tx.warn("NX_NOTE", f"No stress picture: {error}")
+        picture = _snapshot(tx, "stress", lambda png: _picture(tx, sim, result, png, box),
+                            sim_path.with_name(sim_path.stem + "_stress.png"))  # fmt: skip
     except BaseException:
         if display is not None:
             with contextlib.suppress(Exception):
@@ -848,6 +898,7 @@ def nx_run_fem_analysis(
         "safety_factor": _factor(yielding, stress),
         "conditions": descriptors,
         "picture": None if picture is None else _relative(picture, root),
+        "setup_picture": None if setup is None else _relative(setup, root),
     }
 
 

@@ -64,9 +64,16 @@ def test_fem_makes_files_meshes_solves_and_reports_peaks():
     assert Path(fem.FullPath).is_file() and Path(sim.FullPath).is_file()  # both saved
     assert nx.session.Parts.Display is not sim  # the tab active before is back
     assert data["picture"] == data["sim"].replace(".sim", "_stress.png")
-    (shot,) = nx.pictures
+    assert data["setup_picture"] == data["sim"].replace(".sim", "_setup.png")
+    setup, shot = nx.pictures  # the loads before the solve, the stresses after it
+    assert setup.FileName.endswith("_setup.png") and shot.FileName.endswith("_stress.png")
     assert (shot.DeviceWidth, shot.DeviceHeight) == (1920, 1080) and shot.background == [1.0] * 3
+    assert [bc.label for bc in sim.bcs] == ["Fixed 1", "F1 500 N"]  # names NX shows
+    for bc in sim.bcs:
+        shown = bc.made.display
+        assert shown.updated and shown.NameDisplayFlag and shown.GraphicSymbolDisplayFlag
     (view,) = nx.postviews
+    assert view.marker == "max"
     assert not getattr(view.params.type, "centre", False) and view.params.component == "VonMises"
     assert view.deformed and view.deformation.Scale == 10.0 and view.legend == "detailed"
     assert view.deleted and sim.view.oriented == ("iso", "fit") and sim.view.scale == 1.44
@@ -181,5 +188,6 @@ def test_fem_without_a_picture_still_reports_the_numbers():
     nx.picture_fails = True
     *_rest, ok = _call(nx)
     assert ok.ok, ok
-    assert ok.data["picture"] is None and ok.data["max_stress"] == 123.0
+    assert ok.data["picture"] is None and ok.data["setup_picture"] is None
+    assert ok.data["max_stress"] == 123.0
     assert any("picture" in w["message"] for w in ok.warnings), ok.warnings

@@ -145,7 +145,12 @@ def _sim(nx, part):
 
             def commit():
                 part.bcs.append(builder)
-                return Object(label)
+                made = Object(label)
+                made.display = NS(updated=False)
+                made.display.UpdateDisplay = lambda: setattr(made.display, "updated", True)
+                made.GetDisplay = lambda: made.display
+                builder.made = made
+                return made
 
             builder.CommitAddBc = commit
             return builder
@@ -280,6 +285,7 @@ def fem_nx():
             DeformationScale=NS(Model=0, Absolute=1),
         ),
         PostLegend=NS(Detailed="detailed"),
+        Post=NS(Marker=NS(MaximumOnly="max")),
     )
     nx.nx.SmartObject.UpdateOption.AfterModeling = 2
 
@@ -334,6 +340,7 @@ def fem_nx():
         PostviewSetDeformation=lambda i, d: setattr(view_of(i), "deformation", d),
         PostviewSetDeformed=lambda i, on: setattr(view_of(i), "deformed", on),
         PostviewSetLegend=lambda i, show, kind: setattr(view_of(i), "legend", kind),
+        PostviewSetMarker=lambda i, show, kind: setattr(view_of(i), "marker", kind),
         PostviewUpdate=lambda i: None,
         PostviewDelete=lambda i: setattr(view_of(i), "deleted", True),
     )

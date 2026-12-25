@@ -14,6 +14,8 @@
   Acceptance: `drawing/undimensioned_sizes`.
 - `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
   colours on the deformed body with NX's legend, isometric, white background (`picture`).
+  NX marks the maximum, and a second picture (`<sim>_setup.png`, `setup_picture`) shows the
+  supports and loads with NX's own symbols, each named with its value (`F1 200 N`, `Fixed 1`).
 
 **Fixed**
 - `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one
