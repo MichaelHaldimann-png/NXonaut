@@ -154,7 +154,7 @@ def held_by_other_nx():
             sys.path.insert(0, str(SRC))
         from nx_mcp import instances
 
-        return bool(instances.alive(pid, owner.get("claimed_at")))
+        return bool(instances.alive(pid, instances._since(owner)))  # as hold_state checks
     except Exception:
         return False
 
