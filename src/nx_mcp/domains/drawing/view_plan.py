@@ -6,7 +6,7 @@ Heuristics (ISO 128-30, ISO 5455 scales, first-angle placement by NX):
 - The front view is the principal view with the largest projected area; ties keep the
   longest extent horizontal (front: x across, z up; top: x across, y up; right: y across).
 - ``turned``: two extents within 3 % and the third at least 1.5 times as long, a shaft or
-  pin. One front view with the axis horizontal, sections or details for grooves.
+  pin. One front view with the axis horizontal (an upright one is turned), sections or details for grooves.
 - ``flat``: the smallest extent under 15 % of the largest, a plate or sheet part. The view
   onto the plate plus one projected view for the thickness.
 - ``prismatic``: front plus the top and the side view.
@@ -25,6 +25,7 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
+from nx_mcp.domains.drawing import sections
 from nx_mcp.domains.drawing.sheets import SIZES
 from nx_mcp.kit import bodies as kbodies
 from nx_mcp.kit import measure
@@ -39,16 +40,43 @@ AXES = {"front": (0, 2), "top": (0, 1), "right": (1, 2)}
 Sheet = Literal["a4", "a3", "a2", "a1", "a0"]
 
 
-class ViewRow(TypedDict):
+class _ViewRowRequired(TypedDict):
     orientation: str
     role: str
     size: list[float]
+
+
+class ViewRow(_ViewRowRequired, total=False):
+    turn: Annotated[float, Doc("Degrees: lays an upright shaft on its side")]
+
+
+class _SectionRequired(TypedDict):
+    kind: Literal["keyway", "bore"]
+    diameter: Annotated[float, Doc("Of the shaft")]
+    axis: list[float]
+
+
+class SectionRow(_SectionRequired, total=False):
+    center: Annotated[list[float], Doc("Cut here (nx_create_drawing_view center)")]
+    toward: Annotated[list[float], Doc("keyway: model direction of the section arrows")]
+    width: float
+    depth: float
+    opens: Annotated[list[float], Doc("Way out of the keyway")]
+    edges: Annotated[list[str], Doc("Both edges of its floor: dimension the width here")]
+    rim: Annotated[str, Doc("Full edge of the shaft: far_side of the floor")]
+    rim_at: list[float]
+    other_cut: Annotated[dict, Doc("center and toward through the other end")]
+    count: int
+    length: Annotated[float, Doc("Of the keyway with its round ends, or of the part")]
+    steps: Annotated[list[dict], Doc("bore: {diameter, edge, at} per cylinder")]
+    lengths: Annotated[list[dict], Doc("bore: {first, second, from, to} to dimension")]
 
 
 class PlanData(TypedDict):
     shape: str
     extents: list[float]  # mm, x y z
     views: list[ViewRow]
+    sections: Annotated[list[SectionRow], Doc("Section views it needs, part units")]
     sheet: str
     scale: str
     scale_value: float
@@ -82,8 +110,9 @@ def views_of(ext, shape) -> list[ViewRow]:
     h, v = AXES[front]
     rows: list[ViewRow] = [{"orientation": front, "role": "base", "size": [ext[h], ext[v]]}]
     depth = ({0, 1, 2} - {h, v}).pop()
-    if shape == "turned":
-        pass  # sections and details per feature, chosen while dimensioning
+    if shape == "turned":  # sections and details per feature, chosen while dimensioning
+        if v == max(range(3), key=lambda i: ext[i]):  # upright: a shaft is drawn lying
+            rows[0]["size"], rows[0]["turn"] = [ext[v], ext[h]], -90.0
     else:
         # The view below or above the front shows its width and the depth; the side
         # view its depth and height (the projected views NX places by projection angle).
@@ -95,9 +124,15 @@ def views_of(ext, shape) -> list[ViewRow]:
     return rows
 
 
-def _needed(rows, scale) -> tuple[float, float]:
+def no_more(_scale: float) -> list[tuple[float, float]]:
+    """No section views."""
+    return []
+
+
+def _needed(rows, scale, extra=no_more) -> tuple[float, float]:
     """Sheet room (mm) the views take at ``scale``: the front, the view below it (rows[1])
-    and the side view right of it (rows[2]), with gaps around each."""
+    and the side view right of it (rows[2]), with gaps around each; under them the ``extra``
+    ones side by side."""
     front = rows[0]["size"]
     width = front[0] * scale + 2 * GAP_MM
     height = front[1] * scale + 2 * GAP_MM
@@ -105,27 +140,31 @@ def _needed(rows, scale) -> tuple[float, float]:
         height += rows[1]["size"][1] * scale + GAP_MM
     if len(rows) > 2:
         width += rows[2]["size"][0] * scale + GAP_MM
+    more = extra(scale)
+    if more:
+        width = max(width, sum(w for w, _h in more))
+        height += max(h for _w, h in more)
     return width, height
 
 
-def fits(rows, scale, sheet) -> bool:
+def fits(rows, scale, sheet, extra=no_more) -> bool:
     w, h = SIZES[sheet]
     room_w, room_h = w - BORDER_MM[0] - BORDER_MM[1], h - 2 * BORDER_MM[1]
-    need_w, need_h = _needed(rows, scale)
+    need_w, need_h = _needed(rows, scale, extra)
     # The title block takes the bottom right corner: views keep above it or left of it.
     return need_w <= room_w and (need_h + TITLE_BLOCK_MM[1] <= room_h
                                  or need_w + TITLE_BLOCK_MM[0] <= room_w and need_h <= room_h)  # fmt: skip
 
 
-def best_scale(rows, sheet) -> float | None:
-    return next((s for s in SCALES if fits(rows, s, sheet)), None)
+def best_scale(rows, sheet, extra=no_more) -> float | None:
+    return next((s for s in SCALES if fits(rows, s, sheet, extra)), None)
 
 
-def choose(rows, sheet=None) -> tuple[str, float, list[dict]]:
+def choose(rows, sheet=None, extra=no_more) -> tuple[str, float, list[dict]]:
     order = ("a4", "a3", "a2", "a1", "a0")
     options: list[dict[str, Any]] = []
     for name in order if sheet is None else (sheet,):
-        scale = best_scale(rows, name)
+        scale = best_scale(rows, name, extra)
         if scale is not None:
             options.append({"sheet": name.upper(), "scale": _ratio(scale), "scale_value": scale})
     if not options:
@@ -170,7 +209,8 @@ def nx_get_drawing_plan(
 ) -> PlanData:
     """Suggest the views, sheet size and ISO 5455 scale for drawing the work part. From the
     extents of its solids: front = largest projected area; turned parts one view, flat parts
-    two, prismatic three, plus a shaded isometric. Reads only."""
+    two, prismatic three, plus a shaded isometric. sections: keyways and stepped
+    or blind bores to cut through. Reads only."""
     solids = [b for b in kbodies.scope(tx) if getattr(b, "IsSolidBody", True)]
     if not solids:
         fail("NX_NOT_FOUND", "The work part has no solid body to draw", hint="Model a body first")
@@ -179,7 +219,8 @@ def nx_get_drawing_plan(
     ext = [max(0.0, (b - a) * mm) for a, b in zip(low, high, strict=True)]
     shape = shape_of(ext)
     rows = views_of(ext, shape)
-    name, scale, others = choose(rows, sheet)
+    cuts = sections.read(tx, shape == "turned")
+    name, scale, others = choose(rows, sheet, sections.rooms(cuts, mm))
     plan_rows = [*rows, {"orientation": "isometric", "role": "pictorial", "size": []}]
     notes = []
     if shape == "turned":
@@ -193,6 +234,7 @@ def nx_get_drawing_plan(
         "shape": shape,
         "extents": [round(e, 3) for e in ext],
         "views": plan_rows,  # type: ignore[typeddict-item]
+        "sections": cuts,  # type: ignore[typeddict-item]
         "sheet": name,
         "scale": _ratio(scale),
         "scale_value": scale,

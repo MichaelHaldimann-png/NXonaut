@@ -177,6 +177,13 @@ def play(tx: Tx, steps) -> dict | None:
         return end.value
 
 
+def _rank(run: recipe.Report, view: dict) -> int:
+    """NX lists a sheet's views in no useful order: front, projected, sections, picture."""
+    if view["id"] == run.picture:
+        return 3
+    return {"base": 0, "projected": 1}.get(str(view.get("type")), 2)
+
+
 @tool(
     effect="model",
     label="Create part drawing",
@@ -239,7 +246,7 @@ def nx_create_part_drawing(
         "sheet": {k: sheet[k] for k in keep if k in sheet},  # type: ignore[typeddict-item]
         "views": [
             {k: v[k] for k in keep if k in v}  # type: ignore[misc]
-            for v in rows or []
+            for v in sorted(rows or [], key=lambda v: _rank(run, v))
             if v["details"]["sheet"] == sheet["name"]
         ],
         "dimensions": [

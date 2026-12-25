@@ -104,6 +104,48 @@ def _slot(tx, face: Any) -> bool:
     return False
 
 
+def _corner(tx, face: Any) -> dict[int, tuple[list[float], list[float]]]:
+    """``{tag: (point, normal)}`` of the two square planes a rounded inside edge joins (the
+    floor of a groove and its wall), else empty."""
+    beside: dict[int, tuple[list[float], list[float]]] = {}
+    with contextlib.suppress(Exception):  # geometry NX cannot evaluate
+        for edge in face.GetEdges():
+            if facts.edge(tx, edge)["kind"] != "line":
+                continue
+            for other in edge.GetFaces():
+                data = tx.uf.Modeling.AskFaceData(other.Tag)
+                if int(data[0]) == select.FACE_PLANE:
+                    point, normal = ([float(v) for v in data[i]] for i in (1, 2))
+                    beside[int(other.Tag)] = point, geom.unit(normal)
+    if len(beside) != 2:
+        return {}
+    (_, a), (_, b) = beside.values()
+    return beside if abs(geom.dot(a, b)) <= PARALLEL else {}
+
+
+def _grooves(tx, faces: Sequence[Face]) -> list[float]:
+    """The widths of the grooves with rounded long edges, one per groove: two rounded edges
+    on one plane with walls that face each other. In a slot with all four edges rounded
+    every plane is such a floor: of its two sizes the smaller is the width."""
+    corners = [c for f in faces if f.kind == "cylinder" and f.inside if (c := _corner(tx, f.obj))]
+    out: dict[int, tuple[float, set[int]]] = {}
+    for i, a in enumerate(corners):
+        for b in corners[i + 1 :]:
+            for floor in a.keys() & b.keys():
+                (p, n), (q, m) = (next(v for t, v in c.items() if t != floor) for c in (a, b))
+                width = geom.dot(geom.sub(q, p), n)
+                if geom.dot(n, m) <= PARALLEL - 1 and width > SAME:
+                    old = out.get(floor)
+                    if old is None or width < old[0]:
+                        out[floor] = width, a.keys() | b.keys()
+    widths, used = [], set[int]()
+    for width, planes in sorted(out.values(), key=lambda g: g[0]):
+        if not planes & used:  # else the same groove, seen from one of its other planes
+            widths.append(width)
+        used |= planes
+    return widths
+
+
 def _full(tx, face: Any) -> bool:
     """Whether a cylinder goes all round (one of its ends is a full circle)."""
     with contextlib.suppress(Exception):
@@ -126,6 +168,10 @@ def _rounds(tx, faces: Sequence[Face], given: Sequence[float]) -> list[dict]:
             kind = "slot"
         key = kind, round(f.radius * (2 if kind in ("diameter", "slot") else 1), 3)
         out[key] = out.get(key, 0) + 1
+    for width in _grooves(tx, faces):
+        if not any(abs(v - width) <= SAME for v in given):
+            key = "slot", round(width, 3)
+            out[key] = out.get(key, 0) + 1
     order = ("diameter", "slot", "chamfer", "radius")
     rows = sorted(out.items(), key=lambda r: (order.index(r[0][0]), -r[0][1]))
     return [{"kind": kind, "size": size, "faces": n} for (kind, size), n in rows]

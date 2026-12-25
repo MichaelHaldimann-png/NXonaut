@@ -195,6 +195,17 @@ def test_a_coarse_thread_is_named_by_its_diameter_alone():
     assert holes.short_thread([]) == ({}, None)
 
 
+def test_nx_own_word_for_a_through_thread_is_left_out():
+    plain = [(n, True, p, "THRU", x) if n == "ThreadDepth" else (n, s, p, v, x)
+             for n, s, p, v, x in M6]  # fmt: skip
+    show, major = holes.short_thread(plain)
+    assert show[4] is False and major == 12
+    drawn = [(n, show.get(i, s), p, v, x) for i, (n, s, p, v, x) in enumerate(plain)]
+    assert holes.compose(drawn) == ["M 6"]
+    deep = [(n, True, p, v, x) if n == "ThreadDepth" else (n, s, p, v, x) for n, s, p, v, x in M6]
+    assert 4 not in holes.short_thread(deep)[0]  # a real depth stays
+
+
 def test_a_shown_pitch_counts_as_text_though_nx_reports_it_empty():
     assert holes.compose(holes.drawn(M6)) == ["M6 x 1.0-6H"]  # named in the size already
     # What NX drew on 2026-12-24: "1.0" on the first line, "M6" on the second.

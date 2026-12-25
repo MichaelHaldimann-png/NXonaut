@@ -30,7 +30,7 @@ from nx_mcp.domains.drawing.dimensions import _rebind_view
 from nx_mcp.domains.drawing.legible import Label, Page, Span
 from nx_mcp.domains.drawing.view_edges import _threaded, shown_edges
 from nx_mcp.domains.drawing.views import orientation_of
-from nx_mcp.kit import drawing, parts, result
+from nx_mcp.kit import drawing, facts, parts, result
 
 MAX_ROWS = 40
 BORDER_MM = 7.0  # a view's border stands out of what the view shows
@@ -207,6 +207,7 @@ class Sheet:
         self.tight: list[Label] = []
         self.tables: list[tuple[Any, list[float]]] = []
         self.dimensions: list[tuple[Any, float, list[tuple[Any, dict]]]] = []
+        self.rims: list[tuple[Any, float]] | None = None
         self.called: list[float] = []  # sizes a hole callout gives
         self._read()
 
@@ -347,7 +348,37 @@ class Sheet:
         if steps:
             _far, _i, view, edge, row = min(steps, key=lambda s: s[:2])
             return view, [(edge, row)]
-        return None, []
+        return self._bore(obj, value, named, origin)
+
+    def _bore(self, obj, value: float, named, origin) -> tuple[int | None, list]:
+        """A diameter between the two walls a section view draws of a bore: neither is an
+        edge, so the nearest end of a cylinder of that size stands for them."""
+        view = self.views.get(named)
+        if type(obj).__name__ != "CylindricalDimension" or view is None:
+            return None, []
+        rows = []
+        for edge, radius in self._rims():
+            if abs(2 * radius - value) <= SAME:
+                with contextlib.suppress(Exception):  # an edge NX cannot show there
+                    row = drawing.edge_in_view(self.tx, view, edge, None, self.sh.scale)
+                    if row.get("edge_on"):
+                        rows.append((edge, row))
+        if not rows:
+            return None, []
+        return named, [min(rows, key=lambda r: math.dist(r[1]["center"], origin))]
+
+    def _rims(self) -> list[tuple[Any, float]]:
+        """The full circular edges of the part's cylinders with their radii, read once."""
+        if self.rims is None:
+            self.rims = []
+            with contextlib.suppress(Exception):  # NX does not list the faces
+                for face in undrawn.read(self.tx):
+                    if face.kind != "cylinder":
+                        continue
+                    for edge in face.obj.GetEdges():
+                        if facts.edge(self.tx, edge).get("closed"):
+                            self.rims.append((edge, face.radius))
+        return self.rims
 
     def _dimension(self, obj) -> None:
         kind, value = type(obj).__name__, abs(float(obj.ComputedSize))

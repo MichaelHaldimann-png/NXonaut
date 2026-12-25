@@ -19,6 +19,7 @@ from nx_mcp.core.errors import NXError
 from nx_mcp.domains.drawing import layout as plan
 from nx_mcp.domains.drawing import marks as symbols
 from nx_mcp.domains.drawing import placing
+from nx_mcp.domains.drawing import sections as cuts
 from nx_mcp.kit import layers
 
 PRINCIPAL = ("front", "back", "top", "bottom", "left", "right")
@@ -55,6 +56,7 @@ class Report:
     marks: list[dict] = field(default_factory=list)  # id, kind, surface
     skipped: set[tuple[str, float]] = field(default_factory=set)  # sizes left out on purpose
     taken: list[list[float]] = field(default_factory=list)  # sheet rectangles in use
+    picture: str = ""  # the shaded view
     checked: bool = False  # the finished sheet was looked at
 
     def say(self, text: str) -> None:
@@ -180,7 +182,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     views = yield from _on(sheet, "drawing_view")
     dims = yield from _on(sheet, "dimension")
     free = {v["id"] for v in plan.undimensioned(views, dims)}
-    flat, scales = [], {}
+    flat, scales, shown = [], {}, {}
     for view in views:
         if view.get("type") not in ("base", "projected"):
             continue
@@ -188,6 +190,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         if read.get("orientation") in PRINCIPAL:
             flat.append(view)
             scales[view["id"]] = float(read.get("scale") or 1.0)
+            shown[view["id"]] = read.get("sheet_axes")
     todo = [v for v in flat if v["id"] in free]
     if not todo:
         run.say("Dimensions: nothing to do, every view has some" if flat else
@@ -212,6 +215,7 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     ]  # fmt: skip
     run.skipped = {s for p in plans for s in p.skipped}
     wanted = yield from _wanted_marks(run, plans, edges)
+    todo_cuts = _cuts(run, plans, shown, edges, scales, part_mm) if own else []
     if own:
         views = yield from _arrange(run, sheet, views, plans, wanted)
     size = sheet["details"]["size"]
@@ -222,10 +226,18 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
     run.taken += [v["details"]["bounds"] for v in views if v["id"] not in planned]
     run.taken += [d["details"]["bounds"] for d in dims if d["details"].get("bounds")]
     refused: list[str] = []
+    in_sections = yield from _sections(run, todo_cuts, plans, scales, part_mm)
     for view_plan in plans:
         yield from _centre_lines(view_plan, edges[view_plan.view])
         yield from _dimension(run, view_plan, size, refused)
-    run.say(f"Dimensions: {len(run.dimensions)} added in {counted(len(todo), 'view')}")
+    for view_plan in in_sections:
+        yield Step("nx_create_centerline", {"view": view_plan.view, "kind": "automatic"},
+                   "Drawing the centre lines", optional=True)  # fmt: skip
+        yield from _dimension(run, view_plan, size, refused)
+    run.say(
+        f"Dimensions: {len(run.dimensions)} added in "
+        f"{counted(len(todo) + len(in_sections), 'view')}"
+    )
     if refused:
         run.problem(f"NX refused {counted(len(refused), 'dimension')}; the last: {refused[-1]}")
     left_out = sum(p.left_out for p in plans)
@@ -236,6 +248,106 @@ def dimension_views(run: Report, sheet: dict, own: bool = False) -> Recipe:
         _simplified(run)
     yield from _tolerances(run)
     yield from _place_marks(run, wanted, plans, edges, size)
+
+
+def _cuts(run: Report, plans, shown, edges, scales, part_mm: float) -> list[tuple[dict, str, list]]:
+    """``(section row, parent view, arrow)`` of the sections to draw, with the room they and
+    their cutting lines need added to the ``plans``. ``shown``: the sheet axes of each view."""
+    out = []
+    first_angle = run.inputs.get("projection") != "third_angle"
+    for row in run.inputs.get("sections") or []:
+        cut = cuts.cut_of(row, list(shown.items()), first_angle)
+        if cut is None:
+            run.problem(f"{_cut_name(row)}: no section view, add one "
+                        + ("across" if row["kind"] == "keyway" else "along") + " the shaft")  # fmt: skip
+            continue
+        parent = next((p for p in plans if p.view == cut[0]), None)
+        if parent is not None:
+            axes, scale = shown[cut[0]], scales[cut[0]] * part_mm
+            row = cuts.clearest(row, axes, edges[cut[0]], parent, scale)
+            cut = cuts.cut_of(row, [(cut[0], axes)], first_angle) or cut
+        out.append((row, *cut))
+        for p in plans:
+            if p.view == cut[0]:
+                p.gap.update(cuts.gaps(cut[1]))
+    if len(plans) == 1:  # they stand under the only view
+        rooms = [cuts.room(row, scales[parent] * part_mm) for row, parent, _arrow in out]
+        plans[0].below = max((h for _w, h in rooms), default=0.0)
+    return out
+
+
+def _cut_name(row: dict) -> str:
+    if row["kind"] == "keyway":
+        return f"Keyway {row['width']:g} wide on \u2300{row['diameter']:g}"
+    return "Bore " + ", ".join(f"\u2300{s['diameter']:g}" for s in row["steps"])
+
+
+def _sections(run: Report, todo, plans, scales, part_mm: float) -> Generator[Step, Any, list]:
+    """The section views with their names; the plans of their dimensions."""
+    title = "Cutting the part"
+    out: list[placing.ViewPlan] = []
+    if not todo:
+        return out
+    before = yield from listed("drawing_view")
+    number = sum("section" in str(v.get("type")) for v in before)
+    known = {a["id"] for a in (yield from listed("annotation"))}
+    around = [placing.extent([p]) for p in plans]
+    if len(plans) == 1:
+        around[0][1] += plans[0].below
+    for row, parent, arrow in todo:
+        name, scale = _cut_name(row), scales[parent] * part_mm
+        area = _section_area(run, row, cuts.room(row, scale), parent, plans, around)
+        if area is None:
+            run.problem(f"{name}: no room for its section view, take a larger sheet")
+            continue
+        asked = {"type": "section", "parent": parent, "center": row["center"],
+                 "arrow_direction": arrow, "position": cuts.spot(row, area, scale)}  # fmt: skip
+        made = yield Step("nx_create_drawing_view", asked, title, optional=True)
+        if made is None:
+            run.problem(f"{name}: NX refused its section view")
+            continue
+        run.taken.append(area)
+        label = cuts.name_of(number)
+        number += 1
+        middle = [(area[0] + area[2]) / 2, area[3] - cuts.LABEL / 2]
+        width = len(label) * placing.CHAR
+        note = yield Step("nx_create_note",
+                          {"text": [label], "origin": placing.corner(middle, width)},
+                          title, optional=True)  # fmt: skip
+        if (note or {}).get("annotation"):
+            run.notes.append(note["annotation"]["id"])
+        rows = yield from listed("annotation")
+        run.taken += cuts.letters([a for a in rows if a["id"] not in known], arrow)
+        known |= {a["id"] for a in rows}
+        found = cuts.plan(row, made["view"]["id"], made.get("sheet_axes"), made["center"], scale,
+                          run.inputs.get("tolerances") or [])  # fmt: skip
+        if found is None:
+            run.problem(f"{name}: add its dimensions in the section view {label}")
+            continue
+        out.append(found)
+        run.say(f"Section {label}: {name[0].lower()}{name[1:]}")
+        if row["kind"] == "keyway":
+            size = f" {row['length']:g}" if "length" in row else ""
+            run.problem(f"{name}: add its length{size} and its place along the shaft")
+    return out
+
+
+def _section_area(run, row, room, parent, plans, around) -> list[float] | None:
+    """The box of a section view: under the only view (a cut along the axis in line with
+    it), else wherever the sheet has room."""
+    w, h = room
+    if len(plans) == 1:
+        box, top = plans[0].box, around[0][1]
+        x = (box[0] + box[2]) / 2
+        area = [x - w / 2, top - h, x + w / 2, top]
+        size = run.inputs["size"]
+        frame = [plan.BINDING, plan.FRAME, size[0] - plan.FRAME, size[1] - plan.FRAME]
+        inside = (area[0] >= frame[0] and area[1] >= frame[1]
+                  and area[2] <= frame[2] and area[3] <= frame[3])  # fmt: skip
+        if inside and not any(placing.overlap(area, t) for t in run.taken):
+            return area
+    place = plan.free_place(run.inputs["size"], [*run.taken, *around], w, h)
+    return None if place is None else placing.around(place, w, h)
 
 
 def _simplified(run: Report) -> None:
@@ -674,9 +786,17 @@ def draw_sheet(run: Report) -> Generator[Step, Any, tuple[dict, dict]]:
     """A new sheet with frame and views: the sheet's row and its layout."""
     low, high = yield from _bounds()
     factor = 25.4 if run.inputs.get("units") == "in" else 1.0
-    layout = plan.drawing_layout([v * factor for v in low], [v * factor for v in high])
+    if not run.inputs.get("assembly"):
+        found = yield Step("nx_get_drawing_plan", {}, "Looking for bores and keyways",
+                           optional=True)  # fmt: skip
+        run.inputs["sections"] = (found or {}).get("sections") or []
+    layout = plan.drawing_layout(
+        [v * factor for v in low], [v * factor for v in high],
+        cuts.rooms(run.inputs.get("sections") or [], factor),
+    )  # fmt: skip
     run.inputs["extents"] = layout["extents"]
     projection = "third_angle" if _rules(run.root) == "us" else "first_angle"
+    run.inputs["projection"] = projection
     made = yield Step(
         "nx_create_drawing_sheet",
         {"size": layout["sheet"], "scale": layout["scale"], "projection": projection},
@@ -688,7 +808,8 @@ def draw_sheet(run: Report) -> Generator[Step, Any, tuple[dict, dict]]:
     front = yield Step(
         "nx_create_drawing_view",
         {"type": "base", "sheet": sheet, "orientation": rows[0]["orientation"],
-         "position": layout["front"], "scale": layout["scale"]},
+         "position": layout["front"], "scale": layout["scale"],
+         **({"turn": rows[0]["turn"]} if rows[0].get("turn") else {})},
         "Placing the views",
     )  # fmt: skip
     # position is NX's reference point: move the view so its border stands at the plan.
@@ -711,7 +832,7 @@ def draw_sheet(run: Report) -> Generator[Step, Any, tuple[dict, dict]]:
     sheets = yield from listed("drawing_sheet")
     row = next(s for s in sheets if s["id"] == sheet)
     run.say(f"Drawing: sheet {row['name']}, {layout['sheet'].upper()}, "
-            f"scale {plan.scale_text(layout['scale'])}, {len(rows)} views")  # fmt: skip
+            f"scale {plan.scale_text(layout['scale'])}, {counted(len(rows), 'view')}")  # fmt: skip
     return row, {**layout, "projection": projection}
 
 
@@ -730,6 +851,7 @@ def _picture(run: Report, sheet: dict, layout: dict) -> Recipe:
     )  # fmt: skip
     if made is None:
         return
+    run.picture = made["view"]["id"]
     asked: dict = {"view": made["view"]["id"],
                    "style": {"rendering": "fully_shaded", "hidden_font": "invisible"}}  # fmt: skip
     off = [w - c for w, c in zip(center, made["center"], strict=True)]

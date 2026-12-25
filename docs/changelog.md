@@ -4,6 +4,14 @@
 
 ### Added
 
+- The one-call drawing cuts the views a shaft or bush needs, named A-A, B-B: across each keyway
+  with its width and the size from its floor to the far side (a fit such as P9 can be given
+  with the call), and along the bores of a turned part with their diameters and depths.
+  `nx_get_drawing_plan` names them (`sections`) with their sizes and where to cut. Upright
+  shafts are drawn lying (`turn` of `nx_create_drawing_view`). `nx_create_drawing_dimension`
+  has `far_side`, and gives a bore's diameter in a section view. Grooves with rounded long
+  sides are named as slots when their width is missing. Acceptance:
+  `drawing/part_drawing_keyway`, `drawing/part_drawing_bush`.
 - `nx_run_fem_analysis` also writes a picture of the supports and loads (`<sim>_setup.png`,
   `setup_picture`) with NX's own force arrows and support symbols, and the stress picture
   marks the maximum. Each picture looks from the side that shows what matters in it, and is
@@ -20,6 +28,14 @@
 
 ### Fixed
 
+- The one-call drawing plans texts with the widths NX really draws, so a fit whose deviations
+  do not fit between the arrows shows its class only, with the deviations in a note.
+- `nx_check_drawing` also checks the text of a bore's diameter in a section view against its
+  own extension lines.
+- `nx_create_drawing_view` drops the centre lines NX adds to a new view by itself when the
+  customer defaults say so: a shaft had two on the same axis. `nx_create_centerline` adds them.
+- Thread callouts read `6× M6 through` also where the customer defaults of NX write `THRU` for a
+  through hole, and their leader no longer runs through their own text.
 - Topology optimisation reads masses and units right in an NX that is not English: a German
   NX 2512 names the unit "Kilogramm" (abbreviation "Kg"), which was taken for pounds, so the
   target mass came out 0.45 times too small, and the study then stopped. Units are now read
