@@ -213,7 +213,7 @@
         "diameters": "Step diameters from the R20/R40 preferred numbers; bearing seats on standard bearing bores (10, 12, 15, 17, then steps of 5 mm from 20).",
         "shoulders": "Every mounted part sits against a shoulder, a spacer or a retaining ring (DIN 471 groove). Shoulder height and fillet for bearings from the bearing catalogue: the fillet radius stays below the bearing's chamfer.",
         "fillets": "No sharp internal corners: a fillet at every shoulder (r 0.4 to 1 mm on small shafts, larger where the bearing allows), or an undercut where the seat is ground.",
-        "undercuts": "Undercut DIN 509 form E where only the diameter is ground, form F where diameter and shoulder face are ground; sized from the table, shown in a detail view.",
+        "undercuts": "Undercut DIN 509 form E where only the diameter is ground, form F where diameter and shoulder face are ground; sized from the table (nx_create_undercuts), shown in a detail view.",
         "keys": "Parallel keys DIN 6885-1 form A (ISO 773 similar), sized by shaft diameter from the table. Keyway width N9 on the shaft and JS9 in the hub (P9 both for alternating torque). Key length about 1 to 1.5 x d and a few mm shorter than the hub, from the standard lengths.",
         "keyway_end": "Shaft keyways end at least a few mm before a shoulder or undercut; dimension the depth as d - t1 on the shaft and D + t2 in the hub.",
         "chamfers": "45 degree chamfers on shaft ends and on the entry side of seats: 0.5 mm up to d 10, 1 mm up to 30, 1.5 to 2 mm up to 80, 2 to 3 mm above.",
@@ -374,66 +374,100 @@
           "note": "Standard key lengths: 6 8 10 12 14 16 18 20 22 25 28 32 36 40 45 50 56 63 70 80 90 100 110 125 140 160 180 200."
         },
         "undercuts_din509": {
-          "title": "Undercut DIN 509 (form E/F), radius r x depth t1 by shaft diameter (mm)",
+          "title": "Undercut DIN 509 (form E/F), radius r x depth t1, width f, form F depth t2 and width g on the shoulder, by shaft diameter (mm)",
           "columns": [
             "d_over",
             "d_to",
             "r",
             "t1",
+            "f",
+            "t2",
+            "g",
             "load"
           ],
           "rows": [
             [
+              1.6,
               3,
-              10,
-              0.4,
               0.2,
+              0.1,
+              1,
+              0.1,
+              0.9,
               "normal"
             ],
             [
-              10,
+              3,
               18,
-              0.6,
+              0.4,
               0.2,
+              2,
+              0.1,
+              1.1,
               "normal"
             ],
             [
               18,
               80,
-              0.6,
+              0.8,
               0.3,
+              2.5,
+              0.2,
+              2.3,
               "normal"
             ],
             [
               80,
               500,
-              1.0,
+              1.2,
               0.4,
+              4,
+              0.3,
+              3.4,
               "normal"
             ],
             [
               18,
               50,
-              1.6,
-              0.3,
+              1.2,
+              0.2,
+              2.5,
+              0.1,
+              2.0,
               "fatigue"
             ],
             [
               50,
               80,
-              2.5,
-              0.4,
+              1.6,
+              0.3,
+              4,
+              0.2,
+              3.1,
               "fatigue"
             ],
             [
               80,
               125,
-              4.0,
+              2.5,
+              0.4,
+              5,
+              0.3,
+              4.8,
+              "fatigue"
+            ],
+            [
+              125,
+              500,
+              4,
               0.5,
+              7,
+              0.3,
+              6.4,
               "fatigue"
             ]
           ],
-          "note": "Take the width and the face allowance from the standard for the chosen form."
+          "note": "nx_create_undercuts cuts them; the mating part's chamfer must clear r."
         }
       }
     },
@@ -574,10 +608,10 @@
         "drawing_last": "Parts with drawing sheets: model steps leave views, parts lists and callouts to the next drawing call, batch, save or export (updating a large assembly drawing after every step took about a minute each). Finish the model changes, then work on the drawing; nx_update_annotations updates it on request.",
         "captures": "nx_capture_view without width and height: the window export takes seconds; a given size is re-rendered in Studio (30 s to over 3 minutes on a large assembly). An inline look (no path) is always the window export, under a second. One capture at the end, not after every step.",
         "save": "Parts NXonaut made itself are autosaved after model steps (NX_MCP_AUTOSAVE minutes, default 2); undo goes back to the last autosave only. Before a risky change set nx_create_checkpoint. Never save, rebuild or delete the engineer's own parts unasked.",
-        "recipe_shaft": "Shaft or turned part: one batch: sketch on a plane through the axis, half profile with the axis as centreline, shoulders, chamfers and undercuts in the profile, fully constrained, finish, revolve 360. Then keyways and cross holes as separate features; then the final check.",
+        "recipe_shaft": "Shaft or turned part: one batch: sketch on a plane through the axis, half profile with the axis as centreline, shoulders, chamfers and undercuts in the profile, fully constrained, finish, revolve 360. Then keyways and circlip grooves in one nx_create_grooves (where it is offered), cross holes as separate features; then the final check.",
         "recipe_plate": "Plate or flange: one batch: outline sketch (symmetric about centrelines), finish, extrude; then nx_create_hole on the top face with all positions of one hole kind in one call (or one hole and nx_create_pattern); edge blends and chamfers in one call each per size; then the final check.",
         "recipe_bracket": "Bracket or profile part: one batch per main profile: sketch the full cross-section with all steps and radii, finish, extrude; cut-outs as a second sketch and extrude in the same batch; holes and blends after; then the final check.",
-        "recipe_drawing": "Drawing of a part: first decide which surfaces have a function (bearing seats, mating bores, sealing and locating faces) from the part's use and what it mates with in the assembly, and pick their fits from topic tolerances; ask the engineer, once and with a proposal, when a function is unclear, never guess. Everything else stays at the general tolerance. Then, where it is offered, one nx_create_part_drawing with all those tolerances, one nx_capture_view, then only what is missing: nx_create_gdt on functional surfaces, sections for keyways; last nx_check_drawing.",
+        "recipe_drawing": "Drawing of a part: first decide which surfaces have a function (bearing seats, mating bores, sealing and locating faces) from the part's use and what it mates with in the assembly, and pick their fits, roughness (ground or not), datums and run-out from topics tolerances and shaft; ask the engineer, once and with a proposal, when a function is unclear, never guess. The rest: general tolerance and general_roughness. Then, where it is offered, one nx_create_part_drawing with tolerances and surfaces, one nx_capture_view, then only what is missing (sections for keyways); last nx_check_drawing.",
         "recipe_assembly": "Assembly (ass_<name>): save the parts, then the whole assembly in one nx_create_assembly call (where it is offered): all components and all constraints, faces named in each part's own coordinates (COVER/-z, COVER/d9@20,0,0), no face lookups, no poses to work out; call it again to add more. Single later changes: nx_create_component and nx_create_assembly_constraint in one nx_run_batch. Then nx_list_assembly_constraints until no part is free or broken, nx_check_interference, nx_measure_assembly_mass.",
         "final_check": "Before saying a part is done, in one go: nx_check_sketch (or nx_finish_sketch) reports 0 free curves where rule modelling/fully_constrained is on; nx_check_model has no errors; nx_measure_mass gives a plausible mass for the material; the process checks of nx_get_design_rules pass. Drawings: nx_get_drawing_plan for views and scale, no overlapping dimensions or notes, title block filled. Products: real proportions against the key dimensions, every visible part present and coloured. Report the results in one short line.",
         "recipe_frame_product": "Frame-and-wheel products (rollator, trolley, bike, cart, stand): first fix the real key dimensions (overall height, width, wheelbase, wheel and tube diameters from a real product) in expressions; frame tubes as nx_create_tube along smooth paths (nx_create_spline or arc sketches) with real bends, never straight sticks where it is curved; mirror the second side. Wheels: revolved tyre and rim profile, hub, spokes as one circular pattern, axle and fork/castor. Add the parts people notice: grips, brake levers, seat or deck, basket, end caps. Assemble with constraints (ass_<name>).",

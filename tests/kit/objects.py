@@ -208,6 +208,39 @@ class Collection(list):
     pass
 
 
+NOT_A_PRT = 3520028  # NX 2512: Parts.Display/Work while a .fem/.sim is displayed or work
+
+
+class PartCollection(Collection):
+    """``session.Parts``: ``Display``/``Work`` refuse a CAE part (``part.cae``) like NX 2512
+    ("Part file is not a .prt file"); ``BaseDisplay``/``BaseWork`` return any part."""
+
+    BaseDisplay = None
+    BaseWork = None
+
+    @property
+    def Display(self):  # noqa: N802 - NXOpen's name
+        return _prt_only(self.BaseDisplay)
+
+    @Display.setter
+    def Display(self, part):  # noqa: N802
+        self.BaseDisplay = part
+
+    @property
+    def Work(self):  # noqa: N802 - NXOpen's name
+        return _prt_only(self.BaseWork)
+
+    @Work.setter
+    def Work(self, part):  # noqa: N802
+        self.BaseWork = part
+
+
+def _prt_only(part):
+    if getattr(part, "cae", False):
+        raise NXException(NOT_A_PRT, "Part file is not a .prt file.")
+    return part
+
+
 class Expression(Object):
     """A Number expression with dependency queries (NX 2406 lacks parents)."""
 
@@ -265,7 +298,7 @@ class Session:
     the next ``SetWork`` calls raise."""
 
     def __init__(self):
-        self.Parts = Collection()
+        self.Parts = PartCollection()
         self.Parts.Work = self.Parts.Display = None
         self.Parts.SetDisplay = self._set_display
         self.Parts.SetActiveDisplayRetainUndoMarks = self._set_display_retain
@@ -291,7 +324,7 @@ class Session:
         self.ApplicationName = name
 
     def _under_display(self, part) -> bool:
-        display = self.Parts.Display
+        display = self.Parts.BaseDisplay
         if display is None or display is part:
             return True
         stack = [getattr(display.ComponentAssembly, "RootComponent", None)]
@@ -325,7 +358,7 @@ class Session:
         one (``Parts.Display``) first, then the most recently active."""
         loaded = list(self.Parts)
         shown = [p for p in self.tabs if any(p is q for q in loaded)]
-        display = self.Parts.Display
+        display = self.Parts.BaseDisplay
         if display is not None:
             shown = [display] + [p for p in shown if p is not display]
         return shown
@@ -336,7 +369,7 @@ class Session:
         before every mark. ``additional`` (``DisplayPartOption.AllowAdditional``): the
         part gets its own tab (or its tab is activated); else it replaces the active
         tab's part."""
-        old = self.Parts.Display
+        old = self.Parts.BaseDisplay
         tabs = self.displayed()
         if not additional and old is not None:
             tabs = [p for p in tabs if p is not old]
@@ -376,7 +409,7 @@ class Session:
             objs = list(itertools.chain.from_iterable(groups))
             attrs = [(o, o.IsBlanked, o.Color, o.transparency, o.Name) for o in objs]
             states.append((p, [list(g) for g in groups], attrs, p.IsModified))
-        shown = (list(self.Parts), self.Parts.Display, self.Parts.Work)
+        shown = (list(self.Parts), self.Parts.BaseDisplay, self.Parts.BaseWork)
         self.marks[mark] = (states, self.ActiveSketch, shown)
         while len(self.marks) > self.mark_cap:
             del self.marks[min(self.marks)]  # NX evicts the oldest mark
@@ -388,7 +421,7 @@ class Session:
         states, active, (loaded, display, work) = self.marks[mark]
         for p in [p for p in self.Parts if p not in loaded]:
             self.Parts.remove(p)
-            if self.Parts.Display is p or self.Parts.Work is p:
+            if self.Parts.BaseDisplay is p or self.Parts.BaseWork is p:
                 self.Parts.Display, self.Parts.Work = display, work
         for p, groups, attrs, modified in states:
             for dest, values in zip(
@@ -495,8 +528,8 @@ class Part(Object):
 
     def _unload(self):
         self.session.Parts.remove(self)
-        if self.session.Parts.Work is self:
+        if self.session.Parts.BaseWork is self:
             self.session.Parts.Work = None
-        if self.session.Parts.Display is self:
+        if self.session.Parts.BaseDisplay is self:
             self.session.Parts.Display = None
         self.Tag = 0  # NX 2406: a closed part's wrapper reports tag 0 (NULL_TAG)

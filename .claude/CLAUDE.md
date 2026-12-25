@@ -18,19 +18,20 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   engineer's objects made between agent calls: change note, delete refusal),
   `changelog.py` (the per-part change log `<workspace>/nxonaut-changelog/<part>.md`).
 - `kit/`: shared NX know-how, one module per subject (architecture.md 1.4): analysis_objects,
-  args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, curve,
+  args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, clash, closing, curve,
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan, freecad_sketch,
   freecad_form and freecad_formula (FreeCAD files, NX-free), freecad_read, freecad_constraints,
   freecad_expressions and freecad_write (NX to
-  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, kinematics, licenses, massprops, measure,
-  mesh, model, parts, pose, positioning, readback, records, result, scripting, select,
+  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, groove_sizes, kinematics, licenses, linkage, massprops, measure,
+  mesh, model, parts, placing, pose, positioning, readback, records, result, scripting, select,
   selftest, sketch, snapshots, surface, switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,
   parts_files, sketch, modeling, freeform, assembly, motion, inspection, drawing,
   sheet_metal, display, optimization).
 - `host/dispatch.py` -> `core/kernel.py`, with `host/services.py` (`NXServices`),
   `host/quiet.py` (no NX prompts), `host/dialogs.py` (modal dialogs) and
-  `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/buttons.py`
+  `host/heartbeat.py` (NX-free: the sidecar's view of a busy or hung NX), `host/cae_session.py`
+  (NX-free: the session every call gets, readable with a FEM or SIM in front), `host/buttons.py`
   (the ribbon tab's task buttons: recipes of catalogue calls, one per tick; the drawing recipe is
   `domains/drawing/recipe.py`, shared with `nx_create_part_drawing`; `button_plan.py`
   is NX-free, `button_input.py` asks for the FEM faces and force).

@@ -17,8 +17,9 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import fail
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import Doc
-from nx_mcp.domains.drawing import legible, placing
+from nx_mcp.domains.drawing import legible, placing, undrawn, worth
 from nx_mcp.domains.drawing.common import (
+    LEADER_STUB_MM,
     SheetArg,
     annotation_kind,
     associated,
@@ -27,9 +28,9 @@ from nx_mcp.domains.drawing.common import (
 )
 from nx_mcp.domains.drawing.dimensions import _rebind_view
 from nx_mcp.domains.drawing.legible import Label, Page, Span
-from nx_mcp.domains.drawing.view_edges import shown_edges
+from nx_mcp.domains.drawing.view_edges import _threaded, shown_edges
 from nx_mcp.domains.drawing.views import orientation_of
-from nx_mcp.kit import drawing, result
+from nx_mcp.kit import drawing, parts, result
 
 MAX_ROWS = 40
 BORDER_MM = 7.0  # a view's border stands out of what the view shows
@@ -61,16 +62,61 @@ class MissingSize(TypedDict, total=False):
     edge: str
 
 
+class OpenSize(TypedDict):
+    kind: Annotated[
+        Literal["diameter", "radius", "slot", "chamfer", "step"],
+        Doc("slot: its width; chamfer: 45 degrees; step: a plane's distance to the next one"),
+    ]
+    size: float
+    faces: int
+
+
 class CheckDrawingData(TypedDict, total=False):
     sheet: result.Row
     texts: Annotated[int, Doc("Dimensions and notes looked at")]
     faults: list[Fault]
     fixes: Annotated[list[Move], Doc("nx_edit_annotation arguments, in this order")]
     missing: Annotated[list[MissingSize], Doc("Sizes no dimension gives")]
+    undimensioned: Annotated[
+        list[OpenSize], Doc("Bores, slots, chamfers and plane faces of the part no dimension gives")
+    ]
     unread: Annotated[int, Doc("Dimensions whose text NX does not locate")]
 
 
 # ---- one dimension ---------------------------------------------------------------------------
+
+
+def leader_lines(kind: str, text, bounds, mm: float) -> list[tuple[Any, Any]]:
+    """The slanted line of an annotation's leader, from its text box and its whole extent:
+    the extent reaches from the text to the arrow, and NX lists no lines of a symbol. None
+    when the two boxes do not tell it."""
+    if bounds is None:
+        return []
+    left, right = text[0] - bounds[0], bounds[2] - text[2]
+    down, up = text[1] - bounds[1], bounds[3] - text[3]
+    stub = LEADER_STUB_MM * mm
+    sides = [s for s, more in ((-1, left), (1, right)) if more > mm]
+    if max(down, up) <= mm:
+        return []
+    if not sides:  # no stub beside it: the leader leaves through the symbol's own texts
+        if kind != "DraftingSurfaceFinishSymbol":
+            return []
+        middle = (text[0] + text[2]) / 2
+        return [((middle, text[1]), (middle, bounds[1] if down > up else bounds[3]))]
+    side = sides[0]
+    if len(sides) == 2:  # the stub on one side, the arrow back past the other
+        side = min(sides, key=lambda s: abs((left if s < 0 else right) - stub))
+        if abs((left if side < 0 else right) - stub) > mm:
+            return []
+    far = left if side < 0 else right
+    if len(sides) == 2:
+        tip_x = bounds[2] if side < 0 else bounds[0]
+    else:
+        tip_x = (bounds[0] if side < 0 else bounds[2]) if far > stub + mm else None
+    bend_x = text[0] - min(stub, far) if side < 0 else text[2] + min(stub, far)
+    bend_y = text[1] if kind == "DraftingSurfaceFinishSymbol" else (text[1] + text[3]) / 2
+    tip_y = bounds[1] if down > up else bounds[3]
+    return [((bend_x, bend_y), (bend_x if tip_x is None else tip_x, tip_y))]
 
 
 def text_label(corner, length, height, origin, angle) -> tuple[list[float], float]:
@@ -153,7 +199,7 @@ class Sheet:
             tag = int(view.Tag)
             self.views[tag] = view
             self.scales[tag] = drawing.scale(tx, view) / self.sh.scale
-            self.flat[tag] = shown_edges(tx, view, sheet)
+            self.flat[tag] = shown_edges(tx, view, sheet, smooth=True)
             before = len(self.page.views)
             self._edges([row for _edge, row in self.flat[tag]])
             self.outlines += [(view, list(box)) for box in self.page.views[before:]]
@@ -161,6 +207,7 @@ class Sheet:
         self.tight: list[Label] = []
         self.tables: list[tuple[Any, list[float]]] = []
         self.dimensions: list[tuple[Any, float, list[tuple[Any, dict]]]] = []
+        self.called: list[float] = []  # sizes a hole callout gives
         self._read()
 
     def _frame(self) -> list[float]:
@@ -214,9 +261,9 @@ class Sheet:
                 if math.dist(row["start"], row["end"]) <= 1e-6:
                     self.page.circles.append((c, r))
                     points = [[c[0] - r, c[1] - r], [c[0] + r, c[1] + r]]
-                else:
+                elif not row.get("off"):
                     self.page.edges.append((row["start"], row["end"]))
-            elif row["type"] == "line":
+            elif row["type"] == "line" and not row.get("off"):
                 self.page.edges.append((row["start"], row["end"]))
             xs += [p[0] for p in points]
             ys += [p[1] for p in points]
@@ -266,6 +313,7 @@ class Sheet:
             self.tx.ref(obj, "annotation")["id"], words[:40], center,
             text[2] - text[0], text[3] - text[1],
             origin=self.sh.to_sheet(obj.AnnotationOrigin), note=type(obj).__name__ == "Note",
+            lines=leader_lines(type(obj).__name__, text, bounds, self.mm),
         ))  # fmt: skip
 
     def _measured(self, obj, value: float) -> tuple[int | None, list[tuple[Any, dict]]]:
@@ -281,6 +329,13 @@ class Sheet:
             found = [(e, r) for e, r in rows if int(e.Tag) in tags]
             if found:
                 return view, found
+        if named in self.views and tags:  # an edge the view does not draw (switched off)
+            with contextlib.suppress(Exception):
+                shown = self.views[named]
+                found = [(o, drawing.edge_in_view(self.tx, shown, o, None, self.sh.scale))
+                         for o in associated(obj) if hasattr(o, "GetVertices")]  # fmt: skip
+                if found:
+                    return named, found
         origin = self.sh.to_sheet(obj.AnnotationOrigin)
         steps = [
             (math.dist(r["center"], origin), i, view, e, r)
@@ -395,11 +450,18 @@ class Sheet:
                  if type(d).__name__ == "HoleDimension" for _e, r in rows]  # fmt: skip
         sizes: dict[tuple[str, float], list[tuple[int, Any, dict]]] = {}
         for tag, rows in self.flat.items():
+            # What a shape with fillets and drafts needs no size for, as when it was drawn.
+            left = worth.choose(
+                [{"id": str(i), **r} for i, (_e, r) in enumerate(rows)],
+                drawing.borders(self.tx, self.views[tag]),
+            ).left
             for edge, row in rows:
+                if worth.size_of(row) in left or undrawn.breaks(self.tx, edge, row):
+                    continue
                 if "diameter" in row:
                     sizes.setdefault(("diameter", round(row["diameter"], 3)), []).append(
                         (tag, edge, row))  # fmt: skip
-                elif row["type"] == "circle" and "radius" in row:
+                elif row["type"] == "circle" and "radius" in row and not row.get("tangent"):
                     whole = math.dist(row["start"], row["end"]) <= 1e-6
                     key = ("diameter", 2 * row["radius"]) if whole else ("radius", row["radius"])
                     sizes.setdefault((key[0], round(key[1], 3)), []).append((tag, edge, row))
@@ -411,11 +473,22 @@ class Sheet:
             if any(math.dist(r["center"], c) <= SAME for _t, _e, r in found for c in named) or (
                 callouts and found[0][2].get("threaded")
             ):
+                self.called.append(size)
                 continue  # a callout gives it: thread, counterbore
             tag, edge, _row = found[0]
             out.append({"kind": kind, "size": size, "view": self._view(tag),
                         "edge": self.tx.ref(edge, "edge")["id"]})  # fmt: skip
         return out + self._overall(given + [m["size"] for m in out])
+
+    def undimensioned(self) -> list[dict]:
+        """Bores, slot ends and planes of the part without a size; call after missing()."""
+        if not self.flat or parts.components(self.tx.part):
+            return []
+        given = [value for _d, value, _rows in self.dimensions] + self.called
+        with contextlib.suppress(Exception):  # NX does not list the faces
+            faces = undrawn.read(self.tx, _threaded(self.tx) if self.called else ())
+            return undrawn.open_sizes(self.tx, faces, given)
+        return []
 
     def _view(self, tag: int) -> str:
         return self.tx.ref(self.views[tag], "drawing_view")["id"]
@@ -424,8 +497,9 @@ class Sheet:
         """The outer lengths of the views where straight edges end them."""
         out: list[dict] = []
         for tag, rows in self.flat.items():
-            ends = [r for _e, r in rows if r["type"] == "line"]
+            ends = [r for _e, r in rows if r["type"] == "line" and not r.get("tangent")]
             round_ = [r for _e, r in rows if r["type"] != "line"]
+            smooth = [r for _e, r in rows if r["type"] == "line" and r.get("tangent")]
             for i in (0, 1):
                 values = [p[i] for r in ends for p in (r["start"], r["end"])]
                 if not values:
@@ -433,8 +507,9 @@ class Sheet:
                 low, high = min(values), max(values)
                 reach = [r["center"][i] + s * math.dist(r["center"], r["start"])
                          for r in round_ for s in (-1, 1)]  # fmt: skip
+                reach += [r[k][i] for r in smooth for k in ("start", "end")]
                 if any(v < low - 1e-6 or v > high + 1e-6 for v in reach):
-                    continue  # rounded there: its arcs are dimensioned
+                    continue  # rounded there: its arcs are dimensioned, or nothing is
                 size = round((high - low) / self.scales[tag], 3)
                 if size > SAME and not any(abs(v - size) <= SAME for v in given):
                     out.append({"kind": "overall", "size": size, "view": self._view(tag)})
@@ -464,7 +539,7 @@ def nx_check_drawing(
 ) -> CheckDrawingData:
     """Check a finished sheet from the positions NX drew. Faults: texts covered by other
     texts, lines or the part, off the middle of their dimension line, outside the frame or
-    in a table; views or frame marks over something; missing: sizes no dimension gives. fixes holds nx_edit_annotation arguments:
+    in a table; views or frame marks over something; missing: sizes no dimension gives (undimensioned: from the part's faces). fixes holds nx_edit_annotation arguments:
     apply them in one nx_run_batch, then check once more. nx_create_part_drawing does this
     itself."""
     target = sheet_of(tx, sheet) if sheet is not None else open_or_only_sheet(tx)
@@ -485,6 +560,9 @@ def nx_check_drawing(
         ],
         "missing": found.missing()[:MAX_ROWS],  # type: ignore[typeddict-item]
     }
+    open_ = found.undimensioned()
+    if open_:
+        out["undimensioned"] = open_[:MAX_ROWS]  # type: ignore[typeddict-item]
     if found.unread:
         out["unread"] = found.unread
     return out

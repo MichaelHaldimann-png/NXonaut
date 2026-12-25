@@ -1003,10 +1003,11 @@ class InteractiveHost:
             MainThreadDispatcher,
             run_timeout,
         )
+        from nx_mcp.host import cae_session
         from nx_mcp.host.services import NXServices
         from nx_mcp.workspace import Workspace, default_workspace
 
-        self.session = NXOpen.Session.GetSession()
+        self.session = cae_session.wrap(NXOpen.Session.GetSession())  # a FEM in front is fine
         self.nx = NXOpen
         self.ui = NXOpen.UI.GetUI()
         if self.session.IsBatch:

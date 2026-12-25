@@ -203,7 +203,11 @@ class Plan:
                                "start_angle": math.degrees(start),
                                "end_angle": math.degrees(end)})  # fmt: skip
                 name = f"${len(curves) - 1}"
-                dimensions.append({"kind": "radius", "first": name, "value": self.size(radius)})
+                # An arc that runs on tangent from the seat: NX adds the tangency itself, so its
+                # radius would be one dimension too many.
+                if i or abs(math.remainder(a + math.pi - math.radians(turn), math.pi)) > 1e-6:
+                    dimensions.append(
+                        {"kind": "radius", "first": name, "value": self.size(radius)})  # fmt: skip
                 u, v = points[i + 1]
                 ends.append((name, "end" if side > 0 else "start", u, v if side > 0 else "-" + v))
         curves.append({"type": "line", "start": [up[-1][0], up[-1][1]],
@@ -606,7 +610,6 @@ def bearing_block(prefix: str, p: dict) -> Plan:
         _fixed("$5", "center"),
         *(_level("horizontal", f"${i}") for i in (0, 2, 8)),
         *(_level("vertical", f"${i}") for i in (1, 4, 6, 9)),
-        *({"type": "tangent", "curves": [f"${i}", f"${i + 1}"]} for i in range(2, 8)),
     ], [
         {"kind": "radius", "first": "$5", "value": plan.size("arch_radius")},
         {"kind": "radius", "first": "$3", "value": plan.size("fillet")},

@@ -1,5 +1,6 @@
 """nx_create_part_drawing: the plan, shaft diameters from the side and the one-call recipe."""
 
+import math
 from types import SimpleNamespace as NS
 
 import pytest
@@ -7,7 +8,8 @@ import pytest
 from nx_mcp.core import catalogue
 from nx_mcp.core.errors import NXError
 from nx_mcp.core.tx import Tx
-from nx_mcp.domains.drawing import layout, recipe
+from nx_mcp.domains.drawing import common, layout, marks, placing, recipe
+from nx_mcp.kit import drawing
 from tests.kit import run
 from tests.unit.drawing.fakes import arc_edge, drawing_nx, install_eval, make_view
 from tests.unit.drawing.test_dimensions import dimension_hook
@@ -301,6 +303,32 @@ def test_a_refused_dimension_is_reported_and_a_refused_sheet_ends_the_call(monke
     assert run(drawing_nx(), "nx_create_part_drawing").error["code"] == "NX_BUILD_FAILED"
 
 
+def test_what_a_refused_step_made_is_taken_back(monkeypatch):
+    nx = drawing_nx()
+    undone = []
+    undo = nx.session.UndoToMark
+    monkeypatch.setattr(nx.session, "UndoToMark",
+                        lambda *a: (undone.append(a[0]), undo(*a)), raising=False)  # fmt: skip
+    tools = Tools(monkeypatch, nx_create_drawing_dimension=NXError("NX_BUILD_FAILED", "no"))
+    ok = run(nx, "nx_create_part_drawing")
+    assert (
+        ok.ok
+        and undone
+        and len(undone) == len([c for c in tools.calls if c[0] == "nx_create_drawing_dimension"])
+    )  # each half-made dimension, not the drawing
+
+
+def test_a_datum_stands_straight_off_its_surface():
+    target = marks.Target("fc:1", [100, 50], [140, 50], [0.0, -1.0])
+    mark = marks.Mark("datum", 0, "v:1", "nx_create_gdt", {}, [target], 6.0, 6.0)
+    for used in ([], [marks.Placed(target, [0, 0, 1, 1], [120, 50], [120, 40])]):
+        spot = marks.place(mark, [95, 50, 145, 90], [], [], used, [20, 10, 200, 200])
+        assert spot and spot.box[3] < 50 and spot.arrow[1] == 50
+        assert spot.stub[0] == pytest.approx(spot.arrow[0])  # square to the surface
+        assert spot.box[0] == pytest.approx(spot.stub[0] + marks.STUB)
+        assert not used or abs(spot.arrow[0] - 120) >= marks.APART
+
+
 def test_a_cancelled_step_stops_the_drawing(monkeypatch):
     Tools(monkeypatch, nx_set_sheet_borders=NXError("NX_CANCELLED", "stopped"))  # optional step
     assert run(drawing_nx(), "nx_create_part_drawing").error["code"] == "NX_CANCELLED"
@@ -375,3 +403,153 @@ def test_a_thread_without_a_depth_is_named(monkeypatch):
     assert "the depth of the thread" in drawn()
     callout["parameters"]["depth"] = 12.0
     assert "the depth of the thread" not in drawn()
+
+
+# ---- functional surfaces ---------------------------------------------------------------------
+
+
+class Marking(Tools):
+    """Also draws symbols and frames: NX takes the origin as the upper left corner."""
+
+    def __init__(self, monkeypatch, **results):
+        super().__init__(monkeypatch, **results)
+        self.boxes = {}
+
+    def _mark(self, args, width, height):
+        ref = f"an:{len(self.boxes) + 1}"
+        x, y = args["origin"]
+        self.boxes[ref] = [x, y - height, x + width, y]
+        return {"annotation": {"id": ref}, "box": self.boxes[ref]}
+
+    def nx_create_gdt(self, args):
+        return self._mark(args, 8 if "letter" in args else 40, 7)
+
+    def nx_create_drawing_symbol(self, args):
+        return self._mark(args, 24, 10)
+
+    def nx_edit_annotation(self, args):
+        a, b, c, d = self.boxes[args["annotation"]]
+        x, y = args["position"]
+        self.boxes[args["annotation"]] = [x, y - (d - b), x + c - a, y]
+        return {}
+
+
+def seats(a, b):
+    ground = {"ra": 0.8, "process": "ground"}
+    runout = {"characteristic": "circular_runout", "tolerance": 0.02, "datums": ["A-B"]}
+    return [{"face": a, **ground, "datum": "A"}, {"face": b, **ground, "datum": "B"},
+            {"diameter": 35, "ra": 1.6, "geometry": [runout]}]  # fmt: skip
+
+
+def test_surfaces_get_their_symbols_datums_and_frames(monkeypatch):
+    nx = drawing_nx()
+    a, b = nx.face().ref, nx.face().ref
+    tools = Marking(monkeypatch)
+    edges = tools.nx_list_view_edges
+    placed, real = [], marks.place_all
+
+    def place_all(*args):
+        placed.extend(found := real(*args))
+        return found
+
+    monkeypatch.setattr(marks, "place_all", place_all)
+
+    def with_faces(args):
+        data, spans = edges(args), {a: (0, 1), b: (4, 5)}  # rows of SHAFT at its ends
+        data["faces"] = [
+            {"id": f, "seen": "outline", "diameter": 20.0, "out": [[0, 1], [0, -1]],
+             "lines": [[data["items"][k][side] for k in spans[f]] for side in ("end", "start")]}
+            for f in args.get("faces", [])
+        ]  # fmt: skip
+        return data
+
+    tools.results["nx_list_view_edges"] = with_faces
+    ok = run(nx, "nx_create_part_drawing", surfaces=seats(a, b), general_roughness=3.2)
+    assert ok.ok, ok
+    gdt, finish = tools.made("nx_create_gdt"), tools.made("nx_create_drawing_symbol")
+    assert [g["letter"] for g in gdt[:2]] == ["A", "B"]  # before the frame that names them
+    frame = gdt[2]["frame"]
+    assert frame["datums"] == ["A-B"] and frame["comma"]  # 0,02, as the dimensions
+    for one in placed:  # no leader runs through the text of another mark
+        assert not any(
+            placing.crosses(one.arrow, one.stub, other.box) for other in placed if other is not one
+        )
+        assert all(math.dist(one.arrow, other.arrow) >= marks.APART
+                   for other in placed if other is not one)  # fmt: skip
+    assert gdt[2]["object"] == "fa:2"
+    assert [(s["roughness_ra"], s.get("process")) for s in finish] == [
+        ("0,8", "ground"), ("0,8", "ground"), ("1,6", None), ("3,2", None)]  # fmt: skip
+    assert "object" not in finish[-1]
+    assert tools.made("nx_create_note")[-1]["text"] == ["(Ra 0,8  Ra 1,6)"]
+    boxes = list(tools.boxes.values())
+    for i, box in enumerate(boxes):
+        assert box[0] > 20 and box[2] < 287 and box[1] > 10 and box[3] < 200
+        assert not any(placing.overlap(box, other) for other in boxes[i + 1 :])
+    assert {m["surface"] for m in ok.data["marks"]} == {a, b, "⌀35"}
+    assert ok.data["problems"] == 0, ok.data["report"]
+
+
+def test_what_cannot_be_drawn_is_named(monkeypatch):
+    Marking(monkeypatch)
+    wanted = [
+        {"diameter": 20, "ra": 0.8, "datum": "A"},  # two seats of that size
+        {"diameter": 35, "geometry": [
+            {"characteristic": "concentricity", "tolerance": 0.02, "datums": ["A"]},
+            {"characteristic": "circular_runout", "tolerance": 0.02, "datums": ["A"]}]},
+        {"diameter": 99, "ra": 0.8},
+    ]  # fmt: skip
+    report = " | ".join(run(drawing_nx(), "nx_create_part_drawing", surfaces=wanted).data["report"])
+    assert "2 surfaces have this diameter" in report and "name its face" in report
+    assert "concentricity belongs to the axis" in report
+    assert "circular_runout left out, datum A" in report
+    assert "⌀99: no view shows this surface" in report
+
+
+@pytest.mark.parametrize(
+    "surface",
+    [
+        {"ra": 0.8},
+        {"diameter": 20},
+        {"diameter": 20, "datum": "A", "process": "ground"},
+        {"diameter": 20, "geometry": [{"characteristic": "circular_runout", "tolerance": 0.1}]},
+        {"diameter": 20, "geometry": [
+            {"characteristic": "position", "tolerance": 0.1, "datums": ["C"]}]},
+        {"diameter": 20, "datum": "A", "geometry": [
+            {"characteristic": "flatness", "tolerance": 0.1, "datums": ["A"]}]},
+    ],
+)  # fmt: skip
+def test_unclear_surfaces_are_refused_before_nx(monkeypatch, surface):
+    tools = Marking(monkeypatch)
+    refused = run(drawing_nx(), "nx_create_part_drawing", surfaces=[surface])
+    assert not refused.ok and refused.error["code"] == "NX_INVALID_ARGUMENT" and not tools.calls
+
+
+# ---- where a leader ends -----------------------------------------------------------------------
+
+
+def test_a_leader_ends_on_the_outline_nearest_to_its_text():
+    nx, view, end, face, _ = shaft_nx()  # d 20 along x, its end at x = 40
+    start = arc_edge(nx, (0, 0, 0), 10, normal=(1, 0, 0))
+    install_eval(nx, [end, start])
+    face.GetEdges = lambda: [start, end]
+    nx.uf.Modeling.AskFaceData = lambda tag: (16, [0, 0, 0], [1, 0, 0], [0] * 6, 10.0, 0.0, 1)
+    nx.uf.Modeling.AskPointContainment = lambda p, tag: 1
+    rows = run(nx, "nx_list_view_edges", view=view.ref, faces=[face.ref]).data["faces"]
+    assert rows[0]["seen"] == "outline" and rows[0]["diameter"] == 20.0
+    (up, down), (above, below) = rows[0]["lines"], rows[0]["out"]
+    assert abs(up[0][1] - down[0][1]) == pytest.approx(20) and above == [-v for v in below]
+    tx = NS(uf=nx.uf, nx=nx.nx, part=nx.part)
+    for line, way in ((up, above), (down, below)):
+        far = [line[0][0] + 5, line[0][1] + 30 * way[1]]
+        spot = common._nearest_rim(tx, view, face, far)
+        at = drawing.to_sheet(tx, view, spot)
+        assert at[1] == pytest.approx(line[0][1])  # that side of the shaft, not its middle
+        wanted = [(line[0][0] + line[1][0]) / 2 + 1.3, line[0][1]]
+        spot = common._nearest_rim(tx, view, face, far, wanted)
+        at = drawing.to_sheet(tx, view, spot)
+        assert at[:2] == pytest.approx(wanted)  # where the caller wants its end
+
+
+def test_a_bore_has_no_outline_outside_a_section():
+    nx, view, _end, face, _ = shaft_nx(sign=-1)
+    assert common.outline_of(NS(uf=nx.uf, nx=nx.nx, part=nx.part), view, face) == []

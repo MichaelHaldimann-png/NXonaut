@@ -16,6 +16,8 @@ there, then all constraints are created and solved together.
 - Only the components this call places may move: they are the network's moving group and
   everything else is grounded. In one ungrounded network NX moved a component that had no
   constraint of its own (live NX 2512, ``fasteners``).
+- A linkage that ties back to the frame closes only when its parts move together
+  (``closing``); joints the constraints leave free stay free.
 - When NX does not solve them all together, they are solved component by component in the
   order they were placed, before the call gives up.
 - NX's sign of a distance depends on the faces: a component that ends on the wrong side has
@@ -38,12 +40,24 @@ from nx_mcp.core.catalogue import tool
 from nx_mcp.core.errors import NXError, fail, native
 from nx_mcp.core.tx import Tx
 from nx_mcp.core.types import QUANTITY_MAX, Doc, Items, PathTo, Text, forbid_extra
-from nx_mcp.domains.assembly import common, components, constraints, placing, structure
-from nx_mcp.domains.assembly.placing import Geo, Link
+from nx_mcp.domains.assembly import common, components, constraints, structure
 from nx_mcp.kit import bodies as kbodies
-from nx_mcp.kit import builders, expr, facts, geom, model, parts, readback, select
+from nx_mcp.kit import (
+    builders,
+    closing,
+    expr,
+    facts,
+    geom,
+    linkage,
+    model,
+    parts,
+    placing,
+    readback,
+    select,
+)
 from nx_mcp.kit import pose as kpose
 from nx_mcp.kit import units as kit_units
+from nx_mcp.kit.placing import Geo, Link
 
 MAX_COMPONENTS = 200
 MAX_CONSTRAINTS = 500
@@ -174,15 +188,6 @@ class _Source:
         return self._circles
 
 
-def _local(pose, kind, point, direction) -> Geo:
-    t, r = kpose.inverse(pose)
-    return Geo(
-        kind,
-        tuple(geom.add(geom.matvec(r, point), t)),
-        tuple(geom.matvec(r, direction)),
-    )
-
-
 def _box(tx, obj) -> list[float]:
     with native():
         return [float(v) for v in tx.uf.ModlGeneral.AskBoundingBox(obj.Tag)]
@@ -305,7 +310,7 @@ def _choose(tx, source: _Source, pick: _Pick, circles: bool) -> tuple[Any, Geo]:
     if not all(_one_place(kind, first, row) for row in tied):
         texts = []
         for row in tied:
-            at = _local(source.pose, kind, row[1], row[2]).point
+            at = linkage.local(source.pose, kind, row[1], row[2]).point
             name = f"d{round(row[3], 4):g}" if row[3] else pick.way
             texts.append(f"{name}@" + ",".join(f"{round(v, 3) + 0.0:g}" for v in at))
         fail("NX_AMBIGUOUS_REFERENCE", f"{pick.text}: several places fit",
@@ -313,7 +318,7 @@ def _choose(tx, source: _Source, pick: _Pick, circles: bool) -> tuple[Any, Geo]:
              details={"candidates": list(dict.fromkeys(texts))[:20]})  # fmt: skip
     if len(tied) > 1 and kind != "circle":  # one plane or axis in several faces: the largest
         first = max(tied, key=lambda row: _size(tx, row[0]))
-    return first[0], _local(source.pose, kind, first[1], first[2])
+    return first[0], linkage.local(source.pose, kind, first[1], first[2])
 
 
 def _size(tx, obj) -> float:
@@ -332,20 +337,7 @@ def _one_place(kind, a, b) -> bool:
 def _given(tx, component, ref, field_, type) -> tuple[Any, Geo]:
     """A face or edge given by id."""
     obj = constraints._geometry(tx, ref, component, field_, type)
-    pose = structure.pose(component)
-    if tx.kind_of(obj) == "edge":
-        row = facts.edge(tx, obj)
-        if row["kind"] == "arc" and row["normal"] is not None:
-            return obj, _local(pose, "circle", row["center"], geom.unit(row["normal"]))
-        if row["kind"] == "line":
-            return obj, _local(pose, "axis", row["start"],
-                               geom.unit(geom.sub(row["end"], row["start"])))  # fmt: skip
-        return obj, _local(pose, "other", row["start"], [0.0, 0.0, 1.0])
-    code, point, direction = select.face_data(tx, obj)
-    kinds = {select.FACE_PLANE: "plane", select.FACE_CYLINDER: "axis", select.FACE_CONE: "axis"}
-    if code not in kinds:
-        return obj, _local(pose, "other", point, [0.0, 0.0, 1.0])
-    return obj, _local(pose, kinds[code], point, geom.unit(direction))
+    return obj, linkage.read(tx, obj, structure.pose(component))
 
 
 # ---------------------------------------------------------------------------
@@ -636,6 +628,8 @@ def _refuse(tx, jobs, bad, planned) -> None:
         )
     if any(job.type == "concentric" for job in jobs):
         hint += "; " + constraints.CONCENTRIC_HINT
+    if any(job.type == "align_lock" for job in jobs):
+        hint += "; align_lock also locks the turn about the axis: use align for a hinge"
     fail("NX_CONSTRAINT_UNSATISFIED",
          f"{len(bad)} of {len(jobs)} constraints did not solve; nothing was kept",
          field=f"/constraints/{bad[0].index}" if bad[0].index >= 0 else None,
@@ -679,12 +673,12 @@ def nx_create_assembly(
     components: Annotated[list[NewComponent], Items(0, MAX_COMPONENTS)],
     constraints: Annotated[list[Rule], Items(0, MAX_CONSTRAINTS)],
 ) -> AssemblyData:
-    """Add saved parts to the work assembly and constrain them in one call and one solve.
-    a and b: COVER/-z, geometry in the part's own coordinates, no lookups: +z (outermost face
-    that way), +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints
-    set the poses: touch and distance make faces look at each other, align the same way. An
-    empty assembly's first component is fixed. Call again to add more; what is there stays
-    unless it is an a."""
+    """Add saved parts to the work assembly and constrain them in one solve.
+    a and b: COVER/-z, geometry in the part's coordinates: +z (outer face that way),
+    +z@0,0,5 (nearest that point), axis, d9@20,0,0 (diameter 9), fc:12. Constraints set the
+    poses. touch, distance: faces look at each other; align: same way. Hinge: align axes
+    + touch; align_lock also locks the turn. An empty assembly's first part is fixed. Call
+    again to add; the rest stays unless it is an a."""
     return _assemble(tx, components, constraints)
 
 
@@ -786,6 +780,8 @@ def _place(tx, jobs, live, before):
     poses, order = placing.place(start, grounded, links)
     if not grounded and order:  # nothing stands still: the first one does
         free.remove(order[0])
+    if _misses(jobs, poses):  # linkages: the parts of a loop only close it together
+        poses = closing.close_loops(poses, [k for k in order if k in free], links)
     for key in order:
         if not kpose.close(poses[key], start[key], 1e-9):
             tx.checkpoint()

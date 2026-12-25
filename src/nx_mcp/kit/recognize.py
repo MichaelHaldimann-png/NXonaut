@@ -640,7 +640,7 @@ def _edge_chamfers(faces, n, x0, y0, tol):
                 owners.setdefault(x["tag"], []).append(i)
     used, swaps, chamfers, rounds = set(), {}, [], []
     for i, f in enumerate(faces):
-        if f["type"] == TORUS and f.get("sense", 1) > 0 and _parallel(f["dir"], n):
+        if f["type"] == TORUS and _parallel(f["dir"], n):
             row = _corner_round(faces, owners, i, n, tol)
             if row is not None:
                 swaps[("grow", row.pop("tag"))] = f["minor"]
@@ -648,8 +648,7 @@ def _edge_chamfers(faces, n, x0, y0, tol):
                 used.add(i)
             continue
         bevel = f["type"] == PLANE and not (_parallel(f["dir"], n) or _perpendicular(f["dir"], n))
-        fillet = (f["type"] == CYLINDER and f.get("sense", 1) > 0
-                  and _perpendicular(f["dir"], n))  # fmt: skip
+        fillet = f["type"] == CYLINDER and _perpendicular(f["dir"], n)  # outer or pocket floor
         if not (bevel or fillet):
             continue
         cap = wall = None

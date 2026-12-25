@@ -11,6 +11,7 @@ names a builder's table takes; ``nx.solve_failed`` makes the solve fail.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 from tests.kit.kernel import services
@@ -86,8 +87,8 @@ def _fem(nx, part):
     part.SmartSelectionMgr = NS(CreateRelatedFaceMethod=related)
     part.BaseFEModel = NS(
         MeshManager=NS(GetAutoElementSize=lambda bodies: 4.0, CreateMesh3dTetBuilder=mesh_builder),
-        FenodeLabelMap=NS(GetNumNodes=lambda: 1234),
-        FeelementLabelMap=NS(GetNumElements=lambda: 567),
+        FenodeLabelMap=NS(NumNodes=1234),
+        FeelementLabelMap=NS(NumElements=567),
     )
     part.UnitCollection = NS(FindObject=lambda name: NS(Name=name))
 
@@ -111,6 +112,11 @@ def _sim(nx, part):
         def __init__(self):
             super().__init__("FEModelOccurrence[3]")
             self.JournalIdentifier = "FEModelOccurrence[3]"
+
+        def GetComponent(self):  # NX 2512: FindOccurrence(cae_face) finds it
+            if nx.find_needs_prefix:
+                raise NXException(3520016, "No object found")
+            return NS(FindOccurrence=lambda face: NS(occ=face))
 
         def Find(self, name):
             if nx.find_needs_prefix and not name.startswith("CAEFace FEModelOccurrence"):
@@ -147,11 +153,44 @@ def _sim(nx, part):
         return make
 
     def solution(solver, analysis, kind, name, _axisym):
-        made = NS(solver=solver, analysis=analysis, kind=kind, Name=name, solved=False)
+        made = NS(solver=solver, analysis=analysis, kind=kind, Name=name, solved=False,
+                  requests=None)  # fmt: skip
+        made.PropertyTable = NS(
+            SetNamedPropertyTablePropertyValue=lambda n, v: setattr(made, "requests", (n, v))
+        )
         part.solutions.append(made)
         return made
 
+    def request_table(kind, solver, language, name, label):
+        values = {}
+        table = NS(SetIntegerPropertyValue=lambda n, v: values.__setitem__(n, v))
+        return NS(kind=kind, solver=solver, Name=name, values=values, PropertyTable=table)
+
     part.FinalizeCreation = finalize
+    part.ModelingObjectPropertyTables = NS(CreateModelingObjectPropertyTable=request_table)
+    part.view = NS(scale=2.0, origin=None, oriented=None)
+    part.ModelingViews = NS(WorkView=NS(
+        Orient=lambda canned, fit: setattr(part.view, "oriented", (canned, fit)),
+        Scale=2.0,
+        SetScale=lambda value: setattr(part.view, "scale", value),
+        SetOrigin=lambda point: setattr(part.view, "origin", point),
+    ))  # fmt: skip
+
+    def image_builder():
+        made = NS(FileFormats=NS(Png="png"), BackgroundOptions=NS(CustomColor="custom"),
+                  background=None, Destroy=lambda: None)  # fmt: skip
+        made.SetCustomBackgroundColor = lambda rgb: setattr(made, "background", rgb)
+
+        def commit():
+            if nx.picture_fails:
+                raise NXException(3520099, "Image export failed")
+            Path(made.FileName).write_bytes(b"\x89PNG")
+            nx.pictures.append(made)
+
+        made.Commit = commit
+        return made
+
+    part.Views = NS(CreateImageExportBuilder=image_builder)
     part.Simulation = NS(
         CreateSolution=solution,
         Femodel=Occurrence(),
@@ -176,14 +215,19 @@ def _file_new(nx):
             elif name.endswith(".sim"):
                 _sim(nx, part)
             part.application = getattr(self, "ApplicationName", None)
+            part.cae = name.endswith((".fem", ".sim"))  # Parts.Display/Work refuse it, as NX
             return part
 
     return lambda: CaeFileNew(nx)
 
 
 def _result_types(nx):
+    """As NX 2512 after a CORNER request: stress at element centres listed first."""
     quantity = nx.nx.CAE.Result.Quantity
-    return [NS(Quantity=quantity.Stress), NS(Quantity=quantity.Displacement)]
+    where = nx.nx.CAE.Result.Location
+    return [NS(Quantity=quantity.Stress, Location=where.Element, centre=True),
+            NS(Quantity=quantity.Stress, Location=where.ElementNodal),
+            NS(Quantity=quantity.Displacement, Location=where.Nodal)]  # fmt: skip
 
 
 def fem_nx():
@@ -193,19 +237,28 @@ def fem_nx():
     nx.licenses.add("nx_masterfem")
     nx.descriptors = {"fixedConstraint", "fixedTranslationConstraint", "magnitudeDirectionForce",
                       "2DPressureLoad", "gravity"}  # fmt: skip
-    nx.properties = {"Magnitude", "Pressure", "Direction"}
+    nx.properties = {"TotalForce", "Local Axis"}  # magnitudeDirectionForce on NX 2512
     nx.find_needs_prefix = False
     nx.listed = None  # property names a BC table lists (None: it lists none)
     nx.solve_failed = False
-    nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}
+    nx.cae_peaks = {"Stress": (123.0, 7), "Displacement": (0.25, 9)}  # (peak, node index)
+    nx.peak_locations = {"Stress": "ElementNodal", "Displacement": "Nodal"}
     nx.solves = []
+    nx.pictures = []
+    nx.picture_fails = False
+    nx.postviews = []
+    nx.nx.View = NS(Canned=NS(Isometric="iso"), ScaleAdjustment=NS(Fit="fit"))
     nx.result_types = None
+
+    def manager(session):
+        nx.solve_session = session  # NX's own session object, never NXonaut's wrapper
+        return NS(SolveChainOfSolutions=chain)
 
     def chain(solutions, *_options):
         nx.solves.append(solutions)
         return (0, 1, 0) if nx.solve_failed else (1, 0, 0)
 
-    location = NS(Nodal=0, ElementNodal=1)
+    location = NS(Nodal=0, ElementNodal=1, Element=2)
     nx.nx.CAE = NS(
         FemCreationOptions=NS(UseBodiesOption=NS(SelectedBodies=0, VisibleBodies=1)),
         BaseFemPart=NS(AxisymAbstractionType=NS(NotSet=0)),
@@ -219,18 +272,30 @@ def fem_nx():
             SetupCheckOption=NS(CompleteCheckAndOutputErrors=2),
             SolveMode=NS(Foreground=1),
         ),
-        SimSolveManager=NS(SolveChainOfSolutions=chain),
+        SimSolveManager=NS(GetSimSolveManager=manager),
         Result=NS(
             Quantity=NS(Stress="Stress", Displacement="Displacement"),
             Component=NS(VonMises="VonMises", Magnitude="Magnitude"),
             Location=location,
+            DeformationScale=NS(Model=0, Absolute=1),
         ),
+        PostLegend=NS(Detailed="detailed"),
     )
     nx.nx.SmartObject.UpdateOption.AfterModeling = 2
 
     def access(result, parameters):
-        peak, node = nx.cae_peaks[parameters.type.Quantity]
-        return NS(AskMinMaxLocation=lambda: (location.Nodal, 0.0, peak, 0, 0, 0, node))
+        quantity = parameters.type.Quantity
+        peak, node = nx.cae_peaks[quantity]
+        if getattr(parameters.type, "centre", False):
+            peak = peak / 2  # what a coarse mesh reads at the element centres
+        where = nx.peak_locations[quantity]
+        if where == "Nodal":  # (location, min, max, min id, max id, min sub id, max sub id)
+            found = (location.Nodal, 0.0, peak, 1, node, -1, -1)
+        elif where == "ElementNodal":
+            found = (location.ElementNodal, 0.0, peak, 1, 40, 2, node)
+        else:  # an element: its nodes' centre
+            found = (location.Element, 0.0, peak, 1, node, -1, -1)
+        return NS(AskMinMaxLocation=lambda: found)
 
     def solution_result(solution):
         types = nx.result_types if nx.result_types is not None else _result_types(nx)
@@ -238,7 +303,8 @@ def fem_nx():
         return NS(
             solution=solution,
             GetLoadcases=lambda: [NS(GetIterations=lambda: [iteration])],
-            AskNodeCoordinates=lambda nodes: [NS(X=float(nodes[0]), Y=1.0, Z=2.0)],
+            AskNodeCoordinates=lambda nodes: [NS(X=float(n), Y=1.0, Z=2.0) for n in nodes],
+            AskElementNodes=lambda element: [element, element + 2],
         )
 
     def parameters():
@@ -252,6 +318,24 @@ def fem_nx():
         CreateSolutionResult=solution_result,
         CreateResultParameters=parameters,
         CreateResultAccess=access,
+        CreateDeformationParameters=lambda: NS(),
+    )
+
+    def postview(index, result, overlay, params):
+        made = NS(params=params, deformation=None, deformed=False, legend=None, deleted=False)
+        nx.postviews.append(made)
+        return len(nx.postviews)
+
+    def view_of(i):
+        return nx.postviews[i - 1]
+
+    nx.session.Post = NS(
+        CreatePostviewForResult=postview,
+        PostviewSetDeformation=lambda i, d: setattr(view_of(i), "deformation", d),
+        PostviewSetDeformed=lambda i, on: setattr(view_of(i), "deformed", on),
+        PostviewSetLegend=lambda i, show, kind: setattr(view_of(i), "legend", kind),
+        PostviewUpdate=lambda i: None,
+        PostviewDelete=lambda i: setattr(view_of(i), "deleted", True),
     )
     return nx
 

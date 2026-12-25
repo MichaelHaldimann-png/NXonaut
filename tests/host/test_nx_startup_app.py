@@ -113,6 +113,30 @@ def test_a_second_nx_claims_instance_2_and_its_own_state_folder(tmp_path, monkey
     assert state["ok"] and not (tmp_path / ".nx-mcp" / "dev-state.json").exists()
 
 
+def test_nx_with_another_registry_but_the_same_workspace_is_refused(tmp_path, monkeypatch):
+    """Instance ids are unique per registry: an NX with its own registry but this
+    workspace would be "1" too and share NX 1's state folder (refs, reload requests)."""
+    (tmp_path / ".nx-mcp").mkdir()
+    owner = {"pid": os.getppid(), "claimed_at": 0, "registry": "elsewhere"}  # alive
+    (tmp_path / ".nx-mcp" / "host-owner.json").write_text(json.dumps(owner))
+    app = load(tmp_path, monkeypatch)
+    started = []
+    monkeypatch.setattr(app, "purge_nx_mcp", lambda: None)
+    monkeypatch.setitem(sys.modules, "nx_mcp.interactive", fake_interactive(started))
+    monkeypatch.setattr(app.importlib, "import_module", lambda name: sys.modules[name])
+    monkeypatch.setattr(app, "nx_has_main_window", lambda: True)
+    app.tick()
+    assert started == [] and app.state["host"] is None and app.state["instance"] is None
+    from nx_mcp import instances
+
+    assert instances.entries() == []  # the registry slot is free again
+    own = tmp_path / ".nx-mcp" / f"refused-{os.getpid()}"
+    message = (own / "resident-error.txt").read_text()
+    assert "same registry" in message and "Traceback" not in message
+    assert app.RESTART_FILE.parent == own and not (tmp_path / ".nx-mcp" / "dev-state.json").exists()
+    assert json.loads((tmp_path / ".nx-mcp" / "host-owner.json").read_text()) == owner
+
+
 def test_dev_restart_starts_a_new_host_and_survives_bad_code(tmp_path, monkeypatch):
     app = load(tmp_path, monkeypatch)
     started = []

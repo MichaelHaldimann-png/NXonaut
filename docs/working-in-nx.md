@@ -41,6 +41,9 @@ licence server and NX settings). Every NX gets a number, shown in its panel titl
 - At most 4 NX by default: set `NXONAUT_MAX_INSTANCES` or `"max_nx_instances"` in
   `<workspace>/.nxonaut/config.json` (see [Settings](settings.md)). A new NX starts only
   while about 3.5 GB of memory are free for it (`NXONAUT_NX_MEMORY_GB`).
+- NX windows that share a workspace share one registry: an NX started with another
+  `NX_MCP_BRIDGE_DESCRIPTOR` but the same workspace does not start NXonaut and says why
+  (give it its own `NX_MCP_WORKSPACE` instead).
 - An NX you work in (your own parts are open there, or you used it in the last 10
   minutes) is never picked for new agents or parallel jobs.
 

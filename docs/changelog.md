@@ -1,6 +1,80 @@
 # Changelog
 
-## 1.5.0 (unreleased)
+## 1.6.0 (unreleased)
+
+**Added**
+- O-ring grooves, undercuts and T-slots in one call each. `nx_create_grooves` takes `o_ring`
+  with the ring's section (`cord`, `dynamic` for a sliding seal) and rounds the groove floor;
+  `nx_create_undercuts` finds the shoulder of a shaft or bore and cuts DIN 509 form E or F by
+  the diameter; `nx_create_t_slots` cuts one DIN 650 T-slot or a row through a body. Fully
+  constrained, every size a named expression; about 3 s a call on NX 2512. The T-slot sizes
+  were found complete in one published table only: compare them with the standard for
+  critical parts. Acceptance: `modeling/grooves_o_ring`, `modeling/undercuts`,
+  `modeling/t_slots`.
+- Mechanisms move as a whole: in `nx_run_motion_sweep` everything the assembly constraints
+  tie to a turning or sliding part follows, closed loops included, so a crank drives its
+  linkage through a full turn. Every step is watched for collisions between moving parts (with
+  the value they start at), and positions and angles come back without naming points first.
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slots,
+  chamfers and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter.
+  The symbols of a view are placed together, so their leaders keep apart and do not cross.
+  Acceptance: `drawing/undimensioned_sizes`.
+- `nx_run_fem_analysis` also makes a stress picture beside the SIM (`<sim>_stress.png`): von Mises
+  colours on the deformed body with NX's legend, isometric, white background (`picture`).
+
+**Fixed**
+- The design rules' DIN 509 table named too large undercuts for alternating load; it now
+  also lists the width and form F's depth.
+- `nx_create_explosion` with `auto`: a plate under several parts only goes down, also when one
+  of them leaves sideways.
+- `nx_run_fem_analysis` solves on NX 2512: the SIM template, the faces in the SIM, the force's
+  property names, the solve manager and Nastran's output requests are the ones NX takes;
+  node and element counts and where the peaks sit are read back. Pressure and gravity loads
+  are refused before NX for now (NX did not take any name tried for them).
+  Stresses are read at the element corners and NX's automatic element size is capped at
+  half the body's smallest extent: a coarse mesh read only half the stress at a clamped root.
+  Proven on live NX 2512 (`optimization/fem`, 33 checks), so the tool is now visible:
+  a 100 x 20 x 10 mm steel bar under 200 N gives 0.19 mm and 62 MPa (hand 60) in 24 s.
+- NXonaut works while a Simcenter `.fem` or `.sim` is displayed: NX refuses the usual
+  display and work part reads there ("Part file is not a .prt file"), which failed every
+  call, even `nx_list_parts`. Tools that need a `.prt` now say so and name the part to
+  activate instead, and a `.fem` or `.sim` loaded beside the `.prt` is never
+  picked as a modelling call's part.
+
+## 1.5.0 (2026-12-24)
+
+**Whole jobs in one step.** Claude now builds a part, an assembly or a drawing in one call instead of dozens, and checks the result itself.
+
+### Highlights
+
+- **Whole parts and sketches in one step.** Sketches come fully constrained with named dimensions, so you can keep editing the part. Slots included.
+- **Keyways and grooves in one step.** Parallel keys (DIN 6885-1), circlip grooves (DIN 471, DIN 472) and your own turned grooves, sized from the shaft or bore diameter.
+- **Whole assemblies in one step.** All components and constraints together; NX solves once. Contradicting constraints are named.
+- **Exploded views by themselves.** Screws leave along their axes, parts in the reverse order of assembly, with a picture if you want one.
+- **Workshop drawings in one step.** Views, dimensions, threads, pitch circles, centre lines and title block. Roughness, datums and form and position tolerances for the functional surfaces come along when you or Claude name them. At the end NXonaut looks at the finished sheet and moves texts that are covered.
+- **Buttons in the NXonaut tab.** Finish Part, Create Drawing, Check Part, Explode, Check Clashes, Export STEP and PDF and more. They run in NX, without Claude and without tokens.
+- **STEP to native features.** Turned and milled parts are rebuilt with sketches, pockets, holes, slots, keyways, chamfers and fillets, pocket floors included, and checked against the original.
+- **Screws, washers and nuts** picked from the hole, placed and constrained.
+- **Rolling bearings** chosen from the shaft or bore: 138 deep groove, needle and drawn cup sizes, with recommended fits. Outside dimensions follow the standards, the inside is simplified.
+- **Cables** between two connectors, with bend radius, cut length and collision check.
+- **Realistic materials and studio pictures**, several views in one call.
+- **Convert CAD files in batches**, whole folders at once.
+- **Several NX windows** can share the work: one builds the assembly, the others the parts.
+
+### Tested in real NX
+
+**Passed in NX 2512:** whole assemblies, exploded views, screws and nuts, bearings, cables, keyways and grooves, one-call drawings with surfaces, tolerances and self-check, sections through a point, STEP to features, materials and studio pictures, file conversion (without FreeCAD files), scripts for whole parts, view fitting.
+
+**Available, but without a complete check in real NX:** the buttons in the NXonaut tab, and sharing work between several NX windows.
+
+**Not available yet:** FEM. The first runs in real NX still fail, so the tool and its button stay locked. FreeCAD import and export and part variants are built, but stay switched off until they have passed in real NX.
+
+### Update
+
+Download `nxonaut.mcpb` below, drag it into Claude Desktop (Settings, then Extensions), then restart Claude and NX.
+
+### All changes
 
 Tools whose acceptance scenarios have not run on live NX stay hidden until they have.
 
@@ -12,6 +86,41 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   for the drawing. The finished solid is compared with the volume worked out beforehand.
   Shafts, flanges, plates, discs and brackets stay with the `nx_run_journal` examples.
   Acceptance: `modeling/basic_part_*` (not yet run on live NX).
+- Keyways and circlip grooves in one call: `nx_create_grooves` takes the cylindrical face of
+  a shaft or bore and picks the size from its diameter: parallel keys DIN 6885-1, retaining
+  rings DIN 471 and DIN 472, or your own width and depth for any turned groove. Turned
+  grooves on one axis share one sketch and one revolve; the sketches are fully constrained
+  and every size is a named expression. A hub keyway runs through the bore and stops at a
+  solid bottom. Acceptance: `modeling/grooves`.
+- `nx_create_sketch` lines take `construction: true`: a centreline or reference line in the
+  one-call sketch.
+- Exploded views by themselves: `nx_create_explosion` with `auto` takes any assembly apart in
+  one call. Screws leave along their axes, parts in the reverse order of assembly (returned),
+  shafts with their bearings stay in line, the fixed or largest part stays put. `picture`
+  writes the isometric view as a PNG.
+- `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
+  cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
+  `align_lock` also locks the turn).
+- Drawings a workshop can make the part from: `nx_create_part_drawing` takes the functional
+  surfaces along (`surfaces`): roughness Ra with the process (ground, honed), datum letters,
+  and form and position tolerances, also to a common datum A-B; `general_roughness` puts the
+  surface of everything else above the title block. Symbols stand at free places beside the
+  view with their arrows on the surface; what has no place or no datum is named, nothing is
+  guessed. Acceptance: `drawing/part_drawing_surfaces`, `drawing/surface_symbols`.
+- Leaders to a shaft's face or a hole end on the drawn outline nearest to the text instead of
+  in the middle of the part; datum symbols end in the filled triangle of ISO 5459.
+  `nx_create_drawing_symbol` takes `process` and places a general symbol without a leader,
+  `leader_at` names the point a leader ends at, `nx_create_gdt` takes datums by their letters (`A`, common: `A-B`), and
+  `nx_list_view_edges` tells how a view shows given `faces`.
+- Drawings of parts with fillets and drafts stay readable: edges where a fillet runs out
+  smoothly get no dimension (they gave sizes like 0.055 or R25.739), positions closer than
+  1 mm become one, and a view with more than 15 sizes on such a shape falls back to bores,
+  the eyes around them, their distances and the overall sizes, and says so. `nx_list_view_edges` marks
+  those edges. Equal deviations are written as one value, 110 ±0,02. `nx_check_drawing` also names
+  leaders that run through a text, and tolerance frames can show a decimal comma (`comma`).
+- Fixed: surface symbols showed no Ra value in parts with a newer drafting standard (each
+  standard draws other fields); `standard` sets ISO 21920, which the one-call drawing uses; setting a tolerance
+  no longer fails because NX moved the text.
 - A section view can cut through a model point (`center`): the part's arc centre or edge end
   there sets the cut; none there names the nearest such points.
 - A slot in `nx_create_sketch` with `names: {centers, diameter}` comes fully parametric in
@@ -74,6 +183,9 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   back into Python for every window on the desktop: a scan takes 0.12 ms instead of 0.41 ms
   and holds Python's lock less. Calls are not measurably faster; dialogs are still reported
   at once.
+- Reverse engineering of pocket floor fillets: the rounded edge between a pocket's floor
+  and its walls (also around rounded pocket corners) is rebuilt sharp and blended after the
+  corner rounds.
 - Reverse engineering of chained edges: fillets on the end-face edges that run around
   rounded corners are rebuilt after the corner rounds (one blend over the whole chain), and
   a block chamfered on every edge gets one chamfer on its sharp edges, corners included.
@@ -96,8 +208,7 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - Reverse engineering of milled parts: `nx_create_features_from_body` now also rebuilds
   parts machined from one side with pockets, steps, islands and flat-bottomed holes (a base
   extrude, then one cut per floor level) and round cross holes in milled and turned parts
-  (circle cuts along their axis); pocket corner radii are blended. Still not rebuilt:
-  chamfers, drill points and countersinks, undercuts and parts machined from both sides.
+  (circle cuts along their axis); pocket corner radii are blended.
 - `nx_create_assembly`: a whole assembly in one call, components and constraints together.
   Before, every component, every face lookup and every constraint was a call of its own, and
   NX updated and solved after each. Now all components go in first, NXonaut works out their
@@ -205,6 +316,14 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   are not modelled. A standard part made once and saved is
   copied into the next assembly instead of being modelled again. Acceptance:
   `assembly/fasteners`, run on live NX 2512.
+- `nx_create_bearings`: puts rolling bearings on shafts or in housing bores in one call. It
+  reads the seat's diameter and shoulder, chooses the bearing (deep groove 60, 62, 63, 618,
+  619 and small sizes; needle NA49; drawn cup HK) or takes a designation such as `6204-2RS`,
+  models it beside the assembly, places and constrains it, and names the recommended fits,
+  shoulder heights, fillet and alternatives. Up to 20 seats a call; `insert: false` only shows
+  the choice. Outside dimensions are the standard's (ISO 15, 1206, 3245); the inside is
+  simplified. Saved bearings are reused in the next assembly. Live NX 2512: three new
+  bearings in 15.6 s, one already modelled in 1.0 s. Acceptance: `assembly/bearings`.
 - `nx_run_batch` and scripts can now run `nx_set_expression` and `nx_create_reference_set`.
   A later step may build in a part an earlier step created (it was refused as the
   engineer's part).
@@ -217,6 +336,12 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
   run on live NX 2512.
 
 **Fixed**
+- Faster fully constrained sketches: a horizontal, vertical or point-on-curve constraint that
+  the drawn geometry already meets is created without a drag and solve of its own; one solve
+  after all items, and every item is still checked. Live, such items cost 0.7-0.9 s each.
+- A one-call sketch asks NX for its solver status once per change instead of three times:
+  the dimension pre-check and the finish reuse the status an earlier step computed for the
+  same constraints and geometry (0.23 s each, live NX 2512).
 - A second tangent on a slot's end arc is refused before NX: it opened NX's blocking "Update
   Sketch" dialog (arcs turned into closed curves). The hint gives the constraints that hold a
   slot.

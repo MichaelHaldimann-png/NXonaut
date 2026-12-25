@@ -19,12 +19,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from nx_mcp.domains.drawing import auto_dimensions
+from nx_mcp.domains.drawing import auto_dimensions, worth
 
 FIRST = 10.0  # from the outline to the first dimension line
 STEP = 8.0  # between dimension lines
 TOLERANCE_STEP = 10.0  # when a line carries two-line deviations
 CHAR = 2.3
+SMALL_CHAR = 1.8  # of two deviations over each other
 LETTER = 3.5
 TEXT_HEIGHT = 5.0
 CLEAR = 2.0
@@ -91,6 +92,10 @@ class ViewPlan:
     pitches: list[list[str]] = field(default_factory=list)  # hole edges on a pitch circle
     axes: list[list[str]] = field(default_factory=list)  # end edges and faces of a shaft
     left_out: int = 0
+    skipped: set[tuple[str, float]] = field(default_factory=set)  # sizes not worth one
+    simplified: bool = False  # only bores, distances and outer sizes (``worth.py``)
+    moved: tuple[float, float] = (0.0, 0.0)  # with its view, since the edges were read
+    mark_room: float = 0.0  # height of its symbols and tolerance frames (``marks.py``)
 
     def side(self, name: str) -> list[Line]:
         return [line for line in self.lines if line.side == name]
@@ -166,6 +171,11 @@ def _wanted(kind: str, value: float, feature: str, tolerances: list[dict]) -> di
     return None
 
 
+def even(want: dict) -> bool:
+    """±x: also when both deviations were given, +x and -x."""
+    return "lower" not in want or abs(want["upper"] + want["lower"]) <= 1e-9
+
+
 def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[float, bool, str]:
     """``(text length, two lines, fit display)``: the deviations only where they fit."""
     size = len(f"{sign}{value:.6g}") * CHAR
@@ -177,9 +187,10 @@ def _text(value: float, sign: str, want: dict | None, room: float) -> tuple[floa
         if full + CLEAR <= room:
             return full, True, "symbol_and_deviations"
         return size, False, "symbol"
-    signs = [f" ±{want['upper']:g}"] if "lower" not in want else [
-        f" {want[k]:+g}" for k in ("upper", "lower")]  # fmt: skip
-    return size + max(map(len, signs)) * CHAR, "lower" in want, ""
+    if even(want):
+        return size + len(f" ±{want['upper']:g}") * CHAR, False, ""
+    signs = [f" {want[k]:+g}" for k in ("upper", "lower")]
+    return size + max(map(len, signs)) * SMALL_CHAR, True, ""
 
 
 # ---- planning one view -------------------------------------------------------------------------
@@ -243,7 +254,7 @@ def _circle(edge: dict) -> Circle:
     out = Circle(edge["id"], center, math.dist(center, edge["start"]))
     if not closed(edge):
         middle = [(edge["start"][i] + edge["end"][i]) / 2 for i in (0, 1)]
-        if math.dist(middle, center) > SAME:
+        if math.dist(middle, center) > SAME and not edge.get("eye"):  # a diameter: any way
             along = _direction(center, middle)
             out.angles = (along, along + 15, along - 15)
     return out
@@ -298,24 +309,28 @@ def _shaft(plan, edges, faced, scale, tolerances):
 def plan_view(
     view: str, bounds: Box, edges: list[dict], scale: float, axes=(True, True), *,
     faced=frozenset(), tolerances: Sequence[dict] = (), blocked: Sequence[str] = (),
+    near: float = 0.0,
 ) -> ViewPlan:  # fmt: skip
     """What one view gets. ``edges``: nx_list_view_edges rows; ``axes``: whether it gives
     x and y positions (a view that shows holes face on gives both); ``blocked``: its sides
-    another view stands at; ``scale``: sheet mm per part unit."""
+    another view stands at; ``scale``: sheet mm per part unit; ``near``: positions closer
+    than this on the sheet are one."""
     plan = ViewPlan(view, outline(edges, bounds))
+    chosen = worth.choose(edges, bounds)
+    plan.skipped, plan.simplified = chosen.left, chosen.simplified
     wants = list(tolerances)
     free = {
         "x": "bottom" if "top" in blocked and "bottom" not in blocked else "top",
         "y": "left" if "right" in blocked and "left" not in blocked else "right",
     }
-    pitched = pitch_circles(edges)
+    pitched = pitch_circles(chosen.sizes)
     on_pitch = {h["id"] for p in pitched for h in p["edges"]}
-    rows = [(e["id"], {**e, "closed": closed(e)}) for e in edges]
+    rows = [(e["id"], {**e, "closed": closed(e)}) for e in chosen.positions]
     todo = auto_dimensions.plan([r for r in rows if r[0] not in on_pitch], ("positions",))
     if any(closed(e) for e in edges):
         axes = (True, True)
     for name, wanted, horizontal in (("x", axes[0], True), ("y", axes[1], False)):
-        points = todo[name]
+        points = worth.merged(todo[name], chosen.positions, near)
         if not wanted or len(points) < 2:
             continue
         if len(points) - 1 > MAX_ROWS:
@@ -326,9 +341,9 @@ def plan_view(
         plan.pitches.append([h["id"] for h in found["edges"]])
         _pitch(plan, found, free, scale, wants)
     sizes: dict[tuple, list[dict]] = {}
-    for e in edges:
+    for e in chosen.sizes:
         if e["type"] == "circle" and "radius" in e:
-            key = (closed(e), round(e["radius"], 4), bool(e.get("threaded")))
+            key = (closed(e) or bool(e.get("eye")), round(e["radius"], 4), bool(e.get("threaded")))
             sizes.setdefault(key, []).append(e)
     for (whole, radius, threaded), same in sorted(
         sizes.items(), key=lambda s: (not s[0][0], -s[0][1], s[0][2])
@@ -396,6 +411,8 @@ def rooms(plan: ViewPlan) -> dict[str, float]:
                for c in plan.ordinates):  # fmt: skip
             need += ROW
         out[side] = max(need, RADIAL_ROOM) if plan.radials and not offsets else need
+    if plan.mark_room:
+        out["bottom" if plan.side("top") or not plan.side("bottom") else "top"] += plan.mark_room
     return out
 
 
@@ -437,6 +454,7 @@ def arrange(plans: Sequence[ViewPlan], areas: Sequence[Box]) -> tuple[list[float
 
 def shift(plan: ViewPlan, dx: float, dy: float) -> None:
     """Move the plan with its view."""
+    plan.moved = (plan.moved[0] + dx, plan.moved[1] + dy)
     plan.box = [plan.box[0] + dx, plan.box[1] + dy, plan.box[2] + dx, plan.box[3] + dy]
     for line in plan.lines:
         d = dx if line.side in ("top", "bottom") else dy

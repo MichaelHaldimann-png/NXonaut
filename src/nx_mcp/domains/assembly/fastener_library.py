@@ -1,7 +1,7 @@
 """Standard parts modelled once and reused in every assembly of the workspace.
 
-Modelling a screw takes NX many seconds (its sketches); copying its file takes none. A part
-``nx_create_fasteners`` made is copied into the library when NXonaut saves it (``keep``, a
+Modelling a screw takes NX many seconds (its sketches); copying its file takes none. A screw
+or bearing NXonaut made is copied into the library when NXonaut saves it (``keep``, a
 ``kit.parts.SAVED_HOOKS`` hook) or when a later call finds it saved; ``fetch`` copies it
 beside another assembly. Assemblies never point into the library: a project folder stays
 complete on its own.
@@ -13,7 +13,6 @@ because an older NX cannot open a newer part file.
 
 from __future__ import annotations
 
-import re
 import shutil
 import uuid
 from pathlib import Path
@@ -21,13 +20,12 @@ from pathlib import Path
 from nx_mcp.core.errors import NXError
 from nx_mcp.core.evidence import build_key
 from nx_mcp.core.tx import publish_new
-from nx_mcp.domains.assembly import fastener_parts
-from nx_mcp.domains.assembly import standard_parts as std
+from nx_mcp.domains.assembly import bearing_parts, fastener_parts
+from nx_mcp.domains.assembly.standard_item import Item
 from nx_mcp.kit import expr, parts, records
 
 MARK = "NXONAUT_STANDARD_PART"  # the ISO designation of a part this tool made
 FEATURES = "NXONAUT_FEATURE_COUNT"
-_NAME = re.compile(r"iso(\d+)_(m\d+)(?:x([\d_]+))?", re.IGNORECASE)
 
 
 def folder(tx) -> Path | None:
@@ -43,23 +41,20 @@ def sign(tx, part, name: str) -> None:
         records.set_text(tx, part, title, text)
 
 
-def _identity(stem: str) -> tuple[str, str, float | None] | None:
-    found = _NAME.fullmatch(stem)
-    if found is None:
-        return None
-    number, size, length = found.groups()
-    return f"ISO {number}", size.upper(), float(length.replace("_", ".")) if length else None
+def _identity(stem: str) -> Item | None:
+    """The standard part a file name stands for, or None."""
+    return fastener_parts.identify(stem) or bearing_parts.identify(stem)
 
 
 def nominal(tx, part) -> bool:
     """Whether ``part`` is a standard part as this tool models it, not edited since."""
     what = _identity(Path(parts.file_of(part)).stem)
-    if what is None or records.get_text(tx, part, MARK) != std.designation(*what):
+    if what is None or records.get_text(tx, part, MARK) != what.name:
         return False
     if records.get_text(tx, part, FEATURES) != str(len(list(part.Features))):
         return False
     have = {str(e.Name): e for e in part.Expressions}
-    for name, wanted in fastener_parts.values(*what).items():
+    for name, wanted in what.values().items():
         got = expr.value_or_none(tx, have[name]) if name in have else None
         if got is None or abs(got - wanted) > 1e-6:
             return False

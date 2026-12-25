@@ -143,9 +143,8 @@ def build(monkeypatch):
     def child(spec, args, parent, *, prior=None, mode=None):
         if parent.spec.name != "nx_create_basic_part" or "sketch" in spec.name:
             if spec.name == "nx_create_sketch" and mode == "recipe":
-                # the fake measures in world XY and has no tangent of a line and an arc
-                keep = [c for c in args["constraints"] if c["type"] != "tangent"]
-                args = {**args, "placement": {"principal": "xy"}, "constraints": keep}
+                # the fake measures in world XY
+                args = {**args, "placement": {"principal": "xy"}}
             out = real(spec, args, parent, prior=prior, mode=mode)
             if spec.name in ("nx_create_sketch", "nx_finish_sketch"):
                 out["data"]["fully_constrained"] = True  # NX's answer; the solver test is above

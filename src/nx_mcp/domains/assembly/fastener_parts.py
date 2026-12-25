@@ -1,8 +1,8 @@
 """Native, parametric models of ISO fasteners as ``nx_run_batch`` steps (no NX).
 
 :func:`steps` returns the calls that model one screw, washer or nut in an empty mm part:
-named expressions first (``screw_length``, ``head_height``...), then one fully constrained
-sketch per profile whose dimensions are formulas of them, then the features. The seat plane
+named expressions first (``screw_length``, ``head_height``...), then one call per profile for
+a fully constrained sketch whose dimensions are formulas of them, then the features. The seat plane
 (under the head, the face on the clamped part) is z = 0:
 
 - ISO 4762: half profile revolved once (head up, shank down), hexagon socket cut;
@@ -15,9 +15,12 @@ the minor diameter) and hexagons have no 30 degree chamfer.
 
 from __future__ import annotations
 
-from nx_mcp.domains.assembly import standard_parts as std
+import re
 
-REFERENCE_SET = "SOLID"  # the body alone: the assembly shows no sketches or datums
+from nx_mcp.domains.assembly import standard_parts as std
+from nx_mcp.domains.assembly.standard_item import REFERENCE_SET, Item
+
+_NAME = re.compile(r"iso(\d+)_(m\d+)(?:x([\d_]+))?", re.IGNORECASE)
 HALF_E = "0.57735026919"  # half the width across corners of a hexagon of width 1
 QUARTER_E = "0.28867513459"
 
@@ -35,64 +38,57 @@ class _Steps:
         for name, value in rows.items():
             self.add("nx_set_expression", name=name, formula=f"{value:g}", units="mm")
 
-    def finish(self, sketch: str, constraints: list, dimensions: list) -> None:
-        self.add("nx_create_sketch_constraints", sketch=sketch, constraints=constraints)
-        self.add("nx_create_sketch_dimensions", sketch=sketch, dimensions=dimensions)
-        self.add("nx_finish_sketch", sketch=sketch)
+    def sketch(self, name: str, placement: dict, curves: list, constraints: list,
+               dimensions: list, *, finish: bool = True) -> str:  # fmt: skip
+        """One call for the whole sketch; its constraints and dimensions name the curves
+        ``$n`` in the order drawn (a polyline makes one per side)."""
+        return self.add("nx_create_sketch", name=name, placement=placement, curves=curves,
+                        constraints=constraints, dimensions=dimensions, finish=finish)  # fmt: skip
 
     def revolved(self, name: str, points: list, dims: list) -> str:
         """A closed half profile in the xz plane (``points`` [radius, z], the first one on
         the axis and fixed), revolved about z. ``dims``: ``(kind, vertex, formula)`` from the
         fixed vertex."""
-        first = self.add("nx_create_sketch", name=name, placement={"principal": "xz"},
-                         curves=[{"type": "polyline", "points": points, "closed": True}])  # fmt: skip
-        sketch = first + ".data.sketch"
-        line = [f"{first}.data.curves.{i}" for i in range(len(points))]
-        constraints: list[dict] = [
-            {"type": "fixed", "points": [{"curve": line[0], "point": "start"}]}
-        ]
+        constraints: list[dict] = [{"type": "fixed", "points": [{"curve": "$0", "point": "start"}]}]
         for i, (x, z) in enumerate(points):
             x2, z2 = points[(i + 1) % len(points)]
             if z == z2 or x == x2:
                 kind = "horizontal" if z == z2 else "vertical"
-                constraints.append({"type": kind, "curves": [line[i]]})
-        dimensions = [_dimension(line[0], kind, line[i], text) for kind, i, text in dims]
-        self.finish(sketch, constraints, dimensions)
-        return self.add("nx_create_revolve", sketch=sketch, axis="z")
-
-    def round(self, name: str, z: float, circle: float, formula: str, *, helper: bool) -> tuple:
-        """A sketch in the plane z with a circle about the axis: ``(sketch, circle)``."""
-        sketch = self.add("nx_create_sketch", name=name,
-                          placement={"principal": "xy", "origin": [0, 0, z]}) + ".data.sketch"  # fmt: skip
-        made = self.add("nx_create_sketch_curves", sketch=sketch, construction=helper,
-                        curves=[{"type": "circle", "center": [0, 0], "diameter": circle}])  # fmt: skip
-        ref = made + ".data.curves.0.curve"
-        return sketch, ref, {"kind": "diameter", "first": ref, "value": formula}
+                constraints.append({"type": kind, "curves": [f"${i}"]})
+        made = self.sketch(name, {"principal": "xz"},
+                           [{"type": "polyline", "points": points, "closed": True}], constraints,
+                           [_dimension("$0", kind, f"${i}", text) for kind, i, text in dims])  # fmt: skip
+        return self.add("nx_create_revolve", sketch=made + ".data.sketch", axis="z")
 
     def hexagon(self, name: str, z: float, flats: float, formula: str, bore=None) -> str:
         """A finished sketch with a hexagon about the axis, its width across flats driven by
         ``formula``. ``bore``: ``(diameter, formula)`` of a hole; else a construction circle
         keeps the hexagon centred. Returns the sketch."""
-        circle = bore or (flats, formula)
-        sketch, centre, size = self.round(name, z, *circle, helper=bore is None)
+        diameter, size = bore or (flats, formula)
         half, quarter, y = flats * float(HALF_E), flats * float(QUARTER_E), flats / 2
         points = [[half, 0], [quarter, y], [-quarter, y], [-half, 0], [-quarter, -y], [quarter, -y]]
-        made = self.add("nx_create_sketch_curves", sketch=sketch, curves=[
-            {"type": "polyline", "points": points, "closed": True}])  # fmt: skip
-        line = [f"{made}.data.curves.{i}.curve" for i in range(6)]
-        dims = [size]
+        circle, line = "$0", [f"${i}" for i in range(1, 7)]
+        dims = [{"kind": "diameter", "first": circle, "value": size}]
         for i in range(6):
             part = HALF_E if i in (0, 3) else QUARTER_E
-            dims.append(_dimension(centre, "horizontal", line[i], f"{formula}*{part}", "center"))
+            dims.append(_dimension(circle, "horizontal", line[i], f"{formula}*{part}", "center"))
         for i in (1, 4):  # the two flats, from the axis
-            dims.append(_dimension(centre, "vertical", line[i], f"{formula}/2", "center"))
+            dims.append(_dimension(circle, "vertical", line[i], f"{formula}/2", "center"))
         for i in (0, 3):  # the corners level with the axis, from the upper flat
             dims.append(_dimension(line[1], "vertical", line[i], f"{formula}/2"))
-        self.finish(sketch, [
-            {"type": "fixed", "points": [{"curve": centre, "point": "center"}]},
+        made = self.sketch(name, {"principal": "xy", "origin": [0, 0, z]}, [
+            {"type": "circle", "center": [0, 0], "diameter": diameter},
+            {"type": "polyline", "points": points, "closed": True},
+        ], [
+            {"type": "fixed", "points": [{"curve": circle, "point": "center"}]},
             {"type": "horizontal", "curves": [line[1]]},
             {"type": "horizontal", "curves": [line[4]]},
-        ], dims)  # fmt: skip
+        ], dims, finish=bore is not None)  # fmt: skip
+        sketch = made + ".data.sketch"
+        if bore is None:
+            self.add("nx_edit_sketch_curves", sketch=sketch, edits=[
+                {"type": "construction", "curves": [made + ".data.curves.0"], "on": True}])  # fmt: skip
+            self.add("nx_finish_sketch", sketch=sketch)
         return sketch
 
 
@@ -103,6 +99,22 @@ def _dimension(first: str, kind: str, second: str, value: str, point: str = "sta
         "second": {"curve": second, "point": "start"},
         "value": value,
     }
+
+
+def item(standard: str, size: str, length: float | None) -> Item:
+    return Item(
+        std.designation(standard, size, length), std.part_name(standard, size, length),
+        lambda: steps(standard, size, length), lambda: values(standard, size, length),
+    )  # fmt: skip
+
+
+def identify(stem: str) -> Item | None:
+    """The fastener a part file name stands for."""
+    found = _NAME.fullmatch(stem)
+    if found is None:
+        return None
+    number, size, length = found.groups()
+    return item(f"ISO {number}", size.upper(), float(length.replace("_", ".")) if length else None)
 
 
 def steps(standard: str, size: str, length: float | None) -> list[dict]:
@@ -172,18 +184,17 @@ def _screw(out: _Steps, standard: str, dims: dict) -> str:
 def _washer(out: _Steps, dims: dict) -> str:
     inner, outer = float(dims["inner_diameter"]), float(dims["outer_diameter"])
     out.values({"inner_diameter": inner, "outer_diameter": outer, "thickness": dims["thickness"]})
-    first = out.add("nx_create_sketch", name="WASHER", placement={"principal": "xy"}, curves=[
+    made = out.sketch("WASHER", {"principal": "xy"}, [
         {"type": "circle", "center": [0, 0], "diameter": outer},
-        {"type": "circle", "center": [0, 0], "diameter": inner}])  # fmt: skip
-    big, small = (f"{first}.data.curves.{i}" for i in (0, 1))
-    sketch = first + ".data.sketch"
-    out.finish(sketch, [
-        {"type": "fixed", "points": [{"curve": big, "point": "center"}]},
-        {"type": "concentric", "curves": [big, small]},
+        {"type": "circle", "center": [0, 0], "diameter": inner},
     ], [
-        {"kind": "diameter", "first": big, "value": "outer_diameter"},
-        {"kind": "diameter", "first": small, "value": "inner_diameter"},
+        {"type": "fixed", "points": [{"curve": "$0", "point": "center"}]},
+        {"type": "concentric", "curves": ["$0", "$1"]},
+    ], [
+        {"kind": "diameter", "first": "$0", "value": "outer_diameter"},
+        {"kind": "diameter", "first": "$1", "value": "inner_diameter"},
     ])  # fmt: skip
+    sketch = made + ".data.sketch"
     return out.add("nx_create_extrude", sketch=sketch, end="thickness") + ".data.bodies.0"
 
 

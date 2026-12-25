@@ -394,7 +394,7 @@ def nx_create_sketch(
     curves: Annotated[
         list[Annotated[dict, Json(max_keys=8, max_chars=8000)]],
         Items(1, 100),
-        Doc("nx_create_sketch_curves items"),
+        Doc("nx_create_sketch_curves items; a line takes construction: true"),
     ]
     | None = None,
     constraints: Annotated[
@@ -454,7 +454,8 @@ def nx_create_sketch(
     data: SketchData = {**common.sketch_rows(tx, sketch), "frame": got, "active": True}
     if plans:
         try:
-            made = sketch_curves.add_curves(tx, sketch, plans)
+            helpers = sketch_curves.construction_items(curves)
+            made = sketch_curves.add_curves(tx, sketch, plans, helpers=helpers)
         except BaseException:
             _leave(tx, sketch)  # the kernel then undoes the whole call
             raise
@@ -571,7 +572,7 @@ def _constraint_note(tx, sk) -> dict:
     if not ksketch.geometry(sk):
         return {}
     try:
-        state = common.status(tx, sk, dof=False)
+        state = common.status(tx, sk, dof=False, reuse=True)  # known after a dimension step
     except Exception:  # noqa: BLE001 - the note is advice, the finish goes on
         return {}
     row: dict = {"fully_constrained": state["fully_constrained"]}
