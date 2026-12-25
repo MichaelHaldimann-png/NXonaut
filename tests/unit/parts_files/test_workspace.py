@@ -421,7 +421,9 @@ def test_delete_file_refuses_another_agents_file_and_a_loaded_part(tree):
     files.note_created(tree, tree / "in/a.prt", tool="nx_create_part")
     owners = tree / ".nx-mcp" / "part-owners.json"
     full = str((tree / "in/a.prt").resolve()).replace("\\", "/").casefold()
-    owners.write_text(json.dumps({"pid": 1, "parts": {"7": {"file": full}}}), encoding="utf-8")
+    owners.write_text(
+        json.dumps({"pid": os.getpid(), "parts": {"7": {"file": full}}}), encoding="utf-8"
+    )  # a running host
     loaded = side(tree, ws.nx_delete_file, path="in/a.prt")
     assert loaded.error["code"] == "NX_PART_IN_USE" and "nx_close_part" in loaded.error["hint"]
     owners.unlink()

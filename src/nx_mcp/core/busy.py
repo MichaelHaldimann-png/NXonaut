@@ -11,7 +11,8 @@ A call without the key (an older sidecar, a direct bridge client) has no identit
 **Owners.** A committed changing call that loads a part (create, open, import, an
 assembly's components) records the loading caller (:func:`record`). The record survives
 a host reload in the same NX process (``.nx-mcp/part-owners.json``: tag and file of every
-loaded agent part, :func:`adopt`). The file is rewritten whenever the agent's parts change:
+loaded agent part, :func:`adopt`). Only the NX host writes it: sidecar tools (``runs="sidecar"``,
+no NX parts) never touch it. The file is rewritten whenever the agent's parts change:
 after every committed changing call and after the host tracks the parts a call loaded
 (``Services.track``: development snippets and failed calls included), and the parts an
 earlier host generation listed are adopted before it is rewritten. A part matches its row
@@ -237,6 +238,8 @@ def persist(services) -> None:
 
     Adopts the rows of an earlier host generation first (a first call after a reload
     must not drop them) and writes only when the rows changed."""
+    if getattr(services, "runs", None) == "sidecar":
+        return  # no NX here: the NX host's file is never overwritten with no parts
     path = _owners_path(services)
     if path is None or _table(services).get("adopting"):
         return  # adopt() restores grants one by one: never write a partial file
@@ -269,7 +272,7 @@ def adopt(services) -> None:
     the parts it lists as granted (same tag, file and name) are granted again. Never
     raises."""
     table = _table(services)
-    if table.get("adopted"):
+    if table.get("adopted") or getattr(services, "runs", None) == "sidecar":
         return
     table["adopted"] = True
     path = _owners_path(services)
