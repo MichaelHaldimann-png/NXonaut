@@ -2229,11 +2229,11 @@ Turn a selector from nx_find_geometry (passed unchanged) or an anchor into a cur
 
 **Create basic part** · effect `model` · NX 2406: untested (refused in production)
 
-Build a spur gear, chain sprocket, V-belt pulley or bearing block in one call, in the work part (mm). Native features on fully constrained sketches; every size is a named expression to edit later, tooth count included. Wheels stand on XY about Z; a bearing block has its shaft axis on Y through the origin. No keyway.
+Build a gear, rack, chain sprocket, V-belt pulley or bearing block in one call, in the work part (mm). Native features, sketches fully constrained; every size is a named expression to edit later, tooth count included. Wheels stand on XY about Z; a bevel gear has its cone apex at the origin and lies below, a rack runs along X with teeth to +Y, a bearing block has its shaft axis on Y. No keyway.
 
 | Argument | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `kind` | `spur_gear` \| `sprocket` \| `pulley` \| `bearing_block` | required |  |
+| `kind` | `spur_gear` \| `helical_gear` \| `internal_gear` \| `bevel_gear` \| `rack` \| `sprocket` \| `pulley` \| `bearing_block` | required |  |
 | `parameters` | object | required | Sizes in mm: nx_get_tool_schemas(nx_create_basic_part#<kind>) |
 | `prefix` | string | optional | Of the expression names, default gear_ etc. |
 
@@ -2242,6 +2242,10 @@ Build a spur gear, chain sprocket, V-belt pulley or bearing block in one call, i
 | Variant | Fields |
 | --- | --- |
 | `spur_gear` | module, teeth, width, bore, hub_diameter?, hub_length?, chamfer?, pressure_angle?, backlash? |
+| `helical_gear` | module, teeth, width, bore, helix_angle, pressure_angle?, hand?, chamfer?, hub_diameter?, hub_length? |
+| `internal_gear` | module, teeth, width, outer_diameter, pressure_angle?, hand?, chamfer?, helix_angle? |
+| `bevel_gear` | module, teeth, mate_teeth, width, bore, pressure_angle?, hand?, chamfer?, shaft_angle?, helix_angle? |
+| `rack` | module, length, width, height, pressure_angle?, hand?, chamfer?, helix_angle? |
 | `sprocket` | chain, teeth, bore, hub_diameter?, hub_length?, chamfer? |
 | `pulley` | profile, datum_diameter, bore, hub_diameter?, hub_length?, chamfer?, grooves? |
 | `bearing_block` | bearing_outer, bearing_width, center_height?, bolt_hole?, bolt_spacing? |

@@ -2,7 +2,11 @@
 
 ## 1.6.0 (unreleased)
 
-**New**
+**Added**
+- The drawing check names what the sheet leaves open from the part's own faces: bores, slot
+  ends and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
+  and the one-call drawing lists them in its report. Eyes split by slots get their diameter,
+  and leaders on one surface keep apart. Acceptance: `drawing/undimensioned_sizes`.
 - `nx_create_basic_part`: a spur gear, roller chain sprocket (ISO 606), V-belt pulley
   (SPZ to SPC) or bearing block in one call, as native features on fully constrained
   sketches. Every size is a named expression, so tooth count, module, bore or centre height
@@ -84,11 +88,6 @@ Tools whose acceptance scenarios have not run on live NX stay hidden until they 
 - `nx_create_assembly` closes linkages that tie back to the frame (four-bar linkages, slider
   cranks) and leaves their joints free to move (hinges: `align` on the axes plus `touch`;
   `align_lock` also locks the turn).
-- The drawing check names what the sheet leaves open from the part's own faces: bores, slot
-  ends and pocket floors no dimension gives (`undimensioned`), also where no view shows them,
-  and the one-call drawing lists them in its report. Eyes split by slots get their diameter,
-  datum triangles stand square, and leaders on one surface keep apart.
-  Acceptance: `drawing/undimensioned_sizes`.
 - Drawings a workshop can make the part from: `nx_create_part_drawing` takes the functional
   surfaces along (`surfaces`): roughness Ra with the process (ground, honed), datum letters,
   and form and position tolerances, also to a common datum A-B; `general_roughness` puts the
