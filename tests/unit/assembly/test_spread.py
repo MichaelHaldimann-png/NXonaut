@@ -26,6 +26,13 @@ def cylinder(x, y, low, high, radius, hole=False):
     return Face("cylinder", (x, y, low), (0.0, 0.0, 1.0), box, radius, hole)
 
 
+def cylinder_x(a, b, z, radius, hole=False):
+    """A shaft, or a bore, along x between ``a`` and ``b``."""
+    low, high = min(a, b), max(a, b)
+    box = (low, -radius, z - radius, high, radius, z + radius)
+    return Face("cylinder", (low, 0, z), (1.0, 0.0, 0.0), box, radius, hole)
+
+
 def disc(x, y, z, radius, up):
     box = (x - radius, y - radius, z, x + radius, y + radius, z)
     return Face("plane", (x, y, z), (0.0, 0.0, 1.0 if up else -1.0), box)
@@ -142,6 +149,19 @@ def test_both_ends_of_a_shaft_leave_to_their_own_side():
     plan = spread.plan(shapes, "body")
     x = {k: plan.offsets[k][0] for k in plan.offsets}
     assert x["shaft"] > 0 > x["left"] > x["cap"] and not plan.loose, x
+    assert apart(shapes, plan.offsets)
+
+
+def test_a_plate_under_several_parts_only_goes_down():
+    """The drive leaves the case sideways; the plate that carries both does not go with it."""
+    plate_ = plate("plate", (-40, -30, -5), (100, 30, 0))
+    case = shape("case", *block((-30, -20, 0), (30, 20, 40)), cylinder_x(20, 30, 20, 6, True))
+    drive = shape("drive", *block((30, -20, 0), (90, 20, 40)), cylinder_x(20, 30, 20, 6))
+    shapes = [plate_, case, drive]
+    plan = spread.plan(shapes, "case")
+    assert plan.offsets["drive"][0] > 0
+    x, y, z = plan.offsets["plate"]
+    assert (x, y) == (0, 0) and z < 0, plan
     assert apart(shapes, plan.offsets)
 
 

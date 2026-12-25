@@ -18,12 +18,12 @@ authenticated loopback bridge. Design of record: `docs/design/architecture.md`
   engineer's objects made between agent calls: change note, delete refusal),
   `changelog.py` (the per-part change log `<workspace>/nxonaut-changelog/<part>.md`).
 - `kit/`: shared NX know-how, one module per subject (architecture.md 1.4): analysis_objects,
-  args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, clash, curve,
+  args, bodies, brep and brep_step (OpenCASCADE shapes, NX-free), builders, capture, clash, closing, curve,
   deform, display, drawing, explode, expr, facts, fcstd, freecad_plan, freecad_sketch,
   freecad_form and freecad_formula (FreeCAD files, NX-free), freecad_read, freecad_constraints,
   freecad_expressions and freecad_write (NX to
-  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, groove_sizes, kinematics, licenses, massprops, measure,
-  mesh, model, parts, pose, positioning, readback, records, result, scripting, select,
+  FreeCAD), freecad_app (an installed FreeCAD runs `freecad_finish.py`), features, files, geom, groove_sizes, kinematics, licenses, linkage, massprops, measure,
+  mesh, model, parts, placing, pose, positioning, readback, records, result, scripting, select,
   selftest, sketch, snapshots, surface, switching, units, watchdog.
 - `domains/<domain>/`: every public tool, one `@tool` function each (session,
   parts_files, sketch, modeling, freeform, assembly, motion, inspection, drawing,

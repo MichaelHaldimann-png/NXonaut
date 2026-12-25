@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `98de3a37f4a1d2d8734c98b987876598070bab7e8fc5e83265e3d89ba634d5a6`.
+Canonical SHA-256 (catalogue evidence): `35a5cc2add5f2fd77e58449cc8d2c6ea032729f293475bdf77b29c06241d81d3`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -37,7 +37,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_convert_files | Native-tested | parts_files | file | v2512: dwg, dxf, iges, jt, prt, step, stl, x_b, x_t (untested: fcstd); 10 checks in acceptance/parts_files/convert_files_dxf.json |
 | nx_create_anchor | Native-tested | inspection | read | v2406: tested; 91 checks in acceptance/inspection/holes_and_words.json |
 | nx_create_arrangement | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
-| nx_create_assembly | Native-tested | assembly | model | v2512: tested; 26 checks in acceptance/assembly/create_assembly.json |
+| nx_create_assembly | Native-tested | assembly | model | v2512: tested; 21 checks in acceptance/motion/crank_linkage.json |
 | nx_create_assembly_constraint | Native-tested | assembly | model | v2406: all variants; 82 checks in acceptance/assembly/constraints.json |
 | nx_create_assembly_cut | Native-tested | assembly | model | v2406: tested; 40 checks in acceptance/assembly/assembly_cut.json |
 | nx_create_balloons | Native-tested | drawing | model | v2406: tested; 39 checks in acceptance/drawing/create_balloons.json |
@@ -282,7 +282,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
 | nx_run_fem_analysis | Native-tested | optimization | file | v2512: tested; 33 checks in acceptance/optimization/fem.json |
 | nx_run_journal | Native-tested | session | model | v2512: tested; 10 checks in acceptance/session/run_journal_tools.json |
-| nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json |
+| nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json; v2512: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |
 | nx_save_all | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_save_part | Native-tested | parts_files | file | v2406: tested; 18 checks in acceptance/session/refs_survive_undo_save.json |
