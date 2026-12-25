@@ -2,13 +2,31 @@
 
 ## 1.7.0 (unreleased)
 
-**Added**
-- `nx_run_fem_analysis` also writes a picture of the supports and loads (`<sim>_setup.png`,
-  `setup_picture`) with NX's own symbols, each named with its value (`F1 200 N`, `Fixed 1`),
-  and the stress picture marks the maximum. Both pictures look from the side that shows the
-  supports, loads and maximum, and are cut to 16:9 with the body beside the legend.
+### Added
 
-**Fixed**
+- `nx_run_fem_analysis` also writes a picture of the supports and loads (`<sim>_setup.png`,
+  `setup_picture`) with NX's own force arrows and support symbols, and the stress picture
+  marks the maximum. Each picture looks from the side that shows what matters in it, and is
+  cut to 16:9 with the body beside the legend. Proven live on NX 2512
+  (`optimization/fem_symbols`).
+
+### Changed
+
+- Helical, internal and bevel gears of `nx_create_basic_part` take fewer steps: one cut shapes
+  bore, hub, outside and all edge breaks on the toothed body, where each step costs seconds.
+  One run each on NX 2512: helical gear 9 s, internal gears 7 s (straight) and 13 s (helical),
+  bevel gears 7 to 8 s. The previous version took longer (23, 11, 56 and 10 to 11 s), but was
+  timed on a busier PC. Nearly flat bevel gears are refused with a clear message.
+
+### Fixed
+
+- A second NX that NXonaut refuses (same workspace, other registry) no longer overwrites the first NX's start state (`dev-state.json`) while it starts.
+- A sketch tangent on curves drawn tangent that NX solves to its other solution (an arc
+  turned over to the other side of the line, or from touching outside to inside) is rolled
+  back with the centre it had and the one NX moved it to. Live, a fillet centre jumped from
+  (37.5, -21) to (37.5, -31) and the sketch still solved. A tangent the drawing already
+  meets is created directly, without NX's relation builder, so it keeps the drawn side.
+  Acceptance: `sketch/tangent_side`.
 - NX's listing-window output in a result (Nastran's model check writes pages there) is a short
   `NX_NOTE` with its first 300 characters, no longer a long `NX_UPDATE_WARNING`.
 - `nx_run_fem_analysis` says why when Nastran stopped without results (for example not

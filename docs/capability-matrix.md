@@ -3,7 +3,7 @@
 Generated from the catalogue (`nx_mcp.core.catalogue`) with the acceptance evidence in `src/nx_mcp/evidence/`; do not edit this table by hand.
 Run `python scripts/generate_capability_matrix.py` to regenerate, or add `--check` to detect drift.
 
-Canonical SHA-256 (catalogue evidence): `dd1d81b95093863ee283e4a375c7590fb3aea79d60fab72b5eb87227676f71c5`.
+Canonical SHA-256 (catalogue evidence): `794538b6fb3978779e347c6883031d1e785e64db2bfbc64f7b80337d835733c9`.
 
 These labels report recorded evidence, not certification or independent verification of its claims. A catalogue tool is Native-tested when the acceptance runner recorded machine-checked scenario evidence for an NX build (listed per variant); only that scope and build are covered. Without it the tool is Experimental, hidden from discovery and refused in production.
 
@@ -139,13 +139,13 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_create_sheet_symbol | Native-tested | drawing | model | v2406: all variants; 6 checks in acceptance/drawing/symbols_listed.json |
 | nx_create_shell | Native-tested | modeling | model | v2406: tested; 6 checks in acceptance/modeling/shell_alternate.json |
 | nx_create_simplified_assembly | Native-tested | assembly | model | v2406: tested; 27 checks in acceptance/assembly/simplify.json |
-| nx_create_sketch | Native-tested | sketch | model | v2406: all variants; 26 checks in acceptance/sketch/sketch_one_call.json |
-| nx_create_sketch_constraints | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json |
-| nx_create_sketch_copy | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json |
-| nx_create_sketch_corner | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json |
-| nx_create_sketch_curves | Native-tested | sketch | model | v2406: all variants; 18 checks in acceptance/sketch/sketch_spline.json |
-| nx_create_sketch_dimensions | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json |
-| nx_create_sketch_projection | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json |
+| nx_create_sketch | Native-tested | sketch | model | v2406: all variants; 26 checks in acceptance/sketch/sketch_one_call.json; v2512: principal (untested: on, path); 26 checks in acceptance/sketch/sketch_one_call.json |
+| nx_create_sketch_constraints | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json; v2512: tangent (untested: coincident, collinear, concentric, equal_length, equal_radius, fixed, horizontal, midpoint, parallel, perpendicular, point_on_curve, symmetric, vertical); 10 checks in acceptance/sketch/tangent_side.json |
+| nx_create_sketch_copy | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json; v2512: offset (untested: mirror); 38 checks in acceptance/sketch/sketch_compensate.json |
+| nx_create_sketch_corner | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json; v2512: fillet (untested: chamfer); 38 checks in acceptance/sketch/sketch_compensate.json |
+| nx_create_sketch_curves | Native-tested | sketch | model | v2406: all variants; 18 checks in acceptance/sketch/sketch_spline.json; v2512: tested (untested: arc, circle, ellipse, line, polygon, polyline, rectangle, rounded_rectangle, slot, spline); 38 checks in acceptance/sketch/sketch_compensate.json |
+| nx_create_sketch_dimensions | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json; v2512: tested (untested: angle, diameter, distance, horizontal, length, parallel_distance, perpendicular_distance, radius, vertical); 38 checks in acceptance/sketch/sketch_compensate.json |
+| nx_create_sketch_projection | Native-tested | sketch | model | v2406: all variants; 88 checks in acceptance/sketch/sketch_safety.json; v2512: project (untested: intersect); 38 checks in acceptance/sketch/sketch_compensate.json |
 | nx_create_snapshot | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_create_spline | Native-tested | freeform | model | v2406: all variants; 45 checks in acceptance/freeform/spline.json |
 | nx_create_surface_analysis | Native-tested | inspection | model | v2406: all variants; 27 checks in acceptance/inspection/surface_quality_values.json |
@@ -199,7 +199,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_edit_faces | Native-tested | modeling | model | v2406: all variants; 33 checks in acceptance/modeling/sync_edits.json |
 | nx_edit_feature | Native-tested | modeling | model | v2406: tested; 20 checks in acceptance/modeling/hole_parameters.json |
 | nx_edit_section_view | Native-tested | display | view | v2406: tested; 24 checks in acceptance/display/sections_switch.json |
-| nx_edit_sketch_curves | Native-tested | sketch | model | v2406: all variants; 52 checks in acceptance/sketch/sketch_natural_ops.json |
+| nx_edit_sketch_curves | Native-tested | sketch | model | v2406: all variants; 52 checks in acceptance/sketch/sketch_natural_ops.json; v2512: line (untested: arc, construction, delete, extend, trim); 38 checks in acceptance/sketch/sketch_compensate.json |
 | nx_export_assembly | Native-tested | parts_files | file | v2406: all variants; 15 checks in acceptance/parts_files/subfolder_components.json |
 | nx_export_bend_list | Native-tested | sheet_metal | file | v2406: tested; 43 checks in acceptance/sheet_metal/default_followers.json |
 | nx_export_bill_of_materials | Experimental | assembly | file | no acceptance evidence: hidden and refused in production |
@@ -281,7 +281,7 @@ These labels report recorded evidence, not certification or independent verifica
 | nx_restore_snapshot | Experimental | parts_files | file | no acceptance evidence: hidden and refused in production |
 | nx_run_batch | Native-tested | session | model | v2406: tested; 43 checks in acceptance/session/run_batch.json |
 | nx_run_clearance_set | Native-tested | assembly | model | v2406: tested; 93 checks in acceptance/assembly/clearance_sets.json |
-| nx_run_fem_analysis | Native-tested | optimization | file | v2512: tested; 7 checks in acceptance/optimization/fem_picture.json |
+| nx_run_fem_analysis | Native-tested | optimization | file | v2512: tested; 7 checks in acceptance/optimization/fem_symbols.json |
 | nx_run_journal | Native-tested | session | model | v2512: tested; 10 checks in acceptance/session/run_journal_tools.json |
 | nx_run_motion_sweep | Native-tested | motion | read | v2406: all variants; 38 checks in acceptance/motion/steering_linkage.json; v2512: all variants; 38 checks in acceptance/motion/steering_linkage.json |
 | nx_run_topology_study | Native-tested | optimization | model | v2406: tested; 108 checks in acceptance/optimization/contour.json |

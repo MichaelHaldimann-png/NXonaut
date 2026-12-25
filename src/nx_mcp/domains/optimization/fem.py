@@ -604,7 +604,7 @@ def _check_output(folder: Path, since: float) -> None:
 
 
 TROUBLE = ("unable to allocate", "requested size", "open core", "fatal", "insufficient",
-           "error code")  # fmt: skip
+           "error code =")  # fmt: skip
 
 
 def solver_trouble(logs: list[Path], lines: int = 80) -> str:

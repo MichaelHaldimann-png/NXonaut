@@ -132,6 +132,21 @@ class Plan:
         self.body = made + ".data.bodies.0"
         return turned_volume(xy)
 
+    def ring(self, name: str, points: list[tuple[str, str]]) -> None:
+        """Keep of the body so far what lies in a ring about z: ``points`` like ``turned``'s,
+        none on the axis and the first at height ``"0"``; a helper line from the origin holds
+        it. One boolean for bore, hub and edges: on a toothed body each one costs seconds."""
+        xy = [(self.at(r), self.at(z)) for r, z in points]
+        constraints, dimensions = self.outline(points, 1, first="$0", point="start")
+        sketch = self.sketch(name, {"principal": "xz"},
+                             [{"type": "line", "start": [0, 0], "end": list(xy[0])},
+                              {"type": "polyline", "points": [list(p) for p in xy],
+                               "closed": True}],
+                             [fixed("$0", "start"), _level("horizontal", "$0"), *constraints],
+                             dimensions, helper=True)  # fmt: skip
+        made = self.add("nx_create_revolve", sketch=sketch, axis="z", **self.combine("intersect"))
+        self.body = made + ".data.bodies.0"
+
     def at(self, name: str) -> float:
         """A name's value; ``"0"`` is zero and ``"-name"`` its negative."""
         if name == "0":
@@ -156,7 +171,8 @@ class Plan:
                     joined[way].setdefault(j, []).append(i)
         dimensions = []
         for way, kind in ((0, "horizontal"), (1, "vertical")):
-            seeds = [0] if offset == 0 else []  # the first vertex is the fixed origin
+            # The first vertex is the fixed origin, or level with it by the helper line.
+            seeds = [0] if offset == 0 or points[0][way] == "0" else []
             for i in [*seeds, *range(n)]:
                 if i in known[way]:
                     continue
@@ -347,16 +363,25 @@ def hub_and_bore(plan: Plan, p: dict, *, root: float) -> tuple[list, str]:
     return points, top
 
 
-def bore_cut(plan: Plan, p: dict, top: str) -> float:
-    """Cut the chamfered bore from the lower face to ``top``; returns its volume."""
+def bore_names(plan: Plan, p: dict, top: str) -> None:
+    """The names of the chamfered bore's outline and its fit."""
     plan.put("bore_radius", "{bore}/2")
     plan.put("bore_mouth", "{bore_radius}+{bore_chamfer}")
     plan.put("bore_top", f"{{{top}}}-{{bore_chamfer}}")
     plan.fits.append({"size": plan.prefix + "bore", "diameter": p["bore"], "class": "H7"})
-    return plan.turned("bore_cut", [
+
+
+def bore_outline(top: str) -> list[tuple[str, str]]:
+    return [
         ("0", "0"), ("bore_mouth", "0"), ("bore_radius", "bore_chamfer"),
         ("bore_radius", "bore_top"), ("bore_mouth", top), ("0", top),
-    ], how="subtract")  # fmt: skip
+    ]  # fmt: skip
+
+
+def bore_cut(plan: Plan, p: dict, top: str) -> float:
+    """Cut the chamfered bore from the lower face to ``top``; returns its volume."""
+    bore_names(plan, p, top)
+    return plan.turned("bore_cut", bore_outline(top), how="subtract")
 
 
 # ---------------------------------------------------------------------------
