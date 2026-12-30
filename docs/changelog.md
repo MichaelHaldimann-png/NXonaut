@@ -30,6 +30,7 @@
 
 ### Fixed
 
+- Fit classes P8 to P11 are accepted, so a keyway's `8 P9` comes with its deviations.
 - The one-call drawing plans texts with the widths NX really draws, so a fit whose deviations
   do not fit between the arrows shows its class only, with the deviations in a note.
 - `nx_check_drawing` also checks the text of a bore's diameter in a section view against its
