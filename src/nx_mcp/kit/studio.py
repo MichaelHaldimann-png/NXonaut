@@ -26,6 +26,8 @@ from nx_mcp.kit import backdrop, capture, display, files
 
 MARGIN = 1.01  # rendered beyond the cut, so rounding leaves no band
 SAME_ASPECT = 0.002
+FACETS = "AdvancedVisViewTolerance"
+MAX_LIGHTS = 8
 
 
 def _choice(owner, *names):
@@ -50,15 +52,32 @@ def _no_triad(tx, part, view):
 
 
 def _fine_facets(tx, part, view):
+    """The Studio style's own tolerance (NX 2512, live: with the shaded views' one
+    alone round edges stay visibly faceted in close-ups)."""
     prefs = part.Preferences.ShadeVisualization
-    grades = tx.nx.Preferences.PartVisualizationShade.ShadedViewToleranceType
-    return prefs, "ShadedViewTolerance", _choice(grades, "Extrafine", "ExtraFine", "Fine")
+    grades = tx.nx.Preferences.PartVisualizationShade.AdvViewToleranceType
+    return prefs, FACETS, _choice(grades, "Extrafine", "ExtraFine", "Fine")
 
 
 def _refacet(part) -> None:
-    """NX rebuilds the shaded facets after a tolerance change."""
+    """NX rebuilds the Studio facets after a tolerance change."""
     with contextlib.suppress(Exception):
-        part.Preferences.ShadeVisualization.RegenerateShadedViewsFromToleranceChange()
+        part.Preferences.ShadeVisualization.RegenerateStudioAnalysisViewsFromToleranceChange()
+
+
+def _light_all_sides(part, view) -> None:
+    """All scene lights, and the light at the observer's eye in place of the last one (a view
+    takes eight). The scene lights stand still in the model, so faces seen from the other
+    side stayed dark grey with them alone (NX 2512, live)."""
+    view.UseSceneLights()
+    lights = [(light, light.GetEnabledInView(view)) for light in part.Lights]
+    eye = next(light for light, _on in lights if "eye" in str(light.Name).casefold())
+    lit = [light for light, on in lights if on]
+    if not eye.GetEnabledInView(view):  # switching a light on twice faults
+        if len(lit) >= MAX_LIGHTS:
+            lit[-1].SetEnabledInView(view, False)
+        eye.SetEnabledInView(view, True)
+    view.Regenerate()
 
 
 @contextlib.contextmanager
@@ -84,8 +103,7 @@ def photo(tx, part, view, *, edges=False, lighting=None):
                     skipped.append(label)
             if lighting is None:
                 try:
-                    view.UseSceneLights()
-                    view.Regenerate()
+                    _light_all_sides(part, view)
                 except Exception:  # noqa: BLE001 - the part's own lights stay on
                     skipped.append("light from all sides")
             view.UpdateDisplay()
@@ -94,7 +112,7 @@ def photo(tx, part, view, *, edges=False, lighting=None):
         for holder, name, before in reversed(kept):
             with contextlib.suppress(Exception):
                 setattr(holder, name, before)
-            if name == "ShadedViewTolerance":
+            if name == FACETS:
                 _refacet(part)
 
 
